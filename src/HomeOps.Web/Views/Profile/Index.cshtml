@@ -1,0 +1,46 @@
+@model ProfilePage
+@{
+    ViewData["Title"] = "Mon compte";
+}
+<h1>Mon compte</h1>
+<p class="muted">Identifiant, sécurité et session</p>
+<div class="grid">
+    <section class="card">
+        <dl class="facts">
+            <dt>Identifiant</dt>
+            <dd>@Model.Login</dd>
+            <dt>Rôle</dt>
+            <dd>Administrateur</dd>
+            <dt>Dernière connexion réussie</dt>
+            <dd>@(Model.LastSuccessfulLogin ?? "—")</dd>
+        </dl>
+        <h2>Session</h2>
+        <p class="muted">Connecté sur ce navigateur depuis le @Model.SessionStarted.</p>
+        <form method="post" action="/auth/logout" asp-antiforgery="true">
+            <button type="submit" class="danger">Se déconnecter</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>Modifier le mot de passe</h2>
+        <p class="muted">@PasswordPolicy.MinLength à @PasswordPolicy.MaxLength caractères. Toutes les sessions seront fermées.</p>
+        <form method="post" action="/profile/password" asp-antiforgery="true">
+            <label for="current">Mot de passe actuel</label>
+            <input id="current" name="CurrentPassword" type="password" data-secret required autocomplete="current-password"
+                   aria-describedby="current-error">
+            @Html.ValidationMessage("CurrentPassword", new { id = "current-error", @class = "field-error" })
+
+            <label for="new">Nouveau mot de passe</label>
+            <input id="new" name="NewPassword" type="password" data-secret required autocomplete="new-password"
+                   aria-describedby="new-error">
+            @Html.ValidationMessage("NewPassword", new { id = "new-error", @class = "field-error" })
+
+            <label for="confirmation">Confirmation</label>
+            <input id="confirmation" name="Confirmation" type="password" data-secret required autocomplete="new-password"
+                   aria-describedby="confirmation-error">
+            @Html.ValidationMessage("Confirmation", new { id = "confirmation-error", @class = "field-error" })
+
+            <button type="button" class="ghost" data-reveal aria-pressed="false">Afficher</button>
+            <button type="submit" class="primary">Mettre à jour le mot de passe</button>
+        </form>
+    </section>
+</div>

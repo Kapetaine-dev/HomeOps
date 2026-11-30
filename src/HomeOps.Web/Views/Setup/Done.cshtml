@@ -1,0 +1,10 @@
+@model string
+@{
+    ViewData["Title"] = "Compte créé";
+}
+<section class="card narrow">
+    <h1>Compte administrateur créé</h1>
+    <p>L'instance est initialisée. Identifiant : <strong>@Model</strong></p>
+    <p class="muted">L'initialisation est désormais fermée.</p>
+    <a class="button primary" href="/auth/login">Se connecter</a>
+</section>

@@ -1,0 +1,44 @@
+:root {
+    --bg: #eef0f4;
+    --surface: #ffffff;
+    --text: #15171c;
+    --muted: #5a606c;
+    --border: #d5d9e0;
+    --primary: #2f4fd1;
+    --danger: #b42323;
+    --danger-bg: #fbe4e4;
+    --radius: 10px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+}
+
+body { margin: 0; }
+.topbar { display: flex; align-items: center; gap: 2rem; padding: 1rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+.brand { font-weight: 700; color: var(--text); text-decoration: none; }
+.topbar nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.topbar nav a { color: var(--text); }
+.page { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem; }
+h1 { margin: 0 0 .25rem; }
+h2 { font-size: 1.1rem; }
+.muted, .help { color: var(--muted); }
+.help { font-size: .85rem; margin: .25rem 0 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; }
+.narrow { max-width: 26rem; margin: 2rem auto; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); margin-top: 1rem; }
+form { display: flex; flex-direction: column; }
+label { font-weight: 600; margin-top: 1rem; }
+input { font: inherit; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 8px; margin-top: .35rem; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+button, .button { font: inherit; font-weight: 600; padding: .7rem 1rem; border-radius: 8px; border: 1px solid transparent; cursor: pointer; margin-top: 1rem; text-align: center; text-decoration: none; display: inline-block; }
+.primary { background: var(--primary); color: #fff; }
+.danger { background: var(--danger-bg); color: var(--danger); }
+.ghost { background: transparent; border-color: var(--border); color: var(--text); align-self: flex-start; }
+.field-error, .alert { color: var(--danger); }
+.field-error:empty { display: none; }
+.alert, .notice { padding: .75rem 1rem; border-radius: 8px; background: var(--danger-bg); }
+.notice { background: #e3ecff; color: var(--text); }
+.alert ul { margin: 0; padding-left: 1rem; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; text-align: right; }

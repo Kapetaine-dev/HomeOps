@@ -29,6 +29,7 @@ src/
   HomeOps.Worker/                     Worker (sondes, notifications, relevés)
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD et règles du MPD sur PostgreSQL 17
+  HomeOps.Web.Tests/                  Recettes REC01–REC04 (compte, sessions, kiosque)
 deploy/
   compose.lab.yaml                    Lab Docker Compose (PostgreSQL 17, comptes distincts)
   new-lab-secrets.ps1                 Génère les secrets du lab (hors dépôt)
@@ -47,9 +48,10 @@ critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sq
 pour le schéma. Le gel ne vaut pas implémentation.
 
 Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
-vérifié par test), lab Compose. Restent : compte et sessions (REC01–REC04), images Web/worker
-et outil de migration (qui retirera à `homeops_app` l'écriture de `__EFMigrationsHistory`),
-CI et première sauvegarde.
+vérifié par test), lab Compose, compte et sessions (initialisation, connexion, verrouillage,
+kiosque, récupération locale : REC01–REC04 automatisées). Restent : images Web/worker et outil
+de migration (qui retirera à `homeops_app` l'écriture de `__EFMigrationsHistory`), CI et
+première sauvegarde.
 
 ## Développer
 
@@ -61,7 +63,7 @@ Prérequis, identiques sur les deux postes :
 
 ```powershell
 dotnet build HomeOps.slnx
-dotnet test --project tests/HomeOps.Data.Tests   # PostgreSQL 17 jetable via Testcontainers
+dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
 Lab local :
@@ -72,11 +74,15 @@ dotnet tool restore
 docker compose -f deploy/compose.lab.yaml up -d --wait
 $pw = Get-Content deploy/secrets/db_migrator_password -Raw
 dotnet ef database update -p src/HomeOps.Data -s src/HomeOps.Data --connection "Host=127.0.0.1;Port=55432;Database=homeops;Username=homeops_migrator;Password=$pw"
+dotnet run --project src/HomeOps.Web               # https://localhost:7297
 docker compose -f deploy/compose.lab.yaml down      # ajouter -v pour effacer les données
 ```
 
 Les migrations s'appliquent avec `homeops_migrator` ; l'application utilise `homeops_app`,
-sans droit sur le schéma (REQ-B03).
+sans droit sur le schéma (REQ-B03). Au premier accès, l'initialisation demande le code
+d'installation (`deploy/secrets/bootstrap_secret`) ; le kiosque s'active sur `/kiosk/activate`
+avec `deploy/secrets/kiosk_secret`. Récupération locale du compte (REQ-A10) :
+`dotnet run --project src/HomeOps.Web -- reset-admin-password`.
 
 ## Travailler depuis plusieurs postes
 

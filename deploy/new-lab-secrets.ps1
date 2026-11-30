@@ -3,7 +3,7 @@
 $dir = Join-Path $PSScriptRoot 'secrets'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-foreach ($name in 'db_admin_password', 'db_migrator_password', 'db_app_password') {
+foreach ($name in 'db_admin_password', 'db_migrator_password', 'db_app_password', 'bootstrap_secret', 'kiosk_secret') {
     $path = Join-Path $dir $name
     if (-not (Test-Path $path -PathType Leaf)) {
         $bytes = New-Object byte[] 32

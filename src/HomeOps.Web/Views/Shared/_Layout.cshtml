@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · HomeOps</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/">HomeOps</a>
+        @if (User.IsInRole(Schemes.Admin))
+        {
+            <nav aria-label="Navigation principale">
+                <a href="/">Vue d'ensemble</a>
+                <a href="/profile">Mon compte</a>
+            </nav>
+        }
+    </header>
+    <main class="page">
+        @RenderBody()
+    </main>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+</body>
+</html>

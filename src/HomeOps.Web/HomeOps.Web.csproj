@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HomeOps.Data\HomeOps.Data.csproj" />
+    <EmbeddedResource Include="Auth\compromised-passwords.txt" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,17 @@
+@model KioskForm
+@{
+    ViewData["Title"] = "Activer le kiosque";
+}
+<section class="card narrow">
+    <h1>Activer le kiosque</h1>
+    <p class="muted">Affichage permanent en lecture seule, sans droit d'administration.</p>
+    <form method="post" action="/kiosk/activate" asp-antiforgery="true">
+        <label for="secret">Secret kiosque</label>
+        <input id="secret" name="KioskSecret" type="password" data-secret required autocomplete="off"
+               aria-describedby="secret-error">
+        @Html.ValidationMessage("KioskSecret", new { id = "secret-error", @class = "field-error" })
+
+        <button type="button" class="ghost" data-reveal aria-pressed="false">Afficher</button>
+        <button type="submit" class="primary">Activer</button>
+    </form>
+</section>

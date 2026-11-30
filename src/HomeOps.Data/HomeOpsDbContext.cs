@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
+using Npgsql;
 
 namespace HomeOps.Data;
 
@@ -30,6 +31,12 @@ public class HomeOpsDbContext(DbContextOptions<HomeOpsDbContext> options) : DbCo
     /// <summary>Options communes au Web, au worker, aux migrations et aux tests.</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+
+    /// <summary>Le mot de passe de la base est lu dans un fichier protégé (spec §18.2), jamais dans la configuration.</summary>
+    public static string ConnectionString(string connectionString, string? passwordFile) =>
+        passwordFile is null
+            ? connectionString
+            : new NpgsqlConnectionStringBuilder(connectionString) { Password = File.ReadAllText(passwordFile).Trim() }.ConnectionString;
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {

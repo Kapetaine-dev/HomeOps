@@ -22,3 +22,6 @@ TestResults/
 
 # Secrets locaux du lab (jamais versionnés)
 deploy/secrets/
+
+# Réglages locaux de l'assistant
+.claude/
