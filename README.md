@@ -7,7 +7,7 @@ suivi de consommation électrique via une prise compatible. Une instance par dé
 un seul compte administrateur.
 
 Ce dépôt contient la **conception** du projet (périmètre, spécification, schémas,
-maquettes), pas encore le code applicatif.
+maquettes) et le **code** en cours de réalisation (lot L1 « Fondation »).
 
 ## Structure
 
@@ -23,8 +23,18 @@ Conception/
   Cas-utilisation/                    7 vues cas d'usage UML (accès, services, consultation,
                                       incidents, pilotage, réglages/alertes, énergie)
   Maquettes/                          7 captures d'écran de référence (thème clair)
+src/
+  HomeOps.Data/                       Modèle EF Core conforme au MPD, migrations
+  HomeOps.Web/                        Application web (ASP.NET Core)
+  HomeOps.Worker/                     Worker (sondes, notifications, relevés)
+tests/
+  HomeOps.Data.Tests/                 Parité migration/MPD et règles du MPD sur PostgreSQL 17
+deploy/
+  compose.lab.yaml                    Lab Docker Compose (PostgreSQL 17, comptes distincts)
+  new-lab-secrets.ps1                 Génère les secrets du lab (hors dépôt)
+HomeOps.slnx                          Solution .NET 10
+global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
 homeops-sync.ps1                      Script de synchronisation git multi-postes
-.gitignore                            Fichiers temporaires Office/Windows
 ```
 
 > Les figures (cas d'usage, MCD, architecture…) sont intégrées dans la spécification ;
@@ -34,17 +44,33 @@ homeops-sync.ps1                      Script de synchronisation git multi-postes
 
 Spécification **v1.6 figée** (4 novembre 2026) : fonctionnalités, règles métier, contrats,
 critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sql`) fait référence
-pour le schéma ; ses jeux d'essai passent sur PostgreSQL 17. Le gel ne vaut pas implémentation.
+pour le schéma. Le gel ne vaut pas implémentation.
 
-Pour rejouer les tests du MPD (Docker requis) :
+Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
+vérifié par test), lab Compose. Restent : compte et sessions (REC01–REC04), images Web/worker,
+CI et première sauvegarde.
+
+## Développer
+
+Prérequis : SDK .NET 10 et Docker Desktop.
 
 ```powershell
-docker run -d --rm --name homeops-mpd-test -e POSTGRES_PASSWORD=test-only -e POSTGRES_DB=homeops postgres:17
-Start-Sleep 5   # démarrage de PostgreSQL
-Get-Content Conception\BDD\MPD.sql -Raw | docker exec -i homeops-mpd-test psql -U postgres -d homeops -v ON_ERROR_STOP=1 -q
-Get-Content Conception\BDD\MPD-tests.sql -Raw | docker exec -i homeops-mpd-test psql -U postgres -d homeops -q
-docker stop homeops-mpd-test
+dotnet build HomeOps.slnx
+dotnet test --project tests/HomeOps.Data.Tests   # PostgreSQL 17 jetable via Testcontainers
 ```
+
+Lab local :
+
+```powershell
+./deploy/new-lab-secrets.ps1
+docker compose -f deploy/compose.lab.yaml up -d --wait
+$pw = Get-Content deploy/secrets/db_migrator_password -Raw
+dotnet ef database update -p src/HomeOps.Data -s src/HomeOps.Data --connection "Host=127.0.0.1;Port=55432;Database=homeops;Username=homeops_migrator;Password=$pw"
+docker compose -f deploy/compose.lab.yaml down      # ajouter -v pour effacer les données
+```
+
+Les migrations s'appliquent avec `homeops_migrator` ; l'application utilise `homeops_app`,
+sans droit sur le schéma (REQ-B03).
 
 ## Travailler depuis plusieurs postes
 

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HomeOps.Data/HomeOps.Data.csproj" />
+    <Project Path="src/HomeOps.Web/HomeOps.Web.csproj" />
+    <Project Path="src/HomeOps.Worker/HomeOps.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HomeOps.Data.Tests/HomeOps.Data.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -53,6 +53,9 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR`. Attributs : noms anglais du §13.
 - Singletons : `ValueGeneratedNever` ; énumérations : convertisseur vers les valeurs majuscules ; dates : `DateTimeOffset` en UTC.
 - Jeton `xmin` : `IsRowVersion()` ; `revision` : `IsConcurrencyToken()`. Les écritures du worker passent par `ExecuteUpdate`.
 - `OnDelete(Cascade)` explicite sur les deux FK de `notification_outbox`. Aucun SQL brut n'est nécessaire.
+- Convention `ForeignKeyIndexConvention` retirée : les index sont exactement ceux du MPD.
+- Le test `SchemaParityTests` compare la base créée par la migration à `MPD.sql` (colonnes, contraintes, index)
+  et rejoue `MPD-tests.sql` sur cette base.
 - Les clés Data Protection sont partagées entre Web et worker : le worker déchiffre les identifiants de la prise.
 
 ## Laissé à l'application

@@ -12,3 +12,13 @@ $RECYCLE.BIN/
 
 # macOS (au cas où)
 .DS_Store
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Secrets locaux du lab (jamais versionnés)
+deploy/secrets/
