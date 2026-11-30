@@ -1,7 +1,7 @@
 # HomeOps — MPD v1.1 (PostgreSQL 17)
 
 Dérivé du [MLD v1.1](MLD.md). Le script [`MPD.sql`](MPD.sql) **fait référence** : la configuration EF Core reprend ses
-types et ses noms, et la première migration doit produire le même schéma (comparaison `pg_dump -s` en CI).
+types et ses noms, et la migration doit produire le même schéma (test de parité sur le catalogue PostgreSQL).
 [`MPD-tests.sql`](MPD-tests.sql) vérifie chaque contrainte : 71 cas, 0 échec sur PostgreSQL 17.11 (4 novembre 2026).
 
 ## Conventions
@@ -14,7 +14,7 @@ types et ses noms, et la première migration doit produire le même schéma (com
 | Mesures et montants | `numeric` ; `NaN`, infinis et négatifs refusés par `CHECK` |
 | Énumérations | `text` + `CHECK`, valeurs en anglais majuscules ; exception : `docker_association.last_state` reprend les états Docker en minuscules |
 | Unicité | index uniques ; contraintes `UNIQUE` réservées aux clés alternatives ciblées par une FK composite |
-| Concurrence optimiste | `probe` et `docker_association` : colonne `revision` (contrat §14.1, insensible aux écritures du worker) ; autres tables : colonne système `xmin` |
+| Concurrence optimiste | `probe` et `docker_association` : colonne `revision` (contrat §14.1, insensible aux écritures du worker) ; `service` et `instance_settings` : colonne système `xmin` ; autres tables : jeton ajouté seulement si une édition concurrente l'exige |
 
 ## Correspondance MLD → tables
 

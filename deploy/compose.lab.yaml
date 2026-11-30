@@ -1,5 +1,4 @@
 # Lab HomeOps (spec §18.3) : réseaux, volumes et secrets propres au lab, jamais partagés avec le réel.
-# Préparer les secrets : ./deploy/new-lab-secrets.ps1 ; démarrer : docker compose -f deploy/compose.lab.yaml up -d
 name: homeops-lab
 
 services:
@@ -15,7 +14,7 @@ services:
     ports:
       - "127.0.0.1:55432:5432"
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "homeops"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "homeops"]
       interval: 5s
       retries: 10
 

@@ -63,3 +63,14 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Synchro terminee. A jour avec origin/main." -ForegroundColor Green
+
+# 5. Les deux PC doivent avoir le SDK fige par global.json (correctifs de la meme version acceptes).
+$required = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+$current = if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+    & { $ErrorActionPreference = 'Continue'; dotnet --version 2>$null }
+}
+if ($current -and $LASTEXITCODE -eq 0) {
+    Write-Host "SDK .NET $current (global.json : $required)." -ForegroundColor DarkGray
+} else {
+    Write-Host "SDK .NET $required absent sur ce poste. Installer : winget install --id Microsoft.DotNet.SDK.10" -ForegroundColor Yellow
+}

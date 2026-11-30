@@ -6,15 +6,15 @@ public class InstanceSettings
 {
     public short Id { get; set; } = 1;
     public DateTimeOffset? InitializedAt { get; set; }
-    public string Timezone { get; set; } = "Europe/Paris";
+    public string Timezone { get; set; } = null!;
     public string? NotificationEmail { get; set; }
     public Theme ThemeDefault { get; set; }
     public bool ReduceMotion { get; set; }
-    public int DefaultIntervalSeconds { get; set; } = 60;
-    public int DefaultTimeoutSeconds { get; set; } = 5;
-    public short DefaultFailThreshold { get; set; } = 3;
-    public short DefaultSuccessThreshold { get; set; } = 2;
-    public short TlsWarningDays { get; set; } = 30;
+    public int DefaultIntervalSeconds { get; set; }
+    public int DefaultTimeoutSeconds { get; set; }
+    public short DefaultFailThreshold { get; set; }
+    public short DefaultSuccessThreshold { get; set; }
+    public short TlsWarningDays { get; set; }
     public uint Version { get; set; }
 }
 
@@ -72,7 +72,7 @@ public class Probe
     public short? ExpectedStatus { get; set; }
     public short FailThreshold { get; set; }
     public short SuccessThreshold { get; set; }
-    public int Revision { get; set; } = 1;
+    public int Revision { get; set; }
     public DateTimeOffset? RetiredAt { get; set; }
     public DateTimeOffset? NextDueAt { get; set; }
 }
@@ -177,7 +177,7 @@ public class DockerAssociation
     public Guid ServiceId { get; set; }
     public required string ConnectorId { get; set; }
     public required string ContainerId { get; set; }
-    public int Revision { get; set; } = 1;
+    public int Revision { get; set; }
     public DateTimeOffset ActiveFrom { get; set; }
     public DateTimeOffset? InactiveAt { get; set; }
     public DockerState? LastState { get; set; }

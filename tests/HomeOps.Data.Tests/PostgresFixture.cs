@@ -23,11 +23,16 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = name }.ConnectionString;
     }
 
-    public static async Task MigrateAsync(string connectionString)
+    public static HomeOpsDbContext Context(string connectionString)
     {
         var options = new DbContextOptionsBuilder<HomeOpsDbContext>();
         HomeOpsDbContext.Configure(options, connectionString);
-        await using var db = new HomeOpsDbContext(options.Options);
+        return new HomeOpsDbContext(options.Options);
+    }
+
+    public static async Task MigrateAsync(string connectionString)
+    {
+        await using var db = Context(connectionString);
         await db.Database.MigrateAsync();
     }
 

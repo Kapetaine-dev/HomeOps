@@ -47,12 +47,17 @@ critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sq
 pour le schéma. Le gel ne vaut pas implémentation.
 
 Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
-vérifié par test), lab Compose. Restent : compte et sessions (REC01–REC04), images Web/worker,
+vérifié par test), lab Compose. Restent : compte et sessions (REC01–REC04), images Web/worker
+et outil de migration (qui retirera à `homeops_app` l'écriture de `__EFMigrationsHistory`),
 CI et première sauvegarde.
 
 ## Développer
 
-Prérequis : SDK .NET 10 et Docker Desktop.
+Prérequis, identiques sur les deux postes :
+
+- **SDK .NET 10.0.404**, figé par `global.json` (les correctifs 10.0.4xx sont acceptés) :
+  `winget install --id Microsoft.DotNet.SDK.10`. `homeops-sync.ps1` signale un SDK manquant.
+- **Docker Desktop**.
 
 ```powershell
 dotnet build HomeOps.slnx
@@ -62,6 +67,7 @@ dotnet test --project tests/HomeOps.Data.Tests   # PostgreSQL 17 jetable via Tes
 Lab local :
 
 ```powershell
+dotnet tool restore
 ./deploy/new-lab-secrets.ps1
 docker compose -f deploy/compose.lab.yaml up -d --wait
 $pw = Get-Content deploy/secrets/db_migrator_password -Raw
