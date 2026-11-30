@@ -39,6 +39,25 @@ public sealed class LoginTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
     }
 
     [Fact]
+    public async Task Simultaneous_failures_still_lock_the_account()
+    {
+        await using var app = await TestApp.CreateAsync(pg);
+        await app.InitializeAsync(app.Browser());
+        var browsers = Enumerable.Range(0, 10).Select(_ => app.Browser()).ToList();
+        var tokens = await Task.WhenAll(browsers.Select(b => Forms.TokenAsync(b, "/auth/login")));
+
+        await Task.WhenAll(browsers.Select((b, i) => b.PostAsync("/auth/login", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["Login"] = TestApp.Login, ["Password"] = "mauvais mot de passe !", ["__RequestVerificationToken"] = tokens[i],
+            }), Ct)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestApp.LoginAsync(app.Browser())).StatusCode);
+        await using var db = app.Db();
+        Assert.True(await db.AdminAccounts.AnyAsync(a => a.LockoutUntil > DateTimeOffset.UtcNow, Ct));
+    }
+
+    [Fact]
     public async Task Admin_cookie_is_a_secure_http_only_session_cookie()
     {
         await using var app = await TestApp.CreateAsync(pg);
@@ -69,7 +88,8 @@ public sealed class LoginTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
                 ["Login"] = "inconnu", ["Password"] = "mauvais", ["__RequestVerificationToken"] = token,
             }), Ct)).StatusCode);
 
-        Assert.All(statuses.Take(9), s => Assert.Equal(HttpStatusCode.BadRequest, s));
-        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+        // L'initialisation a consommé une tentative : 9 connexions passent, les suivantes sont refusées.
+        Assert.All(statuses[..9], s => Assert.Equal(HttpStatusCode.BadRequest, s));
+        Assert.All(statuses[9..], s => Assert.Equal(HttpStatusCode.TooManyRequests, s));
     }
 }

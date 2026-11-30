@@ -16,10 +16,9 @@ public sealed class Sessions(HomeOpsDbContext db, Secrets secrets, TimeProvider 
     public static string CookieName(PrincipalType type) =>
         type == PrincipalType.Admin ? "__Host-HomeOps-Admin" : "__Host-HomeOps-Kiosk";
 
-    public async Task StartAsync(HttpContext http, PrincipalType type, CancellationToken ct)
+    public async Task StartAsync(HttpContext http, PrincipalType type, DateTimeOffset now, CancellationToken ct)
     {
         var token = RandomNumberGenerator.GetBytes(32);
-        var now = clock.GetUtcNow();
         var absolute = now + (type == PrincipalType.Admin ? AdminLifetime : KioskLifetime);
         db.AuthSessions.Add(new AuthSession
         {

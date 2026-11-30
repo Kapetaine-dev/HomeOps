@@ -447,7 +447,7 @@ internal sealed class AuditEventConfig : IEntityTypeConfiguration<AuditEvent>
     {
         b.ToTable("audit_event", t =>
         {
-            t.HasCheckConstraint("ck_audit_event_actor", "actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR')");
+            t.HasCheckConstraint("ck_audit_event_actor", "actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR', 'ANONYMOUS')");
             t.HasCheckConstraint("ck_audit_event_outcome", "outcome IN ('SUCCESS', 'FAILURE', 'DENIED')");
         });
         b.HasKey(x => x.Id).HasName("pk_audit_event");

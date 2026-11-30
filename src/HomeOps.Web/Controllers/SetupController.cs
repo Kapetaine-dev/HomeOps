@@ -26,7 +26,7 @@ public sealed class SetupController(HomeOpsDbContext db, InstanceState state, Se
 
         if (!secrets.MatchesBootstrap(form.Secret))
         {
-            Audit.Add(db, clock, ActorType.Admin, "setup.create", AuditOutcome.Denied, HttpContext.TraceIdentifier);
+            Audit.Add(db, clock, ActorType.Anonymous, "setup.create", AuditOutcome.Denied, HttpContext.TraceIdentifier);
             await db.SaveChangesAsync(ct);
             ModelState.AddModelError(nameof(form.Secret), "Code d'installation incorrect.");
             return Invalid(form);
@@ -53,7 +53,7 @@ public sealed class SetupController(HomeOpsDbContext db, InstanceState state, Se
 
         settings.InitializedAt = now;
         db.AdminAccounts.Add(admin);
-        Audit.Add(db, clock, ActorType.Admin, "setup.create", AuditOutcome.Success, HttpContext.TraceIdentifier);
+        Audit.Add(db, clock, ActorType.Anonymous, "setup.create", AuditOutcome.Success, HttpContext.TraceIdentifier);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 

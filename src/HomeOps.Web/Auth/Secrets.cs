@@ -7,7 +7,8 @@ namespace HomeOps.Web.Auth;
 /// <summary>Secrets de déploiement lus dans des fichiers protégés, comparés en temps constant et jamais journalisés.</summary>
 public sealed class Secrets(IOptions<HomeOpsOptions> options)
 {
-    private const int MinimumLength = 32;
+    /// <summary>32 octets aléatoires encodés : au moins 43 caractères en base64, 64 en hexadécimal.</summary>
+    private const int MinimumLength = 43;
 
     public bool BootstrapConfigured => Read(options.Value.BootstrapSecretFile) is not null;
 

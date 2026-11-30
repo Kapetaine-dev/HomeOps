@@ -123,7 +123,7 @@ namespace HomeOps.Data.Migrations
 
                     b.ToTable("audit_event", null, t =>
                         {
-                            t.HasCheckConstraint("ck_audit_event_actor", "actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR')");
+                            t.HasCheckConstraint("ck_audit_event_actor", "actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR', 'ANONYMOUS')");
 
                             t.HasCheckConstraint("ck_audit_event_outcome", "outcome IN ('SUCCESS', 'FAILURE', 'DENIED')");
                         });

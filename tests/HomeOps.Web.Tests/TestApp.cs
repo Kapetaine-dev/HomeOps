@@ -4,6 +4,8 @@ using HomeOps.Data;
 using HomeOps.Data.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HomeOps.Web.Tests;
 
@@ -11,31 +13,33 @@ namespace HomeOps.Web.Tests;
 public sealed partial class TestApp : WebApplicationFactory<Program>
 {
     public const string BootstrapSecret = "bootstrap-secret-for-tests-0123456789abcdef";
-    public const string KioskSecret = "kiosk-secret-for-tests-0123456789abcdef";
+    public const string KioskSecret = "kiosk-secret-for-tests-0123456789abcdef-0123";
     public const string Login = "Admin";
     public const string Password = "correct horse battery staple";
 
     private readonly string connectionString;
     private readonly string directory;
     private readonly int attemptsPerMinute;
+    private readonly TimeProvider? clock;
 
-    private TestApp(string connectionString, string directory, int attemptsPerMinute)
+    private TestApp(string connectionString, string directory, int attemptsPerMinute, TimeProvider? clock)
     {
         this.connectionString = connectionString;
         this.directory = directory;
         this.attemptsPerMinute = attemptsPerMinute;
+        this.clock = clock;
     }
 
     public string KioskSecretFile => Path.Combine(directory, "kiosk_secret");
 
-    public static async Task<TestApp> CreateAsync(PostgresFixture pg, int attemptsPerMinute = 1000)
+    public static async Task<TestApp> CreateAsync(PostgresFixture pg, int attemptsPerMinute = 1000, TimeProvider? clock = null)
     {
         var connectionString = await pg.CreateDatabaseAsync("t" + Guid.NewGuid().ToString("N"));
         await PostgresFixture.MigrateAsync(connectionString);
         var directory = Directory.CreateTempSubdirectory("homeops-tests-").FullName;
         await File.WriteAllTextAsync(Path.Combine(directory, "bootstrap_secret"), BootstrapSecret);
         await File.WriteAllTextAsync(Path.Combine(directory, "kiosk_secret"), KioskSecret);
-        return new TestApp(connectionString, directory, attemptsPerMinute);
+        return new TestApp(connectionString, directory, attemptsPerMinute, clock);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -45,6 +49,8 @@ public sealed partial class TestApp : WebApplicationFactory<Program>
         builder.UseSetting("HomeOps:BootstrapSecretFile", Path.Combine(directory, "bootstrap_secret"));
         builder.UseSetting("HomeOps:KioskSecretFile", KioskSecretFile);
         builder.UseSetting("HomeOps:AuthAttemptsPerMinute", attemptsPerMinute.ToString());
+        if (clock is not null)
+            builder.ConfigureTestServices(services => services.AddSingleton(clock));
     }
 
     public HttpClient Browser() =>
@@ -68,6 +74,14 @@ public sealed partial class TestApp : WebApplicationFactory<Program>
     }
 }
 
+/// <summary>Horloge pilotée par le test.</summary>
+public sealed class TestClock(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+}
+
 public static partial class Forms
 {
     /// <summary>Récupère le jeton anti-CSRF d'une page puis poste le formulaire, comme un navigateur.</summary>
@@ -80,8 +94,8 @@ public static partial class Forms
 
     public static async Task<string> TokenAsync(HttpClient browser, string page)
     {
-        var html = await browser.GetStringAsync(page);
-        return Token().Match(html).Groups[1].Value;
+        var match = Token().Match(await browser.GetStringAsync(page));
+        return match.Success ? match.Groups[1].Value : throw new InvalidOperationException($"Aucun jeton anti-CSRF sur {page}.");
     }
 
     public static async Task<string> TextAsync(this HttpResponseMessage response) =>

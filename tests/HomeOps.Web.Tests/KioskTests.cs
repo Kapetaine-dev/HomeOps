@@ -73,7 +73,7 @@ public sealed class KioskTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         await using var app = await TestApp.CreateAsync(pg);
         var kiosk = await KioskAsync(app);
 
-        await File.WriteAllTextAsync(app.KioskSecretFile, "nouveau-secret-kiosque-0123456789abcdef", Ct);
+        await File.WriteAllTextAsync(app.KioskSecretFile, "nouveau-secret-kiosque-0123456789abcdef-0123", Ct);
 
         Assert.Equal("/kiosk/activate", (await kiosk.GetAsync("/kiosk", Ct)).Location());
         Assert.Equal(HttpStatusCode.Unauthorized, (await kiosk.GetAsync("/api/kiosk", Ct)).StatusCode);

@@ -1,4 +1,4 @@
--- HomeOps — MPD v1.1 — PostgreSQL 17
+-- HomeOps — MPD v1.2 — PostgreSQL 17
 -- Dérivé du MLD v1.1 (MLD.md). Référence du schéma : la configuration EF Core reprend ces types et ces noms
 -- (HasConstraintName, HasDatabaseName) ; la première migration doit produire le même schéma (pg_dump -s).
 -- Conventions : snake_case, uuid applicatifs, timestamptz (UTC), numeric pour les mesures, énumérations en text + CHECK.
@@ -412,7 +412,7 @@ CREATE TABLE audit_event (
     outcome                   text         NOT NULL,
     correlation_id            varchar(64),
     CONSTRAINT pk_audit_event PRIMARY KEY (id),
-    CONSTRAINT ck_audit_event_actor CHECK (actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR')),
+    CONSTRAINT ck_audit_event_actor CHECK (actor_type IN ('ADMIN', 'SYSTEM', 'OPERATOR', 'ANONYMOUS')),
     CONSTRAINT ck_audit_event_outcome CHECK (outcome IN ('SUCCESS', 'FAILURE', 'DENIED'))
 );
 CREATE INDEX ix_audit_event_occurred_at ON audit_event (occurred_at);

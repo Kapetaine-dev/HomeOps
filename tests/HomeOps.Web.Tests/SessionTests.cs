@@ -77,16 +77,39 @@ public sealed class SessionTests(PostgresFixture pg) : IClassFixture<PostgresFix
     }
 
     [Fact]
-    public async Task Account_page_shows_last_login_and_current_session_start()
+    public async Task Account_page_tells_the_previous_login_apart_from_the_current_session()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 30, 9, 0, 0, TimeSpan.Zero));
+        await using var app = await TestApp.CreateAsync(pg, clock: clock);
+        await app.InitializeAsync(app.Browser());
+        await LoggedInAsync(app);
+        clock.Now = clock.Now.AddHours(1);
+        var browser = await LoggedInAsync(app);
+
+        var page = await (await browser.GetAsync("/profile", Ct)).TextAsync();
+        Assert.Contains("<dt>Dernière connexion réussie</dt>\n            <dd>30/11/2026 10:00</dd>", page.ReplaceLineEndings("\n"));
+        Assert.Contains("Connecté sur ce navigateur depuis le 30/11/2026 11:00.", page);
+    }
+
+    [Fact]
+    public async Task Wrong_current_passwords_count_toward_the_lockout()
     {
         await using var app = await TestApp.CreateAsync(pg);
         await app.InitializeAsync(app.Browser());
         var browser = await LoggedInAsync(app);
 
-        var page = await (await browser.GetAsync("/profile", Ct)).TextAsync();
-        Assert.Contains(TestApp.Login, page);
-        Assert.Contains("Dernière connexion réussie", page);
-        Assert.Contains("Connecté sur ce navigateur depuis le", page);
+        for (var i = 0; i < 5; i++)
+            await browser.PostFormAsync("/profile/password", new()
+            {
+                ["CurrentPassword"] = "pas le bon mot de passe", ["NewPassword"] = NewPassword, ["Confirmation"] = NewPassword,
+            }, tokenPage: "/profile");
+
+        var refused = await browser.PostFormAsync("/profile/password", new()
+        {
+            ["CurrentPassword"] = TestApp.Password, ["NewPassword"] = NewPassword, ["Confirmation"] = NewPassword,
+        }, tokenPage: "/profile");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Trop de tentatives", await refused.TextAsync());
     }
 
     [Fact]

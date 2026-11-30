@@ -12,7 +12,7 @@
             <dt>Rôle</dt>
             <dd>Administrateur</dd>
             <dt>Dernière connexion réussie</dt>
-            <dd>@(Model.LastSuccessfulLogin ?? "—")</dd>
+            <dd>@(Model.PreviousLogin ?? "—")</dd>
         </dl>
         <h2>Session</h2>
         <p class="muted">Connecté sur ce navigateur depuis le @Model.SessionStarted.</p>

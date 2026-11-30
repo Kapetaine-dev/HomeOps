@@ -23,12 +23,14 @@ public static class AdminRecovery
         if (provider.GetRequiredService<PasswordPolicy>().Validate(password, admin.Login) is { } error) return error;
         if (password != confirmation) return "La confirmation ne correspond pas.";
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         admin.PasswordHash = provider.GetRequiredService<IPasswordHasher<AdminAccount>>().HashPassword(admin, password);
         admin.FailedLoginCount = 0;
         admin.LockoutUntil = null;
         Audit.Add(db, clock, ActorType.Operator, "account.recovery", AuditOutcome.Success);
         await db.SaveChangesAsync(ct);
         await provider.GetRequiredService<Sessions>().RevokeAdminSessionsAsync(ct);
+        await transaction.CommitAsync(ct);
         return null;
     }
 

@@ -27,4 +27,4 @@ public sealed class KioskForm
     public string? KioskSecret { get; set; }
 }
 
-public sealed record ProfilePage(string Login, string? LastSuccessfulLogin, string SessionStarted, PasswordForm Form);
+public sealed record ProfilePage(string Login, string? PreviousLogin, string SessionStarted);

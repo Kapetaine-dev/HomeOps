@@ -1,4 +1,4 @@
-# HomeOps — MPD v1.1 (PostgreSQL 17)
+# HomeOps — MPD v1.2 (PostgreSQL 17)
 
 Dérivé du [MLD v1.1](MLD.md). Le script [`MPD.sql`](MPD.sql) **fait référence** : la configuration EF Core reprend ses
 types et ses noms, et la migration doit produire le même schéma (test de parité sur le catalogue PostgreSQL).
@@ -32,7 +32,7 @@ Tables techniques (spec §13.1) : `auth_session`, `check_request`, `probe_state`
 `worker_heartbeat`. Le journal du connecteur reste en SQLite local au connecteur, hors de ce schéma.
 
 Valeurs renommées : OUVERTURE → `INCIDENT_OPENED`, RETABLISSEMENT → `INCIDENT_RESOLVED`, TLS → `TLS_WARNING`,
-VALIDE → `VALID`, EXPLOITANT → `OPERATOR`. Attributs : noms anglais du §13.1 en snake_case.
+VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives non authentifiées (connexion, initialisation, kiosque). Attributs : noms anglais du §13.1 en snake_case.
 
 ## Précisions par rapport au §13.1
 

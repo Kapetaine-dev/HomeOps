@@ -19,6 +19,6 @@ public enum EnergySourceKind { Real, Simulated }
 public enum EpochReason { FirstReference, CounterReset, IdentityChanged }
 public enum ReadingQuality { Valid, Invalid, Error }
 public enum IntervalQuality { Valid, Implausible }
-public enum ActorType { Admin, System, Operator }
+public enum ActorType { Admin, System, Operator, Anonymous }
 public enum AuditOutcome { Success, Failure, Denied }
 public enum WorkerStatus { Running, Degraded, Stopping }

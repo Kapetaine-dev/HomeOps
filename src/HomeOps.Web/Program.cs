@@ -31,6 +31,7 @@ services.AddSingleton<PasswordPolicy>();
 services.AddSingleton<InstanceState>();
 services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
 services.AddScoped<Sessions>();
+services.AddScoped<LoginGuard>();
 
 services.AddAuthentication(Schemes.Admin)
     .AddScheme<SessionSchemeOptions, SessionHandler>(Schemes.Admin, o => o.PrincipalType = PrincipalType.Admin)

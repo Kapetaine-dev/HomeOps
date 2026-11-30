@@ -10,13 +10,15 @@ public sealed class PasswordPolicy
 
     private readonly HashSet<string> compromised = new(StringComparer.OrdinalIgnoreCase);
 
-    public PasswordPolicy(IOptions<HomeOpsOptions> options)
+    public PasswordPolicy(IOptions<HomeOpsOptions> options, IHostEnvironment environment, ILogger<PasswordPolicy> logger)
     {
         using (var stream = typeof(PasswordPolicy).Assembly.GetManifestResourceStream("HomeOps.Web.Auth.compromised-passwords.txt")!)
         using (var reader = new StreamReader(stream))
             Load(reader.ReadToEnd());
         if (options.Value.CompromisedPasswordsFile is { } extra)
             Load(File.ReadAllText(extra));
+        else if (environment.IsProduction())
+            logger.LogWarning("HomeOps:CompromisedPasswordsFile non configuré : seule la liste de départ réduite est appliquée.");
     }
 
     public string? Validate(string? password, string login) => password switch

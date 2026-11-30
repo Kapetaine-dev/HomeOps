@@ -21,7 +21,7 @@ public sealed class KioskController(HomeOpsDbContext db, Sessions sessions, Secr
     public async Task<IActionResult> Activate(KioskForm form, CancellationToken ct)
     {
         var granted = secrets.MatchesKiosk(form.KioskSecret);
-        Audit.Add(db, clock, ActorType.Admin, "kiosk.activate", granted ? AuditOutcome.Success : AuditOutcome.Denied,
+        Audit.Add(db, clock, ActorType.Anonymous, "kiosk.activate", granted ? AuditOutcome.Success : AuditOutcome.Denied,
             HttpContext.TraceIdentifier);
         await db.SaveChangesAsync(ct);
         if (!granted)
@@ -30,7 +30,7 @@ public sealed class KioskController(HomeOpsDbContext db, Sessions sessions, Secr
             Response.StatusCode = StatusCodes.Status400BadRequest;
             return View(new KioskForm());
         }
-        await sessions.StartAsync(HttpContext, PrincipalType.Kiosk, ct);
+        await sessions.StartAsync(HttpContext, PrincipalType.Kiosk, LoginGuard.ToMicroseconds(clock.GetUtcNow()), ct);
         return Redirect("/kiosk");
     }
 
