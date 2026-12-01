@@ -1,0 +1,35 @@
+@model ServiceEditPage
+@{
+    var creating = Model.Id is null;
+    var form = Model.Form;
+    ViewData["Title"] = creating ? "Nouveau service" : $"Modifier {form.Name}";
+    var failure = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
+}
+<div class="page-head">
+    <h1>@(creating ? "Nouveau service" : "Modifier le service")</h1>
+    <p>Les sondes se configurent ensuite depuis la fiche du service.</p>
+</div>
+<section class="card form-card" aria-label="Service">
+    @if (Model.Conflict)
+    {
+        <div class="alert alert-error" role="alert" tabindex="-1" autofocus>
+            <span>Ce service a été modifié entre-temps : vos saisies ne sont pas enregistrées.
+                <a href="/services/@Model.Id/edit">Recharger la version actuelle</a></span>
+        </div>
+    }
+    @if (failure is not null)
+    {
+        <p class="alert alert-error" role="alert" tabindex="-1" autofocus>@failure</p>
+    }
+    <form method="post" action="@(creating ? "/services" : $"/services/{Model.Id}")" asp-antiforgery="true">
+        <input type="hidden" name="Version" value="@form.Version">
+        <partial name="_Field" model='new Field("Name", "Nom", Value: form.Name, MaxLength: 80, Autofocus: creating, Help: "Unique, visible au kiosque.")' />
+        <partial name="_Field" model='new Field("Address", "Adresse", Value: form.Address, MaxLength: 2048, Help: "URL, nom d’hôte ou adresse IP, à titre informatif : les sondes ont leur propre cible.")' />
+        <partial name="_Field" model='new Field("Description", "Description", Kind: FieldKind.TextArea, Value: form.Description, MaxLength: 500, Required: false)' />
+        <partial name="_Field" model='new Field("Notes", "Notes de dépannage", Kind: FieldKind.TextArea, Value: form.Notes, MaxLength: 10000, Required: false, Help: "Visibles par l’administrateur seulement.")' />
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">@(creating ? "Créer le service" : "Enregistrer")</button>
+            <a class="btn btn-quiet" href="@(creating ? "/services" : $"/services/{Model.Id}")">Annuler</a>
+        </div>
+    </form>
+</section>

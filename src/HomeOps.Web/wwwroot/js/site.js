@@ -20,3 +20,13 @@ if (root.dataset.themeScope === 'local') {
     }));
     press();
 }
+
+// Champs propres à un type de sonde : masqués pour les autres types (le serveur valide de toute façon).
+const typeSelect = document.querySelector('select[name="Type"]');
+if (typeSelect) {
+    const sync = () => document.querySelectorAll('.field[data-show-for]:not([data-show-for="all"])').forEach(field => {
+        field.hidden = !field.dataset.showFor.split(' ').includes(typeSelect.value);
+    });
+    typeSelect.addEventListener('change', sync);
+    sync();
+}

@@ -15,10 +15,10 @@
         <p class="alert alert-error" role="alert">Le code d'installation n'est pas configuré sur le serveur : voir la procédure de déploiement.</p>
     }
     <form method="post" action="/setup" asp-antiforgery="true">
-        <partial name="_Field" model='new Field("Secret", "Code d’installation", "off", Help: "Code défini lors du déploiement de HomeOps.", Secret: true, Autofocus: true)' />
+        <partial name="_Field" model='new Field("Secret", "Code d’installation", "off", Help: "Code défini lors du déploiement de HomeOps.", Kind: FieldKind.Secret, Autofocus: true)' />
         <partial name="_Field" model='new Field("Login", "Identifiant", "username", Value: Model.Login, MaxLength: 80)' />
-        <partial name="_Field" model='new Field("Password", "Mot de passe", "new-password", Help: $"{PasswordPolicy.MinLength} à {PasswordPolicy.MaxLength} caractères ; espaces acceptés.", Secret: true)' />
-        <partial name="_Field" model='new Field("Confirmation", "Confirmation du mot de passe", "new-password", Secret: true)' />
+        <partial name="_Field" model='new Field("Password", "Mot de passe", "new-password", Help: $"{PasswordPolicy.MinLength} à {PasswordPolicy.MaxLength} caractères ; espaces acceptés.", Kind: FieldKind.Secret)' />
+        <partial name="_Field" model='new Field("Confirmation", "Confirmation du mot de passe", "new-password", Kind: FieldKind.Secret)' />
         <button type="submit" class="btn btn-primary">Créer mon compte administrateur</button>
     </form>
 </section>

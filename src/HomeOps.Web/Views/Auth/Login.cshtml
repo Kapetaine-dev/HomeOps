@@ -18,7 +18,7 @@
     <form method="post" action="/auth/login" asp-antiforgery="true">
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl">
         <partial name="_Field" model='new Field("Login", "Identifiant", "username", Value: Model.Login, Autofocus: true)' />
-        <partial name="_Field" model='new Field("Password", "Mot de passe", "current-password", Secret: true)' />
+        <partial name="_Field" model='new Field("Password", "Mot de passe", "current-password", Kind: FieldKind.Secret)' />
         <button type="submit" class="btn btn-primary">Se connecter</button>
     </form>
 </section>

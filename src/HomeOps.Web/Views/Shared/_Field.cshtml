@@ -5,18 +5,38 @@
     var describedBy = Model.Help is null ? $"{id}-error" : $"{id}-help {id}-error";
     // Après un échec, le focus va au premier champ en erreur, dont l'erreur est lue (REQ-ACC03).
     var autofocus = ViewData.ModelState.IsValid ? Model.Autofocus : invalid;
+    var ariaInvalid = invalid ? "true" : null;
 }
-<div class="field">
+<div class="field" data-show-for="@(Model.ShowFor ?? "all")">
     <label for="@id">@Model.Label</label>
     <div class="control">
-        <input id="@id" name="@Model.Name" type="@(Model.Secret ? "password" : "text")" value="@(Model.Secret ? null : Model.Value)"
-               required maxlength="@Model.MaxLength" autocomplete="@Model.Autocomplete" aria-describedby="@describedBy"
-               aria-invalid="@(invalid ? "true" : null)" autofocus="@autofocus">
-        @if (Model.Secret)
+        @switch (Model.Kind)
         {
-            <button type="button" class="reveal" aria-controls="@id" aria-pressed="false" aria-label="Afficher « @Model.Label »" title="Afficher « @Model.Label »">
-                <span class="eye">@Ui.Icon(Ui.Eye)</span><span class="eye-off">@Ui.Icon(Ui.EyeOff)</span>
-            </button>
+            case FieldKind.TextArea:
+                <textarea id="@id" name="@Model.Name" rows="5" maxlength="@Model.MaxLength" required="@Model.Required"
+                          aria-describedby="@describedBy" aria-invalid="@ariaInvalid" autofocus="@autofocus">@Model.Value</textarea>
+                break;
+            case FieldKind.Select:
+                <select id="@id" name="@Model.Name" required="@Model.Required" aria-describedby="@describedBy" aria-invalid="@ariaInvalid" autofocus="@autofocus">
+                    @foreach (var (value, label) in Model.Options ?? [])
+                    {
+                        <option value="@value" selected="@(value == Model.Value)">@label</option>
+                    }
+                </select>
+                break;
+            default:
+                var secret = Model.Kind == FieldKind.Secret;
+                <input id="@id" name="@Model.Name" type="@(secret ? "password" : Model.Kind == FieldKind.Number ? "number" : "text")"
+                       value="@(secret ? null : Model.Value)" maxlength="@Model.MaxLength" min="@Model.Min" max="@Model.Max"
+                       required="@Model.Required" autocomplete="@Model.Autocomplete" aria-describedby="@describedBy"
+                       aria-invalid="@ariaInvalid" autofocus="@autofocus">
+                if (secret)
+                {
+                    <button type="button" class="reveal" aria-controls="@id" aria-pressed="false" aria-label="Afficher « @Model.Label »" title="Afficher « @Model.Label »">
+                        <span class="eye">@Ui.Icon(Ui.Eye)</span><span class="eye-off">@Ui.Icon(Ui.EyeOff)</span>
+                    </button>
+                }
+                break;
         }
     </div>
     @if (Model.Help is not null)

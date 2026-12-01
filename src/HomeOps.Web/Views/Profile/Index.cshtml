@@ -40,9 +40,9 @@
             <p>@PasswordPolicy.MinLength à @PasswordPolicy.MaxLength caractères. Toutes les sessions seront fermées.</p>
         </div>
         <form method="post" action="/profile/password" asp-antiforgery="true">
-            <partial name="_Field" model='new Field("CurrentPassword", "Mot de passe actuel", "current-password", Secret: true)' />
-            <partial name="_Field" model='new Field("NewPassword", "Nouveau mot de passe", "new-password", Secret: true)' />
-            <partial name="_Field" model='new Field("Confirmation", "Confirmation", "new-password", Secret: true)' />
+            <partial name="_Field" model='new Field("CurrentPassword", "Mot de passe actuel", "current-password", Kind: FieldKind.Secret)' />
+            <partial name="_Field" model='new Field("NewPassword", "Nouveau mot de passe", "new-password", Kind: FieldKind.Secret)' />
+            <partial name="_Field" model='new Field("Confirmation", "Confirmation", "new-password", Kind: FieldKind.Secret)' />
             <button type="submit" class="btn btn-primary">Mettre à jour le mot de passe</button>
         </form>
     </section>
