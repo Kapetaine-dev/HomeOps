@@ -23,6 +23,32 @@ public static class Ui
         (Theme.Red, "Rouge", "M12 3c.8 3.6 5 5.4 5 10a5 5 0 0 1-10 0c0-2.6 1.6-3.8 2-6 1 .8 1.8 1.9 2 3 1.2-2 1.3-4.6 1-7z"),
     ];
 
+    public const string List = "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01";
+    public const string Plus = "M12 5v14M5 12h14";
+    public const string Edit = "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 6.5l3 3";
+    public const string Back = "M15 18l-6-6 6-6";
+
+    /// <summary>Vignette d'un service (spec §12.5) : initiales et teinte locale déterministe, sans image externe.</summary>
+    public static (string Initials, int Tint) Tile(string name)
+    {
+        var words = name.Split(' ', '-', '_', '.').Where(w => w.Length > 0).ToArray();
+        var initials = words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : name[..Math.Min(2, name.Length)];
+        var hash = name.ToUpperInvariant().Aggregate(17, (h, c) => unchecked(h * 31 + c));
+        return (initials.ToUpperInvariant(), (int)((uint)hash % 8));
+    }
+
+    /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
+    /// <summary>Cible affichée d'une sonde : « hôte:port », crochets autour d'une IPv6 (« [fd00::1]:443 »).</summary>
+    public static string Endpoint(string target, int? port) =>
+        port is null ? target : target.Contains(':') ? $"[{target}]:{port}" : $"{target}:{port}";
+
+    public static string Every(int seconds) => seconds switch
+    {
+        >= 3600 when seconds % 3600 == 0 => $"{seconds / 3600} h",
+        >= 120 when seconds % 60 == 0 => $"{seconds / 60} min",
+        _ => $"{seconds} s",
+    };
+
     /// <summary>Valeur de l'attribut data-theme.</summary>
     public static string Css(this Theme theme) => theme.ToString().ToLowerInvariant();
 
@@ -31,9 +57,15 @@ public static class Ui
         $"""<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{stroke.ToString(CultureInfo.InvariantCulture)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="{path}"/></svg>""");
 }
 
-/// <summary>Champ de formulaire du socle : libellé, consigne, erreur associée et masquage des secrets (REQ-ACC03).</summary>
-public sealed record Field(string Name, string Label, string Autocomplete, string? Help = null, bool Secret = false,
-    string? Value = null, int? MaxLength = null, bool Autofocus = false);
+public enum FieldKind { Text, Secret, Number, TextArea, Select }
+
+/// <summary>
+/// Champ de formulaire du socle : libellé, consigne, erreur associée, masquage des secrets (REQ-ACC03).
+/// ShowFor limite l'affichage à certains types de sonde (« Tcp Tls »), sans effet sur la validation serveur.
+/// </summary>
+public sealed record Field(string Name, string Label, string Autocomplete = "off", string? Help = null,
+    FieldKind Kind = FieldKind.Text, string? Value = null, int? MaxLength = null, bool Autofocus = false, bool Required = true,
+    int? Min = null, int? Max = null, IReadOnlyList<(string Value, string Label)>? Options = null, string? ShowFor = null);
 
 /// <summary>Thème et réduction des animations choisis pour l'instance (REQ-U08) ; clair par défaut avant l'initialisation.</summary>
 public sealed class Appearance(HomeOpsDbContext db)

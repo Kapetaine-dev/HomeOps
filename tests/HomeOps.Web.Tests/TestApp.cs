@@ -53,6 +53,10 @@ public sealed partial class TestApp : WebApplicationFactory<Program>
         builder.UseSetting("HomeOps:BootstrapSecretFile", Path.Combine(directory, "bootstrap_secret"));
         builder.UseSetting("HomeOps:KioskSecretFile", KioskSecretFile);
         builder.UseSetting("HomeOps:AuthAttemptsPerMinute", attemptsPerMinute.ToString());
+        // Politique réseau des tests : plage de documentation 192.0.2.0/24 (jamais routée), ports 80 et 443.
+        builder.UseSetting("HomeOps:Targets:Networks:0", "192.0.2.0/24");
+        builder.UseSetting("HomeOps:Targets:Ports:0", "80");
+        builder.UseSetting("HomeOps:Targets:Ports:1", "443");
         if (clock is not null)
             builder.ConfigureTestServices(services => services.AddSingleton(clock));
         configure?.Invoke(builder);

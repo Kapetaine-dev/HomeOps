@@ -1,5 +1,9 @@
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
+using Microsoft.Extensions.WebEncoders;
 using System.Threading.RateLimiting;
 using HomeOps.Data;
+using HomeOps.Data.Monitoring;
 using HomeOps.Web;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +32,7 @@ services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount
 services.AddScoped<Sessions>();
 services.AddScoped<LoginGuard>();
 services.AddScoped<Appearance>();
+services.AddSingleton(TargetPolicy.From(builder.Configuration)); // configuration invalide : arrêt au démarrage
 services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)
@@ -55,7 +60,13 @@ services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
         }));
 });
-services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+// Accents servis tels quels ; <, >, &, ' et " restent toujours échappés.
+services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
+services.AddControllersWithViews(o =>
+{
+    o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    o.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor((value, _) => $"La valeur « {value} » n'est pas valide.");
+});
 
 var app = builder.Build();
 

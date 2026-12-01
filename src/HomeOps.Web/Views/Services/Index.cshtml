@@ -1,0 +1,125 @@
+@model ServicesPage
+@using HomeOps.Web.Controllers
+@{
+    ViewData["Title"] = Model.Selected?.Name ?? "Services";
+    var selected = Model.Selected;
+    var query = string.IsNullOrWhiteSpace(Model.Query) ? "" : $"?q={Uri.EscapeDataString(Model.Query)}";
+}
+<div class="page-head with-actions">
+    <div>
+        <h1>Services</h1>
+        <p>@Model.Total sur @ServicesController.MaxServices services configurés</p>
+    </div>
+    @if (Model.Total < ServicesController.MaxServices)
+    {
+        <a class="btn btn-primary" href="/services/new">@Ui.Icon(Ui.Plus)Ajouter un service</a>
+    }
+</div>
+<div class="master-detail @(selected is null ? null : "has-detail")">
+    <section class="master" aria-label="Liste des services">
+        <form class="search" method="get" action="/services" role="search">
+            <input type="search" name="q" value="@Model.Query" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        </form>
+        @if (Model.Services.Count == 0)
+        {
+            <p class="card empty">@(Model.Total == 0 ? "Aucun service pour l'instant." : "Aucun service ne correspond.")</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var service in Model.Services)
+                {
+                    var (initials, tint) = Ui.Tile(service.Name);
+                    <li>
+                        <a class="row" href="/services/@service.Id@query" aria-current="@(service.Id == selected?.Id ? "page" : null)">
+                            <span class="tile tint-@tint" aria-hidden="true">@initials</span>
+                            <span class="row-name">@service.Name</span>
+                            <partial name="_Availability" model="service" />
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    @if (selected is null)
+    {
+        <section class="card detail empty">
+            @Ui.Icon(Ui.List, 28)
+            <p>Sélectionnez un service pour voir sa fiche.</p>
+        </section>
+    }
+    else
+    {
+        var (initials, tint) = Ui.Tile(selected.Name);
+        var probeCount = Model.Probes.Count;
+        <section class="card detail" aria-labelledby="titre-service">
+            <a class="back-link" href="/services@(query)">@Ui.Icon(Ui.Back)Tous les services</a>
+            <div class="detail-head">
+                <span class="tile tile-lg tint-@tint" aria-hidden="true">@initials</span>
+                <div>
+                    <h2 id="titre-service">@selected.Name</h2>
+                    <partial name="_Availability" model="selected" />
+                </div>
+                <a class="btn btn-quiet btn-sm" href="/services/@selected.Id/edit">@Ui.Icon(Ui.Edit)Modifier</a>
+            </div>
+            <nav class="tabs" aria-label="Sections du service">
+                <a href="/services/@selected.Id" aria-current="@(Model.Tab == "overview" ? "page" : null)">Aperçu</a>
+                <a href="/services/@selected.Id?tab=probes" aria-current="@(Model.Tab == "probes" ? "page" : null)">Sondes (@probeCount)</a>
+            </nav>
+            @if (Model.Error is not null)
+            {
+                <p class="alert alert-error" role="alert">@Model.Error</p>
+            }
+            @if (Model.Tab == "overview")
+            {
+                <p class="status-box">
+                    @(probeCount == 0
+                        ? "Aucune sonde de disponibilité : l'état reste inconnu tant qu'aucune n'est ajoutée."
+                        : "En attente de la première observation des sondes.")
+                </p>
+                <dl class="facts">
+                    <div><dt>Adresse</dt><dd class="mono">@selected.Address</dd></div>
+                    <div><dt>Sondes actives</dt><dd>@probeCount sur @ProbesController.MaxProbes</dd></div>
+                    @if (selected.Description is not null)
+                    {
+                        <div><dt>Description</dt><dd>@selected.Description</dd></div>
+                    }
+                </dl>
+                @if (selected.TroubleshootingNotes is not null)
+                {
+                    <div class="stack-sm">
+                        <h3>Notes de dépannage</h3>
+                        <p class="notes">@selected.TroubleshootingNotes</p>
+                    </div>
+                }
+                <div class="detail-foot">
+                    <a class="btn btn-danger-soft btn-sm" href="/services/@selected.Id/delete">Supprimer le service</a>
+                </div>
+            }
+            else
+            {
+                <ul class="probes">
+                    @foreach (var probe in Model.Probes)
+                    {
+                        <li class="probe">
+                            <span class="probe-icon" aria-hidden="true">@Ui.Icon(Ui.Pulse)</span>
+                            <div>
+                                <p class="probe-name">@probe.Name <span class="probe-type mono">@probe.Type.ToString().ToUpperInvariant()</span></p>
+                                <p class="probe-target mono">@Ui.Endpoint(probe.Target, probe.Port) · toutes les @Ui.Every(probe.IntervalSeconds)</p>
+                            </div>
+                            <a class="btn btn-quiet btn-sm" href="/probes/@probe.Id/edit" aria-label="Modifier la sonde @probe.Name">Modifier</a>
+                        </li>
+                    }
+                </ul>
+                @if (probeCount < ProbesController.MaxProbes)
+                {
+                    <a class="btn btn-dashed" href="/services/@selected.Id/probes/new">@Ui.Icon(Ui.Plus)Ajouter une sonde</a>
+                }
+                else
+                {
+                    <p class="help">@ProbesController.MaxProbes sondes au plus par service.</p>
+                }
+            }
+        </section>
+    }
+</div>

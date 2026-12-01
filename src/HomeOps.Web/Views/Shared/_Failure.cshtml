@@ -1,0 +1,8 @@
+@* Erreur générale d'un formulaire, annoncée et focalisée après l'envoi (REQ-ACC03). *@
+@{
+    var failure = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
+}
+@if (failure is not null)
+{
+    <p class="alert alert-error" role="alert" tabindex="-1" autofocus>@failure</p>
+}

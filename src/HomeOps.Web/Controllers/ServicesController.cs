@@ -1,0 +1,206 @@
+using HomeOps.Data;
+using HomeOps.Web.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace HomeOps.Web.Controllers;
+
+/// <summary>Inventaire des services (spec §6, REQ-S01 à REQ-S08).</summary>
+[Route("services")]
+public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) : Controller
+{
+    public const int MaxServices = 20;
+
+    [HttpGet("")]
+    public async Task<IActionResult> Index(string? q, CancellationToken ct) => View(await PageAsync(q, null, "overview", ct));
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Details(Guid id, string? tab, string? q, string? error, CancellationToken ct)
+    {
+        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (service is null)
+            return NotFound();
+        var message = error switch
+        {
+            "incident" => "Retrait impossible : un incident est actif sur cette sonde.",
+            "conflict" => "Cette sonde a été modifiée entre-temps : vérifiez-la avant de la retirer.",
+            _ => null,
+        };
+        return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message });
+    }
+
+    [HttpGet("new")]
+    public IActionResult New() => View("Edit", new ServiceEditPage(null, new ServiceForm()));
+
+    [HttpPost("")]
+    public async Task<IActionResult> Create(ServiceForm form, CancellationToken ct)
+    {
+        var values = Validate(form);
+        if (!ModelState.IsValid)
+            return EditView(null, form);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Limite de 20 services, tenue en transaction : les créations concurrentes sont sérialisées (REQ-S01).
+        await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM instance_settings WHERE id = 1 FOR UPDATE", ct);
+        if (await db.Services.CountAsync(ct) >= MaxServices)
+        {
+            ModelState.AddModelError(string.Empty, $"Limite atteinte : {MaxServices} services au plus.");
+            return EditView(null, form);
+        }
+        var service = new Service
+        {
+            Id = Guid.CreateVersion7(), Name = values.Name, NormalizedName = values.Normalized, Address = values.Address,
+            Description = values.Description, TroubleshootingNotes = values.Notes,
+        };
+        db.Services.Add(service);
+        Audit.Add(db, clock, ActorType.Admin, "service.create", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: service.Id);
+        if (!await SaveAsync(ct))
+            return EditView(null, form);
+        await tx.CommitAsync(ct);
+        return Redirect($"/services/{service.Id}");
+    }
+
+    [HttpGet("{id:guid}/edit")]
+    public async Task<IActionResult> Edit(Guid id, CancellationToken ct)
+    {
+        var s = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+        return s is null
+            ? NotFound()
+            : View(new ServiceEditPage(id, new ServiceForm
+            {
+                Name = s.Name, Address = s.Address, Description = s.Description, Notes = s.TroubleshootingNotes, Version = s.Version,
+            }));
+    }
+
+    [HttpPost("{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, ServiceForm form, CancellationToken ct)
+    {
+        var values = Validate(form);
+        var service = await db.Services.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (service is null)
+            return NotFound();
+        if (!ModelState.IsValid)
+            return EditView(id, form);
+        // Concurrence optimiste sur xmin : une modification intermédiaire n'est jamais écrasée (REQ-S08).
+        db.Entry(service).Property(s => s.Version).OriginalValue = form.Version;
+        (service.Name, service.NormalizedName, service.Address) = (values.Name, values.Normalized, values.Address);
+        (service.Description, service.TroubleshootingNotes) = (values.Description, values.Notes);
+        Audit.Add(db, clock, ActorType.Admin, "service.update", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
+        try
+        {
+            if (!await SaveAsync(ct))
+                return EditView(id, form);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return EditView(id, form, conflict: true);
+        }
+        return Redirect($"/services/{id}");
+    }
+
+    [HttpGet("{id:guid}/delete")]
+    public async Task<IActionResult> ConfirmDelete(Guid id, CancellationToken ct)
+    {
+        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+        return service is null ? NotFound() : View("Delete", service);
+    }
+
+    /// <summary>Suppression confirmée par le nom, en cascade, refusée si une intervention Docker bloque (REQ-S06, REQ-S07).</summary>
+    [HttpPost("{id:guid}/delete")]
+    public async Task<IActionResult> Delete(Guid id, string? confirmationName, uint version, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var service = await db.Services.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (service is null)
+            return NotFound();
+        if (confirmationName?.Trim().ToUpperInvariant() != service.NormalizedName)
+        {
+            ModelState.AddModelError(nameof(confirmationName), "Saisissez exactement le nom du service.");
+            return View("Delete", service);
+        }
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM docker_association WHERE service_id = {id} FOR UPDATE", ct);
+        var blocking = await db.Interventions.AnyAsync(i => db.DockerAssociations.Any(a => a.Id == i.AssociationId && a.ServiceId == id)
+            && (i.State == InterventionState.Queued || i.State == InterventionState.Running
+                || (i.State == InterventionState.Unknown && i.LockReleasedAt == null)), ct);
+        if (blocking)
+        {
+            ModelState.AddModelError(string.Empty, "Suppression impossible : une opération Docker est en cours ou indéterminée.");
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            return View("Delete", service);
+        }
+        db.Entry(service).Property(s => s.Version).OriginalValue = version;
+        db.Services.Remove(service);
+        Audit.Add(db, clock, ActorType.Admin, "service.delete", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Modifié entre-temps : nouvelle confirmation ; supprimé entre-temps : plus rien à faire.
+            if (await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is not { } current)
+                return Redirect("/services");
+            ModelState.AddModelError(string.Empty, "Ce service a été modifié entre-temps : vérifiez-le avant de le supprimer.");
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            return View("Delete", current);
+        }
+        await tx.CommitAsync(ct);
+        return Redirect("/services");
+    }
+
+    private async Task<ServicesPage> PageAsync(string? q, Service? selected, string tab, CancellationToken ct)
+    {
+        var query = db.Services.AsNoTracking();
+        var total = await query.CountAsync(ct);
+        if (!string.IsNullOrWhiteSpace(q))
+            query = query.Where(s => s.NormalizedName.Contains(q.Trim().ToUpperInvariant()));
+        var services = await query.OrderBy(s => s.NormalizedName).ToListAsync(ct);
+        var probes = selected is null
+            ? []
+            : await db.Probes.AsNoTracking().Where(p => p.ServiceId == selected.Id && p.RetiredAt == null).OrderBy(p => p.Name).ToListAsync(ct);
+        return new ServicesPage(q, total, services, selected, probes, tab);
+    }
+
+    private (string Name, string Normalized, string Address, string? Description, string? Notes) Validate(ServiceForm form)
+    {
+        var name = ModelState.Name(form.Name);
+        var address = form.Address?.Trim() ?? "";
+        if (address.Length is < 1 or > 2048)
+            ModelState.AddModelError(nameof(form.Address), "L'adresse doit contenir de 1 à 2048 caractères.");
+        else if (!IsDescriptiveAddress(address))
+            ModelState.AddModelError(nameof(form.Address), "Indiquez une URL http(s) sans identifiants, un nom d'hôte ou une adresse IP.");
+        var description = string.IsNullOrWhiteSpace(form.Description) ? null : form.Description.Trim();
+        if (description?.Length > 500)
+            ModelState.AddModelError(nameof(form.Description), "La description fait 500 caractères au plus.");
+        var notes = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.TrimEnd();
+        if (notes?.Length > 10_000)
+            ModelState.AddModelError(nameof(form.Notes), "Les notes font 10 000 caractères au plus.");
+        return (name, name.ToUpperInvariant(), address, description, notes);
+    }
+
+    /// <summary>Adresse descriptive (REQ-S02) : informative, jamais une commande ni la cible implicite des sondes.</summary>
+    private static bool IsDescriptiveAddress(string address) => address.Contains("://")
+        ? Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0
+        : Uri.CheckHostName(address) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
+
+    /// <summary>Enregistre ; un nom déjà pris (index unique, insensible à la casse) devient une erreur de champ (REQ-S02).</summary>
+    private async Task<bool> SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            ModelState.AddModelError(nameof(ServiceForm.Name), "Un service porte déjà ce nom.");
+            return false;
+        }
+    }
+
+    private ViewResult EditView(Guid? id, ServiceForm form, bool conflict = false)
+    {
+        Response.StatusCode = conflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest;
+        return View("Edit", new ServiceEditPage(id, form, conflict));
+    }
+}

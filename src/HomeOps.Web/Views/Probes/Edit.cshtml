@@ -1,0 +1,58 @@
+@model ProbeEditPage
+@using HomeOps.Data
+@{
+    var creating = Model.Id is null;
+    var form = Model.Form;
+    ViewData["Title"] = creating ? "Nouvelle sonde" : $"Modifier {form.Name}";
+    (string, string)[] types = [(nameof(ProbeType.Http), "HTTP(S) : statut d’une URL"), (nameof(ProbeType.Tcp), "TCP : ouverture de connexion"),
+        (nameof(ProbeType.Tls), "TLS : expiration du certificat")];
+}
+<div class="page-head">
+    <h1>@(creating ? "Nouvelle sonde" : "Modifier la sonde")</h1>
+    <p>@Model.ServiceName</p>
+</div>
+<section class="card form-card" aria-label="Sonde">
+    @if (Model.Conflict)
+    {
+        <partial name="_Conflict" model='("Cette sonde a été modifiée", $"/probes/{Model.Id}/edit")' />
+    }
+    <partial name="_Failure" />
+    <form method="post" action="@(creating ? $"/services/{Model.ServiceId}/probes" : $"/probes/{Model.Id}")" asp-antiforgery="true">
+        <input type="hidden" name="Revision" value="@form.Revision">
+        @if (Model.ConfirmationRequired)
+        {
+            <div class="alert alert-warn" role="alert" tabindex="-1" autofocus>
+                <label class="check">
+                    <input type="checkbox" name="ConfirmReplacement" value="true">
+                    <span>Cette sonde a un incident actif. Je confirme le remplacement de la cible ou du type : l'incident sera
+                        terminé (« configuration remplacée »), sans courriel de rétablissement, et son historique conservé.</span>
+                </label>
+            </div>
+        }
+        <partial name="_Field" model='new Field("Name", "Nom", Value: form.Name, MaxLength: 80, Autofocus: creating)' />
+        <partial name="_Field" model='new Field("Type", "Type", Kind: FieldKind.Select, Value: form.Type, Options: types)' />
+        <partial name="_Field" model='new Field("Target", "Cible", Value: form.Target, MaxLength: 2048, Help: "HTTP : URL complète (http:// ou https://). TCP et TLS : nom d’hôte ou adresse IP. La cible doit respecter la politique réseau du déploiement.")' />
+        <partial name="_Field" model='new Field("Port", "Port", Kind: FieldKind.Number, Value: form.Port?.ToString(), Min: 1, Max: 65535, Required: false, ShowFor: "Tcp Tls")' />
+        <partial name="_Field" model='new Field("Sni", "Nom SNI (facultatif)", Value: form.Sni, MaxLength: 253, Required: false, ShowFor: "Tls", Help: "Nom présenté au serveur, si différent de la cible.")' />
+        <partial name="_Field" model='new Field("ExpectedStatus", "Statut HTTP attendu", Kind: FieldKind.Number, Value: form.ExpectedStatus?.ToString(), Min: 100, Max: 599, Required: false, ShowFor: "Http", Help: "Vide : 200. Les redirections ne sont pas suivies.")' />
+        <partial name="_Field" model='new Field("IntervalSeconds", "Intervalle (secondes)", Kind: FieldKind.Number, Value: form.IntervalSeconds?.ToString(), Min: 30, Max: 86400, Required: false, Help: "Vide : valeur par défaut. HTTP et TCP : 30 à 3600 s ; TLS : 3600 à 86 400 s.")' />
+        <partial name="_Field" model='new Field("TimeoutSeconds", "Délai maximal (secondes)", Kind: FieldKind.Number, Value: form.TimeoutSeconds?.ToString(), Min: 1, Max: 15, Required: false, Help: "Vide : valeur par défaut. 1 à 15 s, inférieur à l’intervalle.")' />
+        <partial name="_Field" model='new Field("FailThreshold", "Échecs avant incident", Kind: FieldKind.Number, Value: form.FailThreshold?.ToString(), Min: 1, Max: 10, Required: false, Help: "Vide : valeur par défaut (1 à 10).")' />
+        <partial name="_Field" model='new Field("SuccessThreshold", "Réussites avant rétablissement", Kind: FieldKind.Number, Value: form.SuccessThreshold?.ToString(), Min: 1, Max: 10, Required: false, Help: "Vide : valeur par défaut (1 à 10).")' />
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">@(creating ? "Ajouter la sonde" : "Enregistrer")</button>
+            <a class="btn btn-quiet" href="/services/@Model.ServiceId?tab=probes">Annuler</a>
+        </div>
+    </form>
+    @if (!creating)
+    {
+        <form class="detail-foot" method="post" action="/probes/@Model.Id/retire" asp-antiforgery="true">
+            <input type="hidden" name="revision" value="@form.Revision">
+            <label class="check">
+                <input type="checkbox" required>
+                <span>Retirer cette sonde : elle ne sera plus exécutée ; son historique est conservé.</span>
+            </label>
+            <button type="submit" class="btn btn-danger-soft btn-sm">Retirer la sonde</button>
+        </form>
+    }
+</section>

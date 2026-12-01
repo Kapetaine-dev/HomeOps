@@ -20,3 +20,15 @@ if (root.dataset.themeScope === 'local') {
     }));
     press();
 }
+
+// Champs propres à un type de sonde : masqués et désactivés pour les autres types, sinon le navigateur bloquerait l'envoi
+// sur un champ invisible, sans message (REQ-ACC03). Le serveur ignore de toute façon ces champs.
+const typeSelect = document.querySelector('select[name="Type"]');
+if (typeSelect) {
+    const sync = () => document.querySelectorAll('.field[data-show-for]:not([data-show-for="all"])').forEach(field => {
+        field.hidden = !field.dataset.showFor.split(' ').includes(typeSelect.value);
+        field.querySelectorAll('input, select, textarea').forEach(input => input.disabled = field.hidden);
+    });
+    typeSelect.addEventListener('change', sync);
+    sync();
+}

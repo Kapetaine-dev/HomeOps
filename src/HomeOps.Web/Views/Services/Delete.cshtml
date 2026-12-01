@@ -1,0 +1,23 @@
+@model HomeOps.Data.Service
+@{
+    ViewData["Title"] = $"Supprimer {Model.Name}";
+}
+<div class="page-head">
+    <h1>Supprimer le service</h1>
+    <p>@Model.Name</p>
+</div>
+<section class="card form-card" aria-label="Confirmation de suppression">
+    <partial name="_Failure" />
+    <div class="alert alert-warn">
+        <span>Seront supprimés définitivement : les sondes, leurs résultats, les incidents et leurs notes, les maintenances
+            et l'historique des interventions. Aucun effet sur le conteneur Docker associé.</span>
+    </div>
+    <form method="post" action="/services/@Model.Id/delete" asp-antiforgery="true">
+        <input type="hidden" name="version" value="@Model.Version">
+        <partial name="_Field" model='new Field("confirmationName", "Saisissez le nom du service pour confirmer", Autofocus: ViewData.ModelState.IsValid, Help: Model.Name)' />
+        <div class="actions">
+            <button type="submit" class="btn btn-danger-soft">Supprimer définitivement</button>
+            <a class="btn btn-quiet" href="/services/@Model.Id">Annuler</a>
+        </div>
+    </form>
+</section>
