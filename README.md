@@ -59,6 +59,10 @@ récupération locale : REC01–REC04 automatisées), images Web/worker, command
 santé, lab Compose complet derrière un reverse proxy HTTPS, CI, sauvegarde chiffrée et
 restauration éprouvée.
 
+Socle visuel d'après le design « HomeOps Organique » : thèmes clair, sombre et rouge (contrastes
+4,5:1 vérifiés), polices Geist locales (OFL), composants et mise en page bureau et mobile, appliqués
+aux écrans du L1. Les écrans des lots suivants s'en composent.
+
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
 lab, smoke test et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par

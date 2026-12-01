@@ -1,24 +1,24 @@
 @model LoginForm
 @{
     ViewData["Title"] = "Connexion";
+    ViewData["Auth"] = true;
+    var failure = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
 }
-<section class="card narrow">
-    <h1>Connexion</h1>
+<section class="auth-card" aria-labelledby="titre">
+    <partial name="_LogoBadge" />
+    <h1 id="titre">Se connecter à HomeOps</h1>
     @if (Context.Request.Query["changed"] == "1")
     {
-        <p class="notice" role="status">Mot de passe modifié : reconnectez-vous.</p>
+        <p class="alert alert-success" role="status">Mot de passe modifié : reconnectez-vous.</p>
     }
-    @Html.ValidationSummary(true, "", new { @class = "alert", role = "alert" })
+    @if (failure is not null)
+    {
+        <p class="alert alert-error" role="alert">@failure</p>
+    }
     <form method="post" action="/auth/login" asp-antiforgery="true">
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl">
-
-        <label for="login">Identifiant</label>
-        <input id="login" name="Login" value="@Model.Login" required autocomplete="username" autofocus>
-
-        <label for="password">Mot de passe</label>
-        <input id="password" name="Password" type="password" data-secret required autocomplete="current-password">
-
-        <button type="button" class="ghost" data-reveal aria-pressed="false">Afficher</button>
-        <button type="submit" class="primary">Se connecter</button>
+        <partial name="_Field" model='new Field("Login", "Identifiant", "username", Value: Model.Login, Autofocus: true)' />
+        <partial name="_Field" model='new Field("Password", "Mot de passe", "current-password", Secret: true)' />
+        <button type="submit" class="btn btn-primary">Se connecter</button>
     </form>
 </section>

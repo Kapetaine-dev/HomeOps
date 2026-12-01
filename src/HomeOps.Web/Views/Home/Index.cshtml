@@ -1,5 +1,12 @@
 @{
-    ViewData["Title"] = "Vue d'ensemble";
+    ViewData["Title"] = "Vue d’ensemble";
 }
-<h1>Vue d'ensemble</h1>
-<p class="muted">Aucun service pour l'instant : l'inventaire arrive avec le lot L2.</p>
+<div class="page-head">
+    <h1>Vue d’ensemble</h1>
+    <p>État de votre homelab</p>
+</div>
+<section class="card empty" aria-labelledby="vide">
+    @Ui.Icon(Ui.Pulse, 28)
+    <h2 id="vide">Aucun service surveillé</h2>
+    <p>Les services ajoutés apparaîtront ici avec leur disponibilité et leurs incidents.</p>
+</section>

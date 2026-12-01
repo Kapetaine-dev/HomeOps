@@ -2,38 +2,23 @@
 @inject Secrets Secrets
 @{
     ViewData["Title"] = "Première installation";
+    ViewData["Auth"] = true;
 }
-<section class="card narrow">
-    <h1>Bienvenue dans HomeOps</h1>
-    <p class="muted">Créez le compte administrateur de votre instance.</p>
+<section class="auth-card" aria-labelledby="titre">
+    <partial name="_LogoBadge" />
+    <div>
+        <h1 id="titre">Bienvenue dans HomeOps</h1>
+        <p class="lead">Créez le compte administrateur de votre instance.</p>
+    </div>
     @if (!Secrets.BootstrapConfigured)
     {
-        <p class="alert" role="alert">Le code d'installation n'est pas configuré sur le serveur : voir la procédure de déploiement.</p>
+        <p class="alert alert-error" role="alert">Le code d'installation n'est pas configuré sur le serveur : voir la procédure de déploiement.</p>
     }
     <form method="post" action="/setup" asp-antiforgery="true">
-        <label for="secret">Code d'installation</label>
-        <input id="secret" name="Secret" type="password" data-secret required autocomplete="off"
-               aria-describedby="secret-help secret-error">
-        <p id="secret-help" class="help">Code défini lors du déploiement de HomeOps.</p>
-        @Html.ValidationMessage("Secret", new { id = "secret-error", @class = "field-error" })
-
-        <label for="login">Identifiant</label>
-        <input id="login" name="Login" value="@Model.Login" required maxlength="80" autocomplete="username"
-               aria-describedby="login-error">
-        @Html.ValidationMessage("Login", new { id = "login-error", @class = "field-error" })
-
-        <label for="password">Mot de passe</label>
-        <input id="password" name="Password" type="password" data-secret required autocomplete="new-password"
-               aria-describedby="password-help password-error">
-        <p id="password-help" class="help">@PasswordPolicy.MinLength à @PasswordPolicy.MaxLength caractères ; espaces acceptés.</p>
-        @Html.ValidationMessage("Password", new { id = "password-error", @class = "field-error" })
-
-        <label for="confirmation">Confirmation du mot de passe</label>
-        <input id="confirmation" name="Confirmation" type="password" data-secret required autocomplete="new-password"
-               aria-describedby="confirmation-error">
-        @Html.ValidationMessage("Confirmation", new { id = "confirmation-error", @class = "field-error" })
-
-        <button type="button" class="ghost" data-reveal aria-pressed="false">Afficher</button>
-        <button type="submit" class="primary">Créer mon compte administrateur</button>
+        <partial name="_Field" model='new Field("Secret", "Code d’installation", "off", Help: "Code défini lors du déploiement de HomeOps.", Secret: true, Autofocus: true)' />
+        <partial name="_Field" model='new Field("Login", "Identifiant", "username", Value: Model.Login, MaxLength: 80)' />
+        <partial name="_Field" model='new Field("Password", "Mot de passe", "new-password", Help: $"{PasswordPolicy.MinLength} à {PasswordPolicy.MaxLength} caractères ; espaces acceptés.", Secret: true)' />
+        <partial name="_Field" model='new Field("Confirmation", "Confirmation du mot de passe", "new-password", Secret: true)' />
+        <button type="submit" class="btn btn-primary">Créer mon compte administrateur</button>
     </form>
 </section>

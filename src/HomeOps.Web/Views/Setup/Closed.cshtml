@@ -1,8 +1,10 @@
 @{
     ViewData["Title"] = "Instance déjà initialisée";
+    ViewData["Auth"] = true;
 }
-<section class="card narrow">
-    <h1>Instance déjà initialisée</h1>
-    <p>Le compte administrateur existe déjà ; l'initialisation est fermée.</p>
-    <a class="button primary" href="/auth/login">Se connecter</a>
+<section class="auth-card centered" aria-labelledby="titre">
+    <partial name="_LogoBadge" />
+    <h1 id="titre">Instance déjà initialisée</h1>
+    <p class="lead">Le compte administrateur existe déjà ; l'initialisation est fermée.</p>
+    <a class="btn btn-primary btn-block" href="/auth/login">Se connecter</a>
 </section>

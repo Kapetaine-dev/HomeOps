@@ -2,45 +2,48 @@
 @{
     ViewData["Title"] = "Mon compte";
 }
-<h1>Mon compte</h1>
-<p class="muted">Identifiant, sécurité et session</p>
-<div class="grid">
-    <section class="card">
-        <dl class="facts">
-            <dt>Identifiant</dt>
-            <dd>@Model.Login</dd>
-            <dt>Rôle</dt>
-            <dd>Administrateur</dd>
-            <dt>Dernière connexion réussie</dt>
-            <dd>@(Model.PreviousLogin ?? "—")</dd>
-        </dl>
-        <h2>Session</h2>
-        <p class="muted">Connecté sur ce navigateur depuis le @Model.SessionStarted.</p>
-        <form method="post" action="/auth/logout" asp-antiforgery="true">
-            <button type="submit" class="danger">Se déconnecter</button>
-        </form>
-    </section>
-    <section class="card">
-        <h2>Modifier le mot de passe</h2>
-        <p class="muted">@PasswordPolicy.MinLength à @PasswordPolicy.MaxLength caractères. Toutes les sessions seront fermées.</p>
+<div class="page-head">
+    <h1>Mon compte</h1>
+    <p>Identifiant, sécurité et session</p>
+</div>
+<div class="columns">
+    <div class="stack">
+        <section class="card" aria-label="Identité">
+            <div class="identity">
+                <div class="logo-badge">
+                    <partial name="_Ring" />
+                    <span class="avatar" aria-hidden="true">@Model.Login[..Math.Min(2, Model.Login.Length)].ToUpperInvariant()</span>
+                </div>
+                <div>
+                    <p class="eyebrow">Identifiant</p>
+                    <p class="identity-login">@Model.Login</p>
+                </div>
+            </div>
+            <dl class="facts">
+                <div><dt>Rôle</dt><dd>Administrateur</dd></div>
+                <div><dt>Dernière connexion réussie</dt><dd>@(Model.PreviousLogin ?? "—")</dd></div>
+            </dl>
+        </section>
+        <section class="card" aria-labelledby="session">
+            <div class="card-head">
+                <h2 id="session">Session</h2>
+                <p>Connecté sur ce navigateur depuis le @Model.SessionStarted.</p>
+            </div>
+            <form method="post" action="/auth/logout" asp-antiforgery="true">
+                <button type="submit" class="btn btn-danger-soft">@Ui.Icon(Ui.Logout)Se déconnecter</button>
+            </form>
+        </section>
+    </div>
+    <section class="card" aria-labelledby="mot-de-passe">
+        <div class="card-head">
+            <h2 id="mot-de-passe">Modifier le mot de passe</h2>
+            <p>@PasswordPolicy.MinLength à @PasswordPolicy.MaxLength caractères. Toutes les sessions seront fermées.</p>
+        </div>
         <form method="post" action="/profile/password" asp-antiforgery="true">
-            <label for="current">Mot de passe actuel</label>
-            <input id="current" name="CurrentPassword" type="password" data-secret required autocomplete="current-password"
-                   aria-describedby="current-error">
-            @Html.ValidationMessage("CurrentPassword", new { id = "current-error", @class = "field-error" })
-
-            <label for="new">Nouveau mot de passe</label>
-            <input id="new" name="NewPassword" type="password" data-secret required autocomplete="new-password"
-                   aria-describedby="new-error">
-            @Html.ValidationMessage("NewPassword", new { id = "new-error", @class = "field-error" })
-
-            <label for="confirmation">Confirmation</label>
-            <input id="confirmation" name="Confirmation" type="password" data-secret required autocomplete="new-password"
-                   aria-describedby="confirmation-error">
-            @Html.ValidationMessage("Confirmation", new { id = "confirmation-error", @class = "field-error" })
-
-            <button type="button" class="ghost" data-reveal aria-pressed="false">Afficher</button>
-            <button type="submit" class="primary">Mettre à jour le mot de passe</button>
+            <partial name="_Field" model='new Field("CurrentPassword", "Mot de passe actuel", "current-password", Secret: true)' />
+            <partial name="_Field" model='new Field("NewPassword", "Nouveau mot de passe", "new-password", Secret: true)' />
+            <partial name="_Field" model='new Field("Confirmation", "Confirmation", "new-password", Secret: true)' />
+            <button type="submit" class="btn btn-primary">Mettre à jour le mot de passe</button>
         </form>
     </section>
 </div>

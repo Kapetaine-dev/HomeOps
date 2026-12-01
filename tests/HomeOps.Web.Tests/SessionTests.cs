@@ -87,7 +87,7 @@ public sealed class SessionTests(PostgresFixture pg) : IClassFixture<PostgresFix
         var browser = await LoggedInAsync(app);
 
         var page = await (await browser.GetAsync("/profile", Ct)).TextAsync();
-        Assert.Contains("<dt>Dernière connexion réussie</dt>\n            <dd>30/11/2026 10:00</dd>", page.ReplaceLineEndings("\n"));
+        Assert.Contains("<dt>Dernière connexion réussie</dt><dd>30/11/2026 10:00</dd>", page);
         Assert.Contains("Connecté sur ce navigateur depuis le 30/11/2026 11:00.", page);
     }
 

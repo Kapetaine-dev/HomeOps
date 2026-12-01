@@ -27,6 +27,7 @@ services.AddSingleton<InstanceState>();
 services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
 services.AddScoped<Sessions>();
 services.AddScoped<LoginGuard>();
+services.AddScoped<Appearance>();
 services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)

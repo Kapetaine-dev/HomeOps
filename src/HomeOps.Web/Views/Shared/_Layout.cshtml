@@ -1,25 +1,72 @@
+@inject Appearance Appearance
+@{
+    var (theme, reduceMotion) = await Appearance.CurrentAsync(Context.RequestAborted);
+    var admin = User.IsInRole(Schemes.Admin);
+    var kiosk = User.IsInRole(Schemes.Kiosk);
+    var path = Context.Request.Path;
+    (string Href, string Label, string Short, string Icon)[] pages =
+    [
+        ("/", "Vue d’ensemble", "Accueil", Ui.House),
+        ("/profile", "Mon compte", "Compte", Ui.User),
+    ];
+}
+@* Thème de l'instance ; avant connexion, choix local au navigateur (js/theme.js). Razor ne retire pas un data-* nul : valeurs explicites. *@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="@theme.Css()" data-motion="@(reduceMotion ? "reduced" : "auto")"
+      data-theme-scope="@(admin || kiosk ? "instance" : "local")">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@ViewData["Title"] · HomeOps</title>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <link rel="preload" href="~/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
 </head>
-<body>
+<body class="@(admin ? "with-tabbar" : null)">
+    <a class="skip-link" href="#contenu">Aller au contenu</a>
     <header class="topbar">
-        <a class="brand" href="/">HomeOps</a>
-        @if (User.IsInRole(Schemes.Admin))
+        <a class="brand" href="@(kiosk ? "/kiosk" : "/")"><span class="brand-mark">@Ui.Icon(Ui.House, 18, 2.2)</span>HomeOps</a>
+        @if (admin)
         {
-            <nav aria-label="Navigation principale">
-                <a href="/">Vue d'ensemble</a>
-                <a href="/profile">Mon compte</a>
+            <nav class="nav" aria-label="Navigation principale">
+                @foreach (var item in pages)
+                {
+                    var current = item.Href == "/" ? path == "/" : path.StartsWithSegments(item.Href);
+                    <a href="@item.Href" aria-current="@(current ? "page" : null)">
+                        <span class="nav-icon">@Ui.Icon(item.Icon)</span><span class="long">@item.Label</span><span class="short">@item.Short</span>
+                    </a>
+                }
             </nav>
         }
+        @if (!kiosk)
+        {
+            <form class="theme-switch" method="post" action="/settings/theme" asp-antiforgery="true" aria-label="Thème"
+                  data-local="@(admin ? "false" : "true")">
+                <input type="hidden" name="ReturnUrl" value="@(path + Context.Request.QueryString)">
+                @foreach (var option in Ui.Themes)
+                {
+                    <button name="Theme" value="@option.Theme" data-theme-pick="@option.Theme.Css()"
+                            aria-pressed="@(option.Theme == theme ? "true" : "false")">
+                        @Ui.Icon(option.Icon, 15)<span class="label">@option.Label</span>
+                    </button>
+                }
+            </form>
+        }
     </header>
-    <main class="page">
-        @RenderBody()
-    </main>
+    @if (ViewData["Auth"] is true)
+    {
+        <main id="contenu" class="auth">
+            <svg class="orbits" viewBox="0 0 640 640" aria-hidden="true" focusable="false">
+                <g><circle cx="320" cy="320" r="318" stroke-dasharray="2 10"/><circle class="orbit-dot" cx="638" cy="320" r="3.5"/></g>
+                <g><circle cx="320" cy="320" r="258" stroke-dasharray="120 14 4 14"/><circle class="orbit-dot" cx="578" cy="320" r="3.5"/></g>
+            </svg>
+            @RenderBody()
+        </main>
+    }
+    else
+    {
+        <main id="contenu" class="page">@RenderBody()</main>
+    }
     <script src="~/js/site.js" asp-append-version="true"></script>
 </body>
 </html>

@@ -1,0 +1,29 @@
+@model Field
+@{
+    var id = Model.Name;
+    var invalid = ViewData.ModelState.TryGetValue(Model.Name, out var entry) && entry.Errors.Count > 0;
+    var describedBy = Model.Help is null ? $"{id}-error" : $"{id}-help {id}-error";
+}
+<div class="field">
+    <label for="@id">@Model.Label</label>
+    @if (Model.Secret)
+    {
+        <div class="secret">
+            <input id="@id" name="@Model.Name" type="password" required autocomplete="@Model.Autocomplete"
+                   aria-describedby="@describedBy" aria-invalid="@(invalid ? "true" : null)" autofocus="@Model.Autofocus">
+            <button type="button" class="reveal" aria-controls="@id" aria-pressed="false" aria-label="Afficher le contenu du champ">
+                <span class="eye">@Ui.Icon(Ui.Eye)</span><span class="eye-off">@Ui.Icon(Ui.EyeOff)</span>
+            </button>
+        </div>
+    }
+    else
+    {
+        <input id="@id" name="@Model.Name" value="@Model.Value" required maxlength="@Model.MaxLength" autocomplete="@Model.Autocomplete"
+               aria-describedby="@describedBy" aria-invalid="@(invalid ? "true" : null)" autofocus="@Model.Autofocus">
+    }
+    @if (Model.Help is not null)
+    {
+        <p id="@id-help" class="help">@Model.Help</p>
+    }
+    @Html.ValidationMessage(Model.Name, new { id = $"{id}-error", @class = "field-error" })
+</div>

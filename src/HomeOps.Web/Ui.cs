@@ -1,0 +1,47 @@
+using System.Globalization;
+using HomeOps.Data;
+using Microsoft.AspNetCore.Html;
+using Microsoft.EntityFrameworkCore;
+
+namespace HomeOps.Web;
+
+/// <summary>Briques des vues, d'après le design « HomeOps Organique » : icônes (tracés 24 × 24) et thèmes.</summary>
+public static class Ui
+{
+    public const string House = "M4 11 12 4l8 7v9h-5v-6H9v6H4z";
+    public const string User = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0";
+    public const string Check = "M6 12l4 4 8-9";
+    public const string Pulse = "M3 12h4l3-7 4 14 3-7h4";
+    public const string Logout = "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10";
+    public const string Eye = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+    public const string EyeOff = "M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2";
+
+    public static readonly (Theme Theme, string Label, string Icon)[] Themes =
+    [
+        (Theme.Light, "Clair", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"),
+        (Theme.Dark, "Sombre", "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"),
+        (Theme.Red, "Rouge", "M12 3c.8 3.6 5 5.4 5 10a5 5 0 0 1-10 0c0-2.6 1.6-3.8 2-6 1 .8 1.8 1.9 2 3 1.2-2 1.3-4.6 1-7z"),
+    ];
+
+    /// <summary>Valeur de l'attribut data-theme.</summary>
+    public static string Css(this Theme theme) => theme.ToString().ToLowerInvariant();
+
+    /// <summary>Icône décorative : le sens est toujours porté par un texte voisin.</summary>
+    public static IHtmlContent Icon(string path, int size = 18, double stroke = 2) => new HtmlString(
+        $"""<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{stroke.ToString(CultureInfo.InvariantCulture)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="{path}"/></svg>""");
+}
+
+/// <summary>Champ de formulaire du socle : libellé, consigne, erreur associée et masquage des secrets (REQ-ACC03).</summary>
+public sealed record Field(string Name, string Label, string Autocomplete, string? Help = null, bool Secret = false,
+    string? Value = null, int? MaxLength = null, bool Autofocus = false);
+
+/// <summary>Thème et réduction des animations choisis pour l'instance (REQ-U08) ; clair par défaut avant l'initialisation.</summary>
+public sealed class Appearance(HomeOpsDbContext db)
+{
+    public async Task<(Theme Theme, bool ReduceMotion)> CurrentAsync(CancellationToken ct)
+    {
+        var settings = await db.InstanceSettings.AsNoTracking()
+            .Select(s => new { s.ThemeDefault, s.ReduceMotion }).FirstOrDefaultAsync(ct);
+        return settings is null ? (Theme.Light, false) : (settings.ThemeDefault, settings.ReduceMotion);
+    }
+}

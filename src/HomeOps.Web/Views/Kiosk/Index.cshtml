@@ -1,5 +1,12 @@
 @{
     ViewData["Title"] = "Kiosque";
 }
-<h1>Kiosque</h1>
-<p class="muted">La synthèse des services s'affichera ici (lot L2).</p>
+<div class="page-head">
+    <h1>Kiosque</h1>
+    <p>Disponibilité des services, en lecture seule</p>
+</div>
+<section class="card empty" aria-labelledby="vide">
+    @Ui.Icon(Ui.Pulse, 28)
+    <h2 id="vide">Aucun service surveillé</h2>
+    <p>La synthèse s'affichera ici dès qu'un service sera ajouté.</p>
+</section>
