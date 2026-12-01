@@ -1,7 +1,6 @@
-@model HomeOps.Data.Service
-@* État affiché en texte, jamais par la seule couleur (REQ-I09). Sans observation, un service reste inconnu (REQ-S03). *@
+@model (HomeOps.Data.Monitoring.ServiceStatus Status, HomeOps.Data.ServiceMode Mode)
+@* Mode en premier, puis disponibilité : chaque sens porté par un texte, jamais par la seule couleur (REQ-I09). *@
 <span class="badges">
-    <span class="badge badge-unknown">Inconnu</span>
     @if (Model.Mode == HomeOps.Data.ServiceMode.Maintenance)
     {
         <span class="badge badge-busy">Maintenance</span>
@@ -10,4 +9,5 @@
     {
         <span class="badge badge-paused">Suspendu</span>
     }
+    <span class="badge @Ui.AvailabilityCss(Model.Status.Availability)" title="@Model.Status.Reason">@Ui.AvailabilityLabel(Model.Status.Availability)</span>
 </span>

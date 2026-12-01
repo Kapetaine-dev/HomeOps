@@ -1,3 +1,6 @@
+using System.Globalization;
+using HomeOps.Data;
+using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HomeOps.Web;
@@ -57,9 +60,49 @@ public sealed class ProbeForm
 }
 
 /// <summary>Écran Services : liste, recherche et fiche sélectionnée (spec §12.1, §12.4).</summary>
-public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<HomeOps.Data.Service> Services,
-    HomeOps.Data.Service? Selected, IReadOnlyList<HomeOps.Data.Probe> Probes, string Tab, DateTimeOffset Now,
-    IReadOnlyDictionary<Guid, HomeOps.Data.ProbeResult> LastResults, string? Error = null, string? Notice = null);
+public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
+    Service? Selected, Maintenance? Maintenance, IReadOnlyList<Probe> Probes, string Tab, DateTimeOffset Now, TimeZoneInfo Zone,
+    IReadOnlyDictionary<Guid, ProbeResult> LastResults, string? Error = null, string? Notice = null);
+
+/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker.</summary>
+public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
+    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, DateTimeOffset Now, TimeZoneInfo Zone);
+
+public sealed record IncidentRow(Incident Incident, Guid ServiceId, string ServiceName, string ProbeName);
+
+/// <summary>Filtres de l'écran Incidents, conservés dans chaque lien (spec §12.2, §12.4).</summary>
+public sealed record IncidentFilter(string Status = "all", Guid? Service = null, DateOnly? From = null, DateOnly? To = null, int Page = 1)
+{
+    /// <summary>État connu seulement : la valeur repart dans les liens et l'en-tête Location.</summary>
+    public string Status { get; init; } = Status is "active" or "resolved" or "closed" ? Status : "all";
+
+    /// <summary>Lien vers un incident avec les filtres et un indicateur de résultat (« notice=noted »).</summary>
+    public string Link(Guid id, string flag)
+    {
+        var query = Query();
+        return $"/incidents/{id}{query}{(query.Length == 0 ? "?" : "&")}{flag}";
+    }
+
+    public string Query(string? status = null, int? page = null)
+    {
+        List<string> parts = [];
+        if ((status ?? Status) is var s and not "all")
+            parts.Add($"status={s}");
+        if (Service is { } service)
+            parts.Add($"service={service}");
+        if (From is { } from)
+            parts.Add($"from={from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        if (To is { } to)
+            parts.Add($"to={to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        if ((page ?? Page) is var p and > 1)
+            parts.Add($"page={p}");
+        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
+    }
+}
+
+public sealed record IncidentsPage(IncidentFilter Filter, IReadOnlyList<IncidentRow> Rows, int Total, IReadOnlyDictionary<string, int> Counts,
+    IReadOnlyList<(Guid Id, string Name)> Services, IncidentRow? Selected, IReadOnlyList<IncidentNote> Notes, TimeZoneInfo Zone,
+    string? Error = null, string? Notice = null, string? NoteText = null);
 
 public sealed record ServiceEditPage(Guid? Id, ServiceForm Form, bool Conflict = false);
 

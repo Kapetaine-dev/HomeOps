@@ -28,6 +28,7 @@ public static class Ui
     public const string Plus = "M12 5v14M5 12h14";
     public const string Edit = "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 6.5l3 3";
     public const string Back = "M15 18l-6-6 6-6";
+    public const string Alert = "M12 4l9 16H3zM12 10v4M12 17h.01";
 
     /// <summary>Vignette d'un service (spec §12.5) : initiales et teinte locale déterministe, sans image externe.</summary>
     public static (string Initials, int Tint) Tile(string name)
@@ -40,10 +41,6 @@ public static class Ui
 
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
-    /// <summary>Cible affichée d'une sonde : « hôte:port », crochets autour d'une IPv6 (« [fd00::1]:443 »).</summary>
-    public static string Endpoint(string target, int? port) =>
-        port is null ? target : target.Contains(':') ? $"[{target}]:{port}" : $"{target}:{port}";
-
     /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
     public static string Every(int seconds) => seconds switch
     {
@@ -51,6 +48,10 @@ public static class Ui
         >= 120 when seconds % 60 == 0 => $"{seconds / 60} min",
         _ => $"{seconds} s",
     };
+
+    /// <summary>Date et heure dans le fuseau de l'instance : « 01/12/2026 08:35 ».</summary>
+    public static string Local(this DateTimeOffset value, TimeZoneInfo zone, string format = "dd/MM/yyyy HH:mm") =>
+        TimeZoneInfo.ConvertTime(value, zone).ToString(format, French);
 
     /// <summary>Âge lisible d'une observation : « à l'instant », « il y a 42 s », « il y a 5 min ».</summary>
     public static string Ago(DateTimeOffset at, DateTimeOffset now) => (now - at) switch
@@ -60,6 +61,30 @@ public static class Ui
         var age when age < TimeSpan.FromHours(1) => $"il y a {(int)age.TotalMinutes} min",
         var age when age < TimeSpan.FromDays(1) => $"il y a {(int)age.TotalHours} h",
         var age => $"il y a {(int)age.TotalDays} j",
+    };
+
+    public static string AvailabilityCss(Availability availability) => availability switch
+    {
+        Availability.Available => "badge-up", Availability.Unavailable => "badge-down", _ => "badge-unknown",
+    };
+
+    public static string AvailabilityLabel(Availability availability) => availability switch
+    {
+        Availability.Available => "Disponible", Availability.Unavailable => "Indisponible", _ => "Inconnu",
+    };
+
+    /// <summary>État d'un incident ; RESOLVED et CLOSED sont deux fins distinctes (spec §8.1).</summary>
+    public static (string Label, string Css) IncidentState(IncidentStatus status) => status switch
+    {
+        IncidentStatus.Open => ("Actif", "badge-down"),
+        IncidentStatus.Acknowledged => ("Pris en charge", "badge-warn"),
+        IncidentStatus.Resolved => ("Rétabli", "badge-up"),
+        _ => ("Configuration remplacée", "badge-paused"),
+    };
+
+    public static string ActiveIncidents(int count) => count switch
+    {
+        0 => "Aucun incident actif", 1 => "1 incident actif", _ => $"{count} incidents actifs",
     };
 
     public static string OutcomeCss(ProbeOutcome outcome) => outcome switch

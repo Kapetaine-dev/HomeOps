@@ -34,7 +34,7 @@
                         <a class="row" href="/services/@service.Id@query" aria-current="@(service.Id == selected?.Id ? "page" : null)">
                             <span class="tile tint-@tint" aria-hidden="true">@initials</span>
                             <span class="row-name">@service.Name</span>
-                            <partial name="_Availability" model="service" />
+                            <partial name="_Availability" model="(Model.Statuses[service.Id], service.Mode)" />
                         </a>
                     </li>
                 }
@@ -52,13 +52,14 @@
     {
         var (initials, tint) = Ui.Tile(selected.Name);
         var probeCount = Model.Probes.Count;
+        var status = Model.Statuses[selected.Id];
         <section class="card detail" aria-labelledby="titre-service">
             <a class="back-link" href="/services@(query)">@Ui.Icon(Ui.Back)Tous les services</a>
             <div class="detail-head">
                 <span class="tile tile-lg tint-@tint" aria-hidden="true">@initials</span>
                 <div>
                     <h2 id="titre-service">@selected.Name</h2>
-                    <partial name="_Availability" model="selected" />
+                    <partial name="_Availability" model="(status, selected.Mode)" />
                 </div>
                 <a class="btn btn-quiet btn-sm" href="/services/@selected.Id/edit">@Ui.Icon(Ui.Edit)Modifier</a>
             </div>
@@ -77,10 +78,10 @@
             @if (Model.Tab == "overview")
             {
                 <p class="status-box">
-                    @(probeCount == 0
-                        ? "Aucune sonde de disponibilité : l'état reste inconnu tant qu'aucune n'est ajoutée."
-                        : "En attente de la première observation des sondes.")
+                    <strong>@Ui.AvailabilityLabel(status.Availability) : @status.Reason.</strong>
+                    @(status.ObservedAt is { } observedAt ? $"Observation la plus ancienne : {observedAt.Local(Model.Zone)} ({Ui.Ago(observedAt, Model.Now)})." : "Aucune observation pour l'instant.")
                 </p>
+                <partial name="_Mode" model="Model" />
                 <dl class="facts">
                     <div><dt>Adresse</dt><dd class="mono">@selected.Address</dd></div>
                     <div><dt>Sondes actives</dt><dd>@probeCount sur @ProbesController.MaxProbes</dd></div>
@@ -110,7 +111,7 @@
                             <span class="probe-icon" aria-hidden="true">@Ui.Icon(Ui.Pulse)</span>
                             <div>
                                 <p class="probe-name">@probe.Name <span class="probe-type mono">@probe.Type.ToString().ToUpperInvariant()</span></p>
-                                <p class="probe-target mono">@Ui.Endpoint(probe.Target, probe.Port) · toutes les @Ui.Every(probe.IntervalSeconds)</p>
+                                <p class="probe-target mono">@HomeOps.Data.Monitoring.ProbeTargets.Display(probe.Target, probe.Port) · toutes les @Ui.Every(probe.IntervalSeconds)</p>
                                 <p class="probe-last">
                                     @if (last is null)
                                     {

@@ -183,6 +183,35 @@ public sealed class ProbeSchedulerTests(PostgresFixture pg) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task A_mode_change_during_a_check_keeps_the_new_schedule()
+    {
+        await using var lab = await LabAsync();
+        var (serviceId, _) = await lab.SeedAsync(1, 80, DateTimeOffset.UtcNow.AddSeconds(-1));
+        var respread = DateTimeOffset.UtcNow.AddSeconds(5);
+        var scheduler = lab.Scheduler(async (_, ct) =>
+        {
+            // Maintenance démarrée pendant le contrôle, puis tick suivant : nouvelle échéance dans les 10 s.
+            await using var web = lab.Db();
+            await using (var tx = await web.Database.BeginTransactionAsync(ct))
+            {
+                var service = (await web.LockServiceAsync(serviceId, ct))!;
+                await web.ChangeAsync(service, ServiceMode.Maintenance, DateTimeOffset.UtcNow, ct, DateTimeOffset.UtcNow.AddHours(1));
+                await web.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            await web.Probes.ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, respread), ct);
+            return ([IPAddress.Loopback], new TargetError(ProbeErrors.ConnectionRefused, "fermé"));
+        });
+
+        await scheduler.DispatchAsync(Ct);
+        await scheduler.IdleAsync();
+
+        await using var db = lab.Db();
+        Assert.Equal(0, await db.ProbeResults.Select(r => r.ModeRevision).SingleAsync(Ct));
+        Assert.Equal(respread, (await db.Probes.Select(p => p.NextDueAt).SingleAsync(Ct))!.Value, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
     public async Task A_result_that_cannot_be_recorded_still_postpones_the_probe()
     {
         await using var lab = await LabAsync();

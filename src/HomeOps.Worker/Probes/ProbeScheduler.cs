@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using HomeOps.Data;
 using HomeOps.Data.Monitoring;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace HomeOps.Worker.Probes;
 
@@ -81,6 +80,8 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>();
+        // Maintenance échue terminée avant toute détection, y compris à la reprise (REQ-I08).
+        await db.EndExpiredMaintenancesAsync(clock.GetUtcNow(), ct);
         await SpreadAsync(db, overdue: false, ct);
         var busy = running.Keys.ToArray();
         // Demande restée RUNNING sans exécution vivante (arrêt du worker, base perdue) : terminée en échec, sans rejeu.
@@ -200,20 +201,21 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
             Outcome = observation.Outcome, ErrorCode = observation.ErrorCode, HttpStatus = observation.HttpStatus,
             TlsNotAfter = observation.TlsNotAfter, Fingerprint = observation.Fingerprint,
         };
+        // Enregistrement et intégration en une transaction : un résultat n'est appliqué qu'une fois (REQ-P10).
         await using var tx = await db.Database.BeginTransactionAsync(stopping);
-        db.ProbeResults.Add(result);
-        try
-        {
-            await db.SaveChangesAsync(stopping);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
-        {
+        var locked = await db.LockAsync(probe.Id, stopping);
+        if (locked is null)
             return; // sonde supprimée pendant le contrôle : résultat obsolète, rien n'est recréé
+        var (current, service) = locked.Value;
+        db.ProbeResults.Add(result);
+        await db.ApplyAsync(current, service, result, stopping);
+        await db.SaveChangesAsync(stopping);
+        // Prochaine échéance : fin du contrôle plus l'intervalle, sauf révision ou mode changés entre-temps (déjà replanifiés).
+        if (current.Revision == probe.Revision && result.ModeRevision == service.ModeRevision)
+        {
+            var nextDue = observedAt.AddSeconds(probe.IntervalSeconds);
+            await db.Probes.Where(p => p.Id == probe.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, nextDue), stopping);
         }
-        // Prochaine échéance : fin du contrôle plus l'intervalle, sauf nouvelle révision entre-temps (replanifiée par le Web).
-        var nextDue = observedAt.AddSeconds(probe.IntervalSeconds);
-        await db.Probes.Where(p => p.Id == probe.Id && p.Revision == probe.Revision)
-            .ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, nextDue), stopping);
         if (job.RequestId is { } done)
             await db.CheckRequests.Where(r => r.Id == done)
                 .ExecuteUpdateAsync(u => u.SetProperty(r => r.State, CheckRequestState.Done).SetProperty(r => r.ResultId, result.Id), stopping);

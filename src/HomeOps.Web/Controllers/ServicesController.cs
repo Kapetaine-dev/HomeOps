@@ -1,4 +1,5 @@
 using HomeOps.Data;
+using HomeOps.Data.Monitoring;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,13 @@ namespace HomeOps.Web.Controllers;
 public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) : Controller
 {
     public const int MaxServices = 20;
+
+    /// <summary>Durées de maintenance proposées, dans les bornes de 5 minutes à 7 jours (spec §8.2).</summary>
+    public static readonly (int Minutes, string Label)[] MaintenanceDurations =
+    [
+        (5, "5 minutes"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 heure"), (120, "2 heures"), (240, "4 heures"), (480, "8 heures"),
+        (720, "12 heures"), (1_440, "1 jour"), (2_880, "2 jours"), (4_320, "3 jours"), (10_080, "7 jours"),
+    ];
 
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, CancellationToken ct) => View(await PageAsync(q, null, "overview", ct));
@@ -27,9 +35,14 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             "conflict" => "Cette sonde a été modifiée entre-temps : vérifiez-la avant de la retirer.",
             "in-progress" => "Un contrôle de cette sonde est déjà en attente ou en cours.",
             "too-soon" => "Un seul contrôle immédiat par sonde toutes les 10 secondes : réessayez dans un instant.",
+            "mode-conflict" => "Le mode de ce service a changé entre-temps : vérifiez-le avant de recommencer.",
+            "duration" => "La maintenance dure de 5 minutes à 7 jours.",
+            "reason" => "Le motif de maintenance fait 500 caractères au plus.",
             _ => null,
         };
-        var notice = check == "queued" ? "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat." : null;
+        var notice = check != "queued" ? null
+            : "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat."
+              + (service.Mode == ServiceMode.Suspended ? " Service suspendu : ce contrôle est enregistré sans effet sur les incidents." : "");
         return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message, Notice = notice });
     }
 
@@ -151,6 +164,41 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         return Redirect("/services");
     }
 
+    /// <summary>
+    /// Change le mode de surveillance (spec §8.2) ; la révision de mode affichée protège d'un changement concurrent. Passer de
+    /// la maintenance à la suspension la termine ; de la suspension à la maintenance, les contrôles reprennent en maintenance.
+    /// </summary>
+    [HttpPost("{id:guid}/mode")]
+    public async Task<IActionResult> Mode(Guid id, string? mode, int modeRevision, int? durationMinutes, string? reason, CancellationToken ct)
+    {
+        if (!Enum.TryParse<ServiceMode>(mode, out var target) || !Enum.IsDefined(target))
+            return BadRequest();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var service = await db.LockServiceAsync(id, ct);
+        if (service is null)
+            return NotFound();
+        var back = $"/services/{id}";
+        if (service.ModeRevision != modeRevision || service.Mode == target)
+            return Redirect($"{back}?error=mode-conflict");
+        var now = clock.GetUtcNow();
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        DateTimeOffset? endsAt = null;
+        if (target == ServiceMode.Maintenance)
+        {
+            var duration = TimeSpan.FromMinutes(durationMinutes ?? 0);
+            if (duration < ServiceModes.MinMaintenance || duration > ServiceModes.MaxMaintenance)
+                return Redirect($"{back}?error=duration");
+            if (reason?.Length > 500)
+                return Redirect($"{back}?error=reason");
+            endsAt = now + duration;
+        }
+        await db.ChangeAsync(service, target, now, ct, endsAt, reason);
+        Audit.Add(db, clock, ActorType.Admin, "service.mode", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Redirect(back);
+    }
+
     private async Task<ServicesPage> PageAsync(string? q, Service? selected, string tab, CancellationToken ct)
     {
         var query = db.Services.AsNoTracking();
@@ -167,7 +215,14 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             if (await db.ProbeResults.AsNoTracking().Where(r => r.ProbeId == probe.Id && r.ProbeRevision == probe.Revision)
                     .OrderByDescending(r => r.ObservedAt).FirstOrDefaultAsync(ct) is { } result)
                 last[probe.Id] = result;
-        return new ServicesPage(q, total, services, selected, probes, tab, clock.GetUtcNow(), last);
+        var now = clock.GetUtcNow();
+        var ids = services.Select(s => s.Id).ToHashSet();
+        if (selected is not null)
+            ids.Add(selected.Id);
+        var statuses = await db.StatusesAsync(ids, now, ct);
+        var maintenance = selected is null ? null
+            : await db.Maintenances.AsNoTracking().SingleOrDefaultAsync(m => m.ServiceId == selected.Id && m.EndedAt == null, ct);
+        return new ServicesPage(q, total, services, statuses, selected, maintenance, probes, tab, now, await db.ZoneAsync(ct), last);
     }
 
     private (string Name, string Normalized, string Address, string? Description, string? Notes) Validate(ServiceForm form)
