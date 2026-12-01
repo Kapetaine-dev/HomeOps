@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
-  Synchronise le depot HomeOps entre PC via git : commit, pull --rebase, push.
+  Synchronise le depot HomeOps entre PC via git : commit, pull --rebase, push de la branche courante.
 .DESCRIPTION
   A lancer en arrivant (recuperer le travail de l'autre PC) et en partant
-  (pousser le travail local). Garde-fou : refuse de committer si un fichier
-  Office est ouvert (fichier de verrou ~$...).
+  (pousser le travail local). main est protege : sur main, le script ne fait
+  que le mettre a jour ; le travail se fait sur une branche <lot>/<sujet>,
+  livree par pull request (CLAUDE.md). Garde-fou : refuse de committer si un
+  fichier Office est ouvert (fichier de verrou ~$...).
 .PARAMETER Message
   Message de commit personnalise. Par defaut : "sync <date heure>".
 .PARAMETER Force
@@ -33,36 +35,46 @@ if ($locks -and -not $Force) {
     exit 1
 }
 
-# 2. Committer d'abord le travail local (checkpoint avant de toucher au distant).
-#    Indispensable : git pull --rebase refuse de tourner sur un arbre non commite.
-git add -A
-git diff --cached --quiet
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "-> commit : $Message" -ForegroundColor DarkGray
-    git commit -m $Message | Out-Null
+$branch = git branch --show-current
+
+# 2. Sur main (protege) : seulement le mettre a jour, sans jamais committer.
+if ($branch -eq 'main') {
+    if (git status --porcelain) {
+        Write-Host "Modifications locales sur main : cree d'abord une branche, puis relance :" -ForegroundColor Yellow
+        Write-Host "  git switch -c <lot>/<sujet>" -ForegroundColor Yellow
+        exit 1
+    }
+    Write-Host "-> git pull --ff-only" -ForegroundColor DarkGray
+    git pull --ff-only
+    if ($LASTEXITCODE -ne 0) { Write-Host "Echec de la mise a jour de main." -ForegroundColor Red; exit 1 }
+    Write-Host "main a jour. Pour travailler : git switch -c <lot>/<sujet>" -ForegroundColor Green
 } else {
-    Write-Host "Rien a committer en local." -ForegroundColor DarkGray
-}
+    # 3. Branche de travail : committer le travail local (checkpoint, regroupe a la fusion).
+    git add -A
+    git diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "-> commit : $Message" -ForegroundColor DarkGray
+        git commit -m $Message | Out-Null
+    } else {
+        Write-Host "Rien a committer en local." -ForegroundColor DarkGray
+    }
 
-# 3. Recuperer le distant et rejouer le commit local par-dessus.
-#    --autostash : filet de securite si un fichier non suivi subsiste.
-Write-Host "-> git pull --rebase --autostash" -ForegroundColor DarkGray
-git pull --rebase --autostash
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Conflit au rebase. Resous-le (git status), puis :" -ForegroundColor Red
-    Write-Host "  git rebase --continue ; git push   (ou  git rebase --abort  pour annuler)" -ForegroundColor Red
-    exit 1
+    # 4. Rejouer sur la branche distante si elle existe deja, puis pousser (suivi cree au premier push).
+    $upstream = & { $ErrorActionPreference = 'Continue'; git rev-parse --abbrev-ref '@{u}' 2>$null }
+    if ($upstream) {
+        Write-Host "-> git pull --rebase --autostash" -ForegroundColor DarkGray
+        git pull --rebase --autostash
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Conflit au rebase. Resous-le (git status), puis :" -ForegroundColor Red
+            Write-Host "  git rebase --continue ; git push   (ou  git rebase --abort  pour annuler)" -ForegroundColor Red
+            exit 1
+        }
+    }
+    Write-Host "-> git push -u origin $branch" -ForegroundColor DarkGray
+    git push -u origin HEAD
+    if ($LASTEXITCODE -ne 0) { Write-Host "Echec du push." -ForegroundColor Red; exit 1 }
+    Write-Host "Synchro terminee : $branch a jour sur origin." -ForegroundColor Green
 }
-
-# 4. Pousser (no-op si deja a jour)
-Write-Host "-> git push" -ForegroundColor DarkGray
-git push
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Echec du push." -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "Synchro terminee. A jour avec origin/main." -ForegroundColor Green
 
 # 5. Les deux PC doivent avoir le SDK fige par global.json (correctifs de la meme version acceptes).
 $required = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version

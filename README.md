@@ -142,26 +142,19 @@ planifier `run --rm backup backup` chaque jour.
 
 ## Travailler depuis plusieurs postes
 
-Le dépôt est synchronisé via Git pour alterner entre le PC portable et le PC fixe.
-Les `.docx` / `.png` sont binaires et ne fusionnent pas : **synchroniser au début et à la
-fin de chaque session** pour éviter les conflits.
-
-### Avec le script (recommandé)
+`main` est protégé et toujours vert : chaque étape vit sur une branche `<lot>/<sujet>` et arrive dans
+`main` par pull request, une fois la CI verte, fusionnée en un seul commit (règles complètes dans
+`CLAUDE.md`). Les `.docx` / `.png` sont binaires et ne fusionnent pas : **synchroniser au début et à la
+fin de chaque session**.
 
 ```powershell
-cd C:\Users\...\HomeOps
-.\homeops-sync.ps1                       # pull --rebase + commit + push, en une commande
+git switch -c l2/inventaire              # nouvelle étape, depuis main à jour
+.\homeops-sync.ps1                       # commit + pull --rebase + push de la branche courante
 .\homeops-sync.ps1 -Message "Ajout MLD"  # message de commit personnalisé
 .\homeops-sync.ps1 -Force                # passer outre l'alerte « fichier Office ouvert »
+git switch l2/inventaire                 # reprendre sur l'autre poste, après un premier sync
 ```
 
-Le script refuse de committer si un document Office est encore ouvert (verrou `~$...`) ;
-ferme-le puis relance, ou utilise `-Force`.
-
-### À la main
-
-```bash
-git clone https://github.com/Kapetaine-dev/HomeOps.git   # nouveau poste
-git pull            # avant de commencer
-git add . && git commit -m "…" && git push               # pour partager
-```
+Sur `main`, le script se contente de le mettre à jour et refuse de committer. Il refuse aussi de
+committer si un document Office est encore ouvert (verrou `~$...`) : le fermer, ou utiliser `-Force`.
+Nouveau poste : `git clone https://github.com/Kapetaine-dev/HomeOps.git`.
