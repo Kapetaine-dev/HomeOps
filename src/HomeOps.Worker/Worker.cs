@@ -2,7 +2,7 @@ using HomeOps.Data;
 
 namespace HomeOps.Worker;
 
-/// <summary>Lot L1 : le worker vérifie le schéma puis signale sa présence. Sondes et commandes arrivent au lot L2.</summary>
+/// <summary>Heartbeat du worker (spec §19.1), sur un schéma correspondant à sa version (REQ-DEP02).</summary>
 public sealed class Worker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<Worker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

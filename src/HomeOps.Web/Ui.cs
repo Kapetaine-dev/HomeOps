@@ -1,5 +1,6 @@
 using System.Globalization;
 using HomeOps.Data;
+using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Html;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,17 +38,50 @@ public static class Ui
         return (initials.ToUpperInvariant(), (int)((uint)hash % 8));
     }
 
-    /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+
     /// <summary>Cible affichée d'une sonde : « hôte:port », crochets autour d'une IPv6 (« [fd00::1]:443 »).</summary>
     public static string Endpoint(string target, int? port) =>
         port is null ? target : target.Contains(':') ? $"[{target}]:{port}" : $"{target}:{port}";
 
+    /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
     public static string Every(int seconds) => seconds switch
     {
         >= 3600 when seconds % 3600 == 0 => $"{seconds / 3600} h",
         >= 120 when seconds % 60 == 0 => $"{seconds / 60} min",
         _ => $"{seconds} s",
     };
+
+    /// <summary>Âge lisible d'une observation : « à l'instant », « il y a 42 s », « il y a 5 min ».</summary>
+    public static string Ago(DateTimeOffset at, DateTimeOffset now) => (now - at) switch
+    {
+        var age when age < TimeSpan.FromSeconds(5) => "à l'instant",
+        var age when age < TimeSpan.FromMinutes(1) => $"il y a {(int)age.TotalSeconds} s",
+        var age when age < TimeSpan.FromHours(1) => $"il y a {(int)age.TotalMinutes} min",
+        var age when age < TimeSpan.FromDays(1) => $"il y a {(int)age.TotalHours} h",
+        var age => $"il y a {(int)age.TotalDays} j",
+    };
+
+    public static string OutcomeCss(ProbeOutcome outcome) => outcome switch
+    {
+        ProbeOutcome.Pass => "badge-up", ProbeOutcome.Fail => "badge-down", _ => "badge-unknown",
+    };
+
+    public static string OutcomeLabel(ProbeOutcome outcome) => outcome switch
+    {
+        ProbeOutcome.Pass => "Réussi", ProbeOutcome.Fail => "Échec", _ => "Non concluant",
+    };
+
+    /// <summary>Détail d'un résultat : âge, durée, motif d'échec et fin de validité d'un certificat relevé.</summary>
+    public static string ResultDetails(ProbeResult result, DateTimeOffset now)
+    {
+        var details = $"{Ago(result.ObservedAt, now)} · {result.DurationMs} ms";
+        if (result.Outcome != ProbeOutcome.Pass)
+            details += $" · {ProbeErrors.Label(result.ErrorCode, result.HttpStatus)}";
+        if (result.TlsNotAfter is { } notAfter)
+            details += $" · certificat valable jusqu’au {notAfter.ToString("d MMMM yyyy", French)}";
+        return details;
+    }
 
     /// <summary>Valeur de l'attribut data-theme.</summary>
     public static string Css(this Theme theme) => theme.ToString().ToLowerInvariant();

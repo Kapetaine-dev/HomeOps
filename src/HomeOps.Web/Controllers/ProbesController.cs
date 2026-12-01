@@ -3,6 +3,7 @@ using HomeOps.Data.Monitoring;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HomeOps.Web.Controllers;
 
@@ -10,6 +11,7 @@ namespace HomeOps.Web.Controllers;
 public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, TargetPolicy policy) : Controller
 {
     public const int MaxProbes = 3;
+    public static readonly TimeSpan CheckSpacing = TimeSpan.FromSeconds(10);
     private const int TlsDefaultInterval = 86_400;
 
     private sealed record ProbeValues(string Name, ProbeType Type, string Target, int? Port, string? Sni, int Interval, int Timeout,
@@ -94,6 +96,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         (probe.Name, probe.Target) = (values.Name, values.Target);
         Apply(probe, values);
         probe.Revision++;
+        probe.NextDueAt = null; // nouvelle configuration observée dans les 10 s, sans attendre l'ancienne échéance
         var state = await db.ProbeStates.SingleAsync(s => s.ProbeId == id, ct);
         (state.FailStreak, state.SuccessStreak, state.FirstFailureAt, state.HealthState) = (0, 0, null, HealthState.Unknown);
         if (replaced)
@@ -125,6 +128,37 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Redirect($"/services/{probe.ServiceId}?tab=probes");
+    }
+
+    /// <summary>
+    /// Contrôle immédiat (REQ-P07) : mis en file pour le worker, un seul actif et un toutes les 10 s par sonde. La clé
+    /// d'idempotence, propre à la page affichée, rend un double envoi sans effet.
+    /// </summary>
+    [HttpPost("probes/{id:guid}/check")]
+    public async Task<IActionResult> Check(Guid id, Guid key, CancellationToken ct)
+    {
+        var serviceId = await db.Probes.Where(p => p.Id == id && p.RetiredAt == null).Select(p => (Guid?)p.ServiceId).FirstOrDefaultAsync(ct);
+        if (serviceId is null || key == Guid.Empty)
+            return NotFound();
+        var back = $"/services/{serviceId}?tab=probes";
+        if (await db.CheckRequests.AnyAsync(r => r.IdempotencyKey == key && r.ProbeId == id, ct))
+            return Redirect($"{back}&check=queued");
+        var now = clock.GetUtcNow();
+        var since = now - CheckSpacing;
+        if (await db.CheckRequests.AnyAsync(r => r.ProbeId == id && (r.State == CheckRequestState.Pending || r.State == CheckRequestState.Running), ct))
+            return Redirect($"{back}&error=in-progress");
+        if (await db.CheckRequests.AnyAsync(r => r.ProbeId == id && r.RequestedAt > since, ct))
+            return Redirect($"{back}&error=too-soon");
+        db.CheckRequests.Add(new CheckRequest { Id = Guid.CreateVersion7(), ProbeId = id, IdempotencyKey = key, RequestedAt = now });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Redirect($"{back}&error=in-progress"); // demande concurrente ou clé d'une autre sonde : les index tranchent
+        }
+        return Redirect($"{back}&check=queued");
     }
 
     private Task<string?> ServiceNameAsync(Guid serviceId, CancellationToken ct) =>
@@ -159,7 +193,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         if (error is not null)
             ModelState.AddModelError(error.Code.StartsWith("PORT") ? nameof(form.Port) : nameof(form.Target), error.Message);
         else if ((await policy.CheckAsync(address!, ct)).Error is { } refused)
-            ModelState.AddModelError(refused.Code == "PORT_NOT_ALLOWED" && !http ? nameof(form.Port) : nameof(form.Target), refused.Message);
+            ModelState.AddModelError(refused.Code == ProbeErrors.PortNotAllowed && !http ? nameof(form.Port) : nameof(form.Target), refused.Message);
         var sni = type == ProbeType.Tls && !string.IsNullOrWhiteSpace(form.Sni) ? form.Sni.Trim() : null;
         if (sni is not null && (sni.Length > 253 || Uri.CheckHostName(sni) != UriHostNameType.Dns))
             ModelState.AddModelError(nameof(form.Sni), "Le nom SNI doit être un nom d'hôte de 253 caractères au plus.");

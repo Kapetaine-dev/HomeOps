@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/HomeOps.Data.Tests/HomeOps.Data.Tests.csproj" />
     <Project Path="tests/HomeOps.Web.Tests/HomeOps.Web.Tests.csproj" />
+    <Project Path="tests/HomeOps.Worker.Tests/HomeOps.Worker.Tests.csproj" />
   </Folder>
 </Solution>

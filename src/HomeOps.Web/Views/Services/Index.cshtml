@@ -70,6 +70,10 @@
             {
                 <p class="alert alert-error" role="alert">@Model.Error</p>
             }
+            @if (Model.Notice is not null)
+            {
+                <p class="alert alert-success" role="status">@Model.Notice</p>
+            }
             @if (Model.Tab == "overview")
             {
                 <p class="status-box">
@@ -101,13 +105,32 @@
                 <ul class="probes">
                     @foreach (var probe in Model.Probes)
                     {
+                        var last = Model.LastResults.GetValueOrDefault(probe.Id);
                         <li class="probe">
                             <span class="probe-icon" aria-hidden="true">@Ui.Icon(Ui.Pulse)</span>
                             <div>
                                 <p class="probe-name">@probe.Name <span class="probe-type mono">@probe.Type.ToString().ToUpperInvariant()</span></p>
                                 <p class="probe-target mono">@Ui.Endpoint(probe.Target, probe.Port) · toutes les @Ui.Every(probe.IntervalSeconds)</p>
+                                <p class="probe-last">
+                                    @if (last is null)
+                                    {
+                                        <span class="badge badge-unknown">Aucun résultat</span>
+                                        <span>première observation à venir</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge @Ui.OutcomeCss(last.Outcome)">@Ui.OutcomeLabel(last.Outcome)</span>
+                                        <span>@Ui.ResultDetails(last, Model.Now)</span>
+                                    }
+                                </p>
                             </div>
-                            <a class="btn btn-quiet btn-sm" href="/probes/@probe.Id/edit" aria-label="Modifier la sonde @probe.Name">Modifier</a>
+                            <div class="probe-actions">
+                                <form method="post" action="/probes/@probe.Id/check" asp-antiforgery="true">
+                                    <input type="hidden" name="key" value="@Guid.NewGuid()">
+                                    <button type="submit" class="btn btn-quiet btn-sm" aria-label="Contrôler maintenant la sonde @probe.Name">Contrôler</button>
+                                </form>
+                                <a class="btn btn-quiet btn-sm" href="/probes/@probe.Id/edit" aria-label="Modifier la sonde @probe.Name">Modifier</a>
+                            </div>
                         </li>
                     }
                 </ul>

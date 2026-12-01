@@ -30,6 +30,7 @@ src/
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD et rôles de la base sur PostgreSQL 17
   HomeOps.Web.Tests/                  Recettes REC01–REC07 (compte, sessions, kiosque, inventaire), santé, en-têtes
+  HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11 (sondes, ordonnancement) contre des serveurs locaux
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
@@ -63,12 +64,20 @@ Socle visuel d'après le design « HomeOps Organique » : thèmes clair, sombre 
 4,5:1 vérifiés), polices Geist locales (OFL), composants et mise en page bureau et mobile, appliqués
 aux écrans du L1. Les écrans des lots suivants s'en composent.
 
-Lot L2 « Surveillance » en cours : inventaire des services et des sondes (REC05–REC07), avec la
-politique réseau des cibles (`HomeOps:Targets` : réseaux, domaines et ports autorisés ; rien par défaut).
+Lot L2 « Surveillance » en cours : inventaire des services et des sondes (REC05–REC07), exécution des
+sondes HTTP, TCP et TLS par le worker (REC08, REC10, REC11 : 5 contrôles en parallèle, contrôle immédiat,
+reprise étalée, erreur interne distincte, rétention de 30 jours). Politique réseau des cibles
+`HomeOps:Targets`, identique pour le Web et le worker : `Networks` (CIDR), `Domains` et `Ports` autorisés,
+rien par défaut ; `Denied` pour les réseaux de HomeOps (base, proxy), refusés même dans une plage autorisée.
+Un refus de la politique est « non concluant », jamais une panne de la cible. Les certificats sont vérifiés
+avec le seul magasin de confiance du worker, sans téléchargement d'émetteur ni de révocation : un serveur
+doit envoyer ses intermédiaires. Reste à prévoir au déploiement : l'ajout d'une autorité privée du homelab à
+ce magasin (REQ-P02), sans quoi ses certificats sont « non approuvés ».
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
-lab, smoke test et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
+lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles ») et exercice de
+restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 
 ## Développer
