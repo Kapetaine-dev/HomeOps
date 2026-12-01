@@ -199,7 +199,7 @@ main form > .btn { margin-top: 4px; }
 .btn-quiet { box-shadow: inset 0 0 0 1px var(--line); }
 .btn-dashed { height: 42px; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--field-line); font-size: 14px; }
 .form-card { max-width: 640px; }
-.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.actions { display: flex; flex-direction: row; gap: 10px; flex-wrap: wrap; }
 .field select, .field textarea { flex: 1; min-width: 0; border: 0; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14.5px "Geist", sans-serif; outline: 2px solid transparent; }
 .field select { height: 46px; padding: 0 13px; }
 .field textarea { padding: 11px 13px; resize: vertical; line-height: 1.5; }
@@ -260,3 +260,31 @@ main form > .btn { margin-top: 4px; }
 [data-motion="reduced"] *, [data-motion="reduced"] *::before, [data-motion="reduced"] *::after { animation: none !important; transition: none !important; }
 .probe-last { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
 .probe-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Vue d'ensemble, incidents et modes (L2.3) */
+.section-title { font-weight: 600; font-size: 17px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; }
+.stats div { padding: 16px 18px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.stats dt { color: var(--muted); font-size: 13px; }
+.stats dd { margin: 4px 0 0; font: 600 28px "Geist Mono", monospace; letter-spacing: -.03em; }
+.svc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.svc-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; height: 100%; padding: 16px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-decoration: none; }
+.svc-card:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.svc-reason, .row-sub { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.row-sub { display: block; margin-top: 2px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pills a { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-weight: 500; font-size: 14px; text-decoration: none; }
+.pills a[aria-current="page"] { background: var(--ink); color: var(--surface); box-shadow: none; }
+.pills .count { font: 500 12px "Geist Mono", monospace; opacity: .8; }
+.mode-form { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.filters label:first-of-type, .filters .btn { grid-column: 1 / -1; }
+.filters .btn { justify-self: start; }
+.filters label, .mode-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.filters select, .filters input { width: 100%; }
+.filters select, .filters input, .mode-form select, .mode-form input { height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14px "Geist", sans-serif; }
+.mode-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.timeline li { display: grid; gap: 2px; font-size: 14px; }
+.timeline time { color: var(--muted); font: 500 12.5px "Geist Mono", monospace; }

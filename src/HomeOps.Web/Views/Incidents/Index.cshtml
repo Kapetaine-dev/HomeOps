@@ -1,0 +1,144 @@
+@model IncidentsPage
+@using HomeOps.Data
+@using HomeOps.Web.Controllers
+@{
+    ViewData["Title"] = Model.Selected is { } current ? $"Incident {current.ServiceName}" : "Incidents";
+    var filter = Model.Filter;
+    var selected = Model.Selected;
+    var pages = Math.Max(1, (Model.Total + IncidentsController.PageSize - 1) / IncidentsController.PageSize);
+    (string Key, string Label)[] statuses = [("all", "Tous"), ("active", "Actifs"), ("resolved", "Rétablis"), ("closed", "Remplacés")];
+}
+<div class="page-head">
+    <h1>Incidents</h1>
+    <p>@(Model.Counts["active"] switch { 0 => "Aucun incident actif", 1 => "1 incident actif", var n => $"{n} incidents actifs" }) · le rétablissement est confirmé par les sondes</p>
+</div>
+<div class="master-detail @(selected is null ? null : "has-detail")">
+    <section class="master" aria-label="Liste des incidents">
+        <nav class="pills" aria-label="Filtrer par état">
+            @foreach (var (key, label) in statuses)
+            {
+                <a href="/incidents@(filter.Query(status: key, page: 1))" aria-current="@(filter.Status == key || (key == "all" && !statuses.Any(s => s.Key == filter.Status)) ? "page" : null)">@label <span class="count">@Model.Counts[key]</span></a>
+            }
+        </nav>
+        <form class="filters" method="get" action="/incidents">
+            <input type="hidden" name="status" value="@filter.Status">
+            <label>Service
+                <select name="service">
+                    <option value="">Tous les services</option>
+                    @foreach (var (id, name) in Model.Services)
+                    {
+                        <option value="@id" selected="@(id == filter.Service)">@name</option>
+                    }
+                </select>
+            </label>
+            <label>Du <input type="date" name="from" value="@filter.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Au <input type="date" name="to" value="@filter.To?.ToString("yyyy-MM-dd")"></label>
+            <button type="submit" class="btn btn-quiet btn-sm">Filtrer</button>
+        </form>
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="card empty">Aucun incident pour ces filtres, sur la période conservée.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var row in Model.Rows)
+                {
+                    var (initials, tint) = Ui.Tile(row.ServiceName);
+                    var (label, css) = Ui.IncidentStatus(row.Incident.Status);
+                    <li>
+                        <a class="row" href="/incidents/@row.Incident.Id@filter.Query()" aria-current="@(row.Incident.Id == selected?.Incident.Id ? "page" : null)">
+                            <span class="tile tint-@tint" aria-hidden="true">@initials</span>
+                            <span class="row-name">@row.ServiceName <span class="row-sub">@row.ProbeName · @row.Incident.OpenedAt.Local(Model.Zone)</span></span>
+                            <span class="badge @css">@label</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+            @if (pages > 1)
+            {
+                <nav class="pager" aria-label="Pages">
+                    @if (filter.Page > 1)
+                    {
+                        <a class="btn btn-quiet btn-sm" href="/incidents@(filter.Query(page: filter.Page - 1))">Précédents</a>
+                    }
+                    <span>Page @filter.Page sur @pages</span>
+                    @if (filter.Page < pages)
+                    {
+                        <a class="btn btn-quiet btn-sm" href="/incidents@(filter.Query(page: filter.Page + 1))">Suivants</a>
+                    }
+                </nav>
+            }
+        }
+    </section>
+    @if (selected is null)
+    {
+        <section class="card detail empty">
+            @Ui.Icon(Ui.Alert, 28)
+            <p>Sélectionnez un incident pour voir sa chronologie.</p>
+        </section>
+    }
+    else
+    {
+        var incident = selected.Incident;
+        var (initials, tint) = Ui.Tile(selected.ServiceName);
+        var (label, css) = Ui.IncidentStatus(incident.Status);
+        var active = incident.Status is IncidentStatus.Open or IncidentStatus.Acknowledged;
+        var query = filter.Query();
+        List<(DateTimeOffset At, string Text)> timeline =
+        [
+            (incident.FirstFailureAt, "Premier échec observé"),
+            (incident.OpenedAt, "Incident ouvert : panne confirmée"),
+        ];
+        if (incident.AcknowledgedAt is { } acknowledgedAt) timeline.Add((acknowledgedAt, "Pris en charge"));
+        if (incident.ResolvedAt is { } resolvedAt) timeline.Add((resolvedAt, "Rétabli : confirmé par la sonde"));
+        if (incident.ClosedAt is { } closedAt) timeline.Add((closedAt, "Terminé : configuration remplacée"));
+        timeline.AddRange(Model.Notes.Select(n => (n.CreatedAt, $"Note : {n.Text}")));
+        <section class="card detail" aria-labelledby="titre-incident">
+            <a class="back-link" href="/incidents@(query)">@Ui.Icon(Ui.Back)Tous les incidents</a>
+            <div class="detail-head">
+                <span class="tile tile-lg tint-@tint" aria-hidden="true">@initials</span>
+                <div>
+                    <h2 id="titre-incident">@selected.ServiceName</h2>
+                    <span class="badge @css">@label</span>
+                </div>
+            </div>
+            @if (Model.Error is not null)
+            {
+                <p class="alert alert-error" role="alert">@Model.Error</p>
+            }
+            @if (Model.Notice is not null)
+            {
+                <p class="alert alert-success" role="status">@Model.Notice</p>
+            }
+            <dl class="facts">
+                <div><dt>Sonde</dt><dd>@selected.ProbeName</dd></div>
+                <div><dt>Cible d’origine</dt><dd class="mono">@incident.TypeSnapshot.ToString().ToUpperInvariant() · @incident.TargetSnapshot</dd></div>
+                <div><dt>Ouvert le</dt><dd>@incident.OpenedAt.Local(Model.Zone)</dd></div>
+            </dl>
+            @if (incident.Status == IncidentStatus.Open)
+            {
+                <form class="actions" method="post" action="/incidents/@incident.Id/acknowledge@(query)" asp-antiforgery="true">
+                    <button type="submit" class="btn btn-primary">@Ui.Icon(Ui.Check)Prendre en charge</button>
+                </form>
+            }
+            <div class="stack-sm">
+                <h3>Chronologie</h3>
+                <ol class="timeline">
+                    @foreach (var (at, text) in timeline.OrderBy(e => e.At))
+                    {
+                        <li><time datetime="@at.ToString("O")">@at.Local(Model.Zone)</time><span class="notes">@text</span></li>
+                    }
+                </ol>
+            </div>
+            <form class="stack-sm" method="post" action="/incidents/@incident.Id/notes@(query)" asp-antiforgery="true">
+                <partial name="_Field" model='new Field("text", "Ajouter une note", Kind: FieldKind.TextArea, Value: Model.NoteText, MaxLength: IncidentsController.MaxNote, Help: "Diagnostic ou intervention, horodaté ; une note n’est ni modifiable ni supprimable.")' />
+                <div class="actions">
+                    <button type="submit" class="btn btn-quiet">Enregistrer la note</button>
+                    <a class="btn btn-quiet" href="/services/@selected.ServiceId">Ouvrir le service</a>
+                </div>
+            </form>
+            <p class="help">@(active ? "Le rétablissement est confirmé automatiquement par les sondes." : "Incident terminé : sa chronologie et ses notes restent consultables.")</p>
+        </section>
+    }
+</div>

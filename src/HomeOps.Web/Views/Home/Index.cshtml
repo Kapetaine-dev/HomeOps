@@ -1,12 +1,73 @@
+@model DashboardPage
+@using HomeOps.Data.Monitoring
 @{
     ViewData["Title"] = "Vue d’ensemble";
+    var count = (Availability a) => Model.Services.Count(s => Model.Statuses[s.Id].Availability == a);
 }
 <div class="page-head">
     <h1>Vue d’ensemble</h1>
-    <p>État de votre homelab</p>
+    <p>@Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @(Model.ActiveIncidents.Count switch { 0 => "aucun incident actif", 1 => "1 incident actif", var n => $"{n} incidents actifs" })</p>
 </div>
-<section class="card empty" aria-labelledby="vide">
-    @Ui.Icon(Ui.Pulse, 28)
-    <h2 id="vide">Aucun service surveillé</h2>
-    <p>Les services ajoutés apparaîtront ici avec leur disponibilité et leurs incidents.</p>
-</section>
+@if (!Model.WorkerAlive)
+{
+    <p class="alert alert-warn" role="status">Collecte en retard : le worker ne s’est pas signalé depuis plus de 90 secondes. Les états affichés peuvent être périmés.</p>
+}
+@if (Model.Services.Count == 0)
+{
+    <section class="card empty" aria-labelledby="vide">
+        @Ui.Icon(Ui.Pulse, 28)
+        <h2 id="vide">Aucun service surveillé</h2>
+        <p>Les services ajoutés apparaîtront ici avec leur disponibilité et leurs incidents.</p>
+        <a class="btn btn-primary" href="/services/new">@Ui.Icon(Ui.Plus)Ajouter un service</a>
+    </section>
+}
+else
+{
+    <dl class="stats">
+        <div><dt>Disponibles</dt><dd>@count(Availability.Available)</dd></div>
+        <div><dt>Indisponibles</dt><dd>@count(Availability.Unavailable)</dd></div>
+        <div><dt>Inconnus</dt><dd>@count(Availability.Unknown)</dd></div>
+    </dl>
+    <section aria-labelledby="titre-services" class="stack-sm">
+        <h2 id="titre-services" class="section-title">Services</h2>
+        <ul class="svc-grid">
+            @foreach (var service in Model.Services)
+            {
+                var status = Model.Statuses[service.Id];
+                var (initials, tint) = Ui.Tile(service.Name);
+                <li>
+                    <a class="svc-card" href="/services/@service.Id">
+                        <span class="tile tint-@tint" aria-hidden="true">@initials</span>
+                        <span class="row-name">@service.Name</span>
+                        <partial name="~/Views/Services/_Availability.cshtml" model="(status, service.Mode)" />
+                        <span class="svc-reason">@status.Reason@(status.ObservedAt is { } at ? $" · {Ui.Ago(at, Model.Now)}" : "")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </section>
+    <section aria-labelledby="titre-incidents" class="stack-sm">
+        <h2 id="titre-incidents" class="section-title">Incidents actifs</h2>
+        @if (Model.ActiveIncidents.Count == 0)
+        {
+            <p class="card empty">Aucun incident actif.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var row in Model.ActiveIncidents)
+                {
+                    var (initials, tint) = Ui.Tile(row.ServiceName);
+                    var (label, css) = Ui.IncidentStatus(row.Incident.Status);
+                    <li>
+                        <a class="row" href="/incidents/@row.Incident.Id?status=active">
+                            <span class="tile tint-@tint" aria-hidden="true">@initials</span>
+                            <span class="row-name">@row.ServiceName <span class="row-sub">@row.ProbeName · depuis le @row.Incident.OpenedAt.Local(Model.Zone)</span></span>
+                            <span class="badge @css">@label</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}

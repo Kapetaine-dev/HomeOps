@@ -28,8 +28,8 @@ src/
   HomeOps.Web/                        Application web (ASP.NET Core)
   HomeOps.Worker/                     Worker (sondes, notifications, relevés)
 tests/
-  HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD et rôles de la base sur PostgreSQL 17
-  HomeOps.Web.Tests/                  Recettes REC01–REC07 (compte, sessions, kiosque, inventaire), santé, en-têtes
+  HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD, rôles, incidents et modes (REC12, REC14, REC15)
+  HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13 (compte, kiosque, inventaire, incidents), santé, en-têtes
   HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11 (sondes, ordonnancement) contre des serveurs locaux
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
@@ -66,7 +66,9 @@ aux écrans du L1. Les écrans des lots suivants s'en composent.
 
 Lot L2 « Surveillance » en cours : inventaire des services et des sondes (REC05–REC07), exécution des
 sondes HTTP, TCP et TLS par le worker (REC08, REC10, REC11 : 5 contrôles en parallèle, contrôle immédiat,
-reprise étalée, erreur interne distincte, rétention de 30 jours). Politique réseau des cibles
+reprise étalée, erreur interne distincte, rétention de 30 jours), incidents et modes (REC12–REC15 : ouverture
+au seuil d'échecs, rétablissement au seuil de réussites, maintenance à échéance, suspension, disponibilité
+agrégée, vue d'ensemble et écran Incidents avec prise en charge et notes). Politique réseau des cibles
 `HomeOps:Targets`, identique pour le Web et le worker : `Networks` (CIDR), `Domains` et `Ports` autorisés,
 rien par défaut ; `Denied` pour les réseaux de HomeOps (base, proxy), refusés même dans une plage autorisée.
 Un refus de la politique est « non concluant », jamais une panne de la cible. Les certificats sont vérifiés

@@ -35,6 +35,10 @@ public static class ProbeTargets
         return (new TargetAddress(target.Trim('[', ']'), port.Value), null);
     }
 
+    /// <summary>Cible affichée : l'URL, ou « hôte:port » avec crochets autour d'une IPv6 (« [fd00::1]:443 »).</summary>
+    public static string Display(string target, int? port) =>
+        port is null ? target : target.Contains(':') ? $"[{target}]:{port}" : $"{target}:{port}";
+
     private static (TargetAddress?, TargetError?) Fail(string code, string message) => (null, new TargetError(code, message));
 }
 

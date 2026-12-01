@@ -62,12 +62,11 @@ public sealed class ProfileController(HomeOpsDbContext db, Sessions sessions, Lo
     private async Task<ProfilePage> PageAsync(CancellationToken ct)
     {
         var login = await db.AdminAccounts.Select(a => a.Login).SingleAsync(ct);
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(await db.InstanceSettings.Select(s => s.Timezone).SingleAsync(ct));
+        var zone = await db.ZoneAsync(ct);
         var started = DateTimeOffset.Parse(User.FindFirst(SessionHandler.StartedClaim)!.Value);
         var previous = await db.AuditEvents
             .Where(e => e.Action == "auth.login" && e.Outcome == AuditOutcome.Success && e.OccurredAt != started)
             .MaxAsync(e => (DateTimeOffset?)e.OccurredAt, ct);
-        string Local(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, zone).ToString("dd/MM/yyyy HH:mm");
-        return new ProfilePage(login, previous is { } last ? Local(last) : null, Local(started));
+        return new ProfilePage(login, previous?.Local(zone), started.Local(zone));
     }
 }

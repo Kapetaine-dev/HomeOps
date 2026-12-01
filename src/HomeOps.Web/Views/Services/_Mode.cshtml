@@ -1,0 +1,62 @@
+@model ServicesPage
+@using HomeOps.Data
+@using HomeOps.Web.Controllers
+@* Modes de surveillance (spec §8.2) : chaque action rappelle son effet ; la révision de mode refuse un changement concurrent. *@
+@{
+    var service = Model.Selected!;
+    var maintenance = Model.Maintenance;
+}
+<section class="stack-sm" aria-labelledby="titre-mode">
+    <h3 id="titre-mode">Surveillance</h3>
+    <p class="help">
+        @switch (service.Mode)
+        {
+            case ServiceMode.Maintenance when maintenance is not null:
+                @:En maintenance jusqu’au @maintenance.EndsAt.Local(Model.Zone)@(maintenance.Reason is null ? "" : $" ({maintenance.Reason})"). Les contrôles continuent ; aucun incident ne s’ouvre et aucun courriel ne part, mais un incident existant peut se rétablir.
+                break;
+            case ServiceMode.Suspended:
+                @:Suspendue : plus de contrôle périodique, les incidents restent ouverts ; un contrôle immédiat reste possible, sans effet sur eux.
+                break;
+            default:
+                @:Normale : contrôles périodiques, incidents et alertes.
+                break;
+        }
+    </p>
+    <div class="mode-actions">
+        @if (service.Mode != ServiceMode.Maintenance)
+        {
+            <form class="mode-form" method="post" action="/services/@service.Id/mode" asp-antiforgery="true">
+                <input type="hidden" name="mode" value="Maintenance">
+                <input type="hidden" name="modeRevision" value="@service.ModeRevision">
+                <label>Durée
+                    <select name="durationMinutes">
+                        @foreach (var (minutes, label) in ServicesController.MaintenanceDurations)
+                        {
+                            <option value="@minutes" selected="@(minutes == 60)">@label</option>
+                        }
+                    </select>
+                </label>
+                <label>Motif (facultatif)
+                    <input type="text" name="reason" maxlength="500" autocomplete="off">
+                </label>
+                <button type="submit" class="btn btn-quiet btn-sm">Démarrer une maintenance</button>
+            </form>
+        }
+        @if (service.Mode != ServiceMode.Normal)
+        {
+            <form method="post" action="/services/@service.Id/mode" asp-antiforgery="true">
+                <input type="hidden" name="mode" value="Normal">
+                <input type="hidden" name="modeRevision" value="@service.ModeRevision">
+                <button type="submit" class="btn btn-quiet btn-sm">@(service.Mode == ServiceMode.Maintenance ? "Terminer la maintenance" : "Reprendre la surveillance")</button>
+            </form>
+        }
+        @if (service.Mode != ServiceMode.Suspended)
+        {
+            <form method="post" action="/services/@service.Id/mode" asp-antiforgery="true">
+                <input type="hidden" name="mode" value="Suspended">
+                <input type="hidden" name="modeRevision" value="@service.ModeRevision">
+                <button type="submit" class="btn btn-quiet btn-sm">Suspendre la surveillance</button>
+            </form>
+        }
+    </div>
+</section>
