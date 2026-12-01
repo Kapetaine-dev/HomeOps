@@ -29,7 +29,7 @@ src/
   HomeOps.Worker/                     Worker (sondes, notifications, relevés)
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD et rôles de la base sur PostgreSQL 17
-  HomeOps.Web.Tests/                  Recettes REC01–REC04 (compte, sessions, kiosque), santé, en-têtes
+  HomeOps.Web.Tests/                  Recettes REC01–REC07 (compte, sessions, kiosque, inventaire), santé, en-têtes
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
@@ -62,6 +62,9 @@ restauration éprouvée.
 Socle visuel d'après le design « HomeOps Organique » : thèmes clair, sombre et rouge (contrastes
 4,5:1 vérifiés), polices Geist locales (OFL), composants et mise en page bureau et mobile, appliqués
 aux écrans du L1. Les écrans des lots suivants s'en composent.
+
+Lot L2 « Surveillance » en cours : inventaire des services et des sondes (REC05–REC07), avec la
+politique réseau des cibles (`HomeOps:Targets` : réseaux, domaines et ports autorisés ; rien par défaut).
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),

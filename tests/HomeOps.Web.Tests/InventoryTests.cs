@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using HomeOps.Data;
 using HomeOps.Data.Tests;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Web.Tests;
@@ -123,6 +124,32 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
     }
 
     [Fact]
+    public async Task A_refused_port_is_reported_on_the_port_field()
+    {
+        var (app, admin) = await AdminAsync(pg);
+        await using var _ = app;
+        var id = await ServiceAsync(admin, "SSH");
+
+        var page = await (await AddProbeAsync(admin, id, "SSH", "192.0.2.5", "Tcp", "22")).Content.ReadAsStringAsync(Ct);
+
+        Assert.Matches("<input id=\"Port\"[^>]*aria-invalid=\"true\"", page);
+        Assert.DoesNotMatch("<input id=\"Target\"[^>]*aria-invalid", page);
+    }
+
+    [Theory]
+    [InlineData("HomeOps:Targets:Networks:0", "192.0.2.0/33")]
+    [InlineData("HomeOps:Targets:Ports:0", "443-80")]
+    [InlineData("HomeOps:Targets:Ports:0", "0")]
+    public async Task An_invalid_target_policy_stops_the_startup(string key, string value)
+    {
+        await using var app = await TestApp.CreateAsync(pg, configure: b => b.UseSetting(key, value));
+
+        var error = Assert.ThrowsAny<Exception>(() => app.Browser());
+
+        Assert.Contains($"{key[..^2]} : « {value} » est invalide", error.ToString());
+    }
+
+    [Fact]
     public async Task Replacing_the_target_of_a_probe_in_incident_needs_confirmation_and_closes_the_incident()
     {
         var (app, admin) = await AdminAsync(pg);
@@ -143,6 +170,11 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
             Id = Guid.NewGuid(), EventKey = $"opened:{incident.Id}", Recipient = "admin@example.com", Type = NotificationType.IncidentOpened,
             IncidentId = incident.Id, State = NotificationState.Pending, NextAttemptAt = now, CreatedAt = now,
         });
+        db.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(), EventKey = $"tls:{probe.Id}", Recipient = "admin@example.com", Type = NotificationType.TlsWarning,
+            ProbeId = probe.Id, State = NotificationState.Pending, NextAttemptAt = now, CreatedAt = now,
+        });
         await db.ProbeStates.Where(s => s.ProbeId == probe.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.FailStreak, 3), Ct);
         await db.SaveChangesAsync(Ct);
 
@@ -162,7 +194,7 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         var closed = await db.Incidents.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((IncidentStatus.Closed, ClosureReason.ConfigurationReplaced, "https://192.0.2.20/"),
             (closed.Status, closed.ClosureReason, closed.TargetSnapshot));
-        Assert.Equal(NotificationState.Canceled, await db.Notifications.Select(n => n.State).SingleAsync(Ct));
+        Assert.All(await db.Notifications.Select(n => n.State).ToListAsync(Ct), s => Assert.Equal(NotificationState.Canceled, s));
         var replaced = await db.Probes.AsNoTracking().SingleAsync(Ct);
         Assert.Equal(("https://192.0.2.21/", 2), (replaced.Target, replaced.Revision));
         var state = await db.ProbeStates.AsNoTracking().SingleAsync(Ct);

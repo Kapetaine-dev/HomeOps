@@ -16,28 +16,27 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         short? Expected, short Fail, short Success);
 
     [HttpGet("services/{serviceId:guid}/probes/new")]
-    public async Task<IActionResult> New(Guid serviceId, CancellationToken ct)
-    {
-        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == serviceId, ct);
-        return service is null ? NotFound() : View("Edit", new ProbeEditPage(serviceId, service.Name, null, new ProbeForm { Type = nameof(ProbeType.Http) }));
-    }
+    public async Task<IActionResult> New(Guid serviceId, CancellationToken ct) =>
+        await ServiceNameAsync(serviceId, ct) is { } serviceName
+            ? View("Edit", new ProbeEditPage(serviceId, serviceName, null, new ProbeForm { Type = nameof(ProbeType.Http) }))
+            : NotFound();
 
     [HttpPost("services/{serviceId:guid}/probes")]
     public async Task<IActionResult> Create(Guid serviceId, ProbeForm form, CancellationToken ct)
     {
-        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == serviceId, ct);
-        if (service is null)
+        if (await ServiceNameAsync(serviceId, ct) is not { } serviceName)
             return NotFound();
         var values = await ValidateAsync(form, ct);
         if (values is null)
-            return EditView(new ProbeEditPage(serviceId, service.Name, null, form));
+            return EditView(new ProbeEditPage(serviceId, serviceName, null, form));
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Au plus 3 sondes actives : le verrou du service sérialise les ajouts concurrents (REQ-S03).
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM service WHERE id = {serviceId} FOR UPDATE", ct);
+        // Au plus 3 sondes actives : le verrou du service sérialise les ajouts concurrents (REQ-S03) ; supprimé entre-temps : 404.
+        if (!await db.Services.FromSqlInterpolated($"SELECT * FROM service WHERE id = {serviceId} FOR UPDATE").AnyAsync(ct))
+            return NotFound();
         if (await db.Probes.CountAsync(p => p.ServiceId == serviceId && p.RetiredAt == null, ct) >= MaxProbes)
         {
             ModelState.AddModelError(string.Empty, $"Limite atteinte : {MaxProbes} sondes au plus par service.");
-            return EditView(new ProbeEditPage(serviceId, service.Name, null, form));
+            return EditView(new ProbeEditPage(serviceId, serviceName, null, form));
         }
         var probe = new Probe { Id = Guid.CreateVersion7(), ServiceId = serviceId, Name = values.Name, Target = values.Target };
         Apply(probe, values);
@@ -55,8 +54,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         var probe = await db.Probes.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.RetiredAt == null, ct);
         if (probe is null)
             return NotFound();
-        var serviceName = await db.Services.Where(s => s.Id == probe.ServiceId).Select(s => s.Name).SingleAsync(ct);
-        return View(new ProbeEditPage(probe.ServiceId, serviceName, id, new ProbeForm
+        return View(new ProbeEditPage(probe.ServiceId, (await ServiceNameAsync(probe.ServiceId, ct))!, id, new ProbeForm
         {
             Name = probe.Name, Type = probe.Type.ToString(), Target = probe.Target, Port = probe.Port, Sni = probe.Sni,
             IntervalSeconds = probe.IntervalSeconds, TimeoutSeconds = probe.TimeoutSeconds, ExpectedStatus = probe.ExpectedStatus,
@@ -77,23 +75,20 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
             .SingleOrDefaultAsync(p => p.RetiredAt == null, ct);
         if (probe is null)
             return NotFound();
-        var serviceName = await db.Services.Where(s => s.Id == probe.ServiceId).Select(s => s.Name).SingleAsync(ct);
-        var page = new ProbeEditPage(probe.ServiceId, serviceName, id, form);
+        var page = new ProbeEditPage(probe.ServiceId, (await ServiceNameAsync(probe.ServiceId, ct))!, id, form);
         if (values is null)
             return EditView(page);
         if (form.Revision != probe.Revision)
             return EditView(page with { Conflict = true });
         var now = clock.GetUtcNow();
         var replaced = values.Type != probe.Type || values.Target != probe.Target || values.Port != probe.Port || values.Sni != probe.Sni;
-        var incident = replaced ? await db.Incidents.FirstOrDefaultAsync(i => i.ProbeId == id
-            && (i.Status == IncidentStatus.Open || i.Status == IncidentStatus.Acknowledged), ct) : null;
+        var incident = replaced ? await ActiveIncident(id).SingleOrDefaultAsync(ct) : null;
         if (incident is not null)
         {
             if (!form.ConfirmReplacement)
                 return EditView(page with { ConfirmationRequired = true });
             (incident.Status, incident.ClosedAt, incident.ClosureReason) = (IncidentStatus.Closed, now, ClosureReason.ConfigurationReplaced);
-            await db.Notifications.Where(n => n.IncidentId == incident.Id && n.State == NotificationState.Pending)
-                .ExecuteUpdateAsync(u => u.SetProperty(n => n.State, NotificationState.Canceled), ct);
+            await CancelPendingAsync(n => n.IncidentId == incident.Id, ct);
             Audit.Add(db, clock, ActorType.Admin, "incident.close", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: incident.Id);
         }
         (probe.Name, probe.Target) = (values.Name, values.Target);
@@ -102,7 +97,11 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         var state = await db.ProbeStates.SingleAsync(s => s.ProbeId == id, ct);
         (state.FailStreak, state.SuccessStreak, state.FirstFailureAt, state.HealthState) = (0, 0, null, HealthState.Unknown);
         if (replaced)
+        {
+            // Nouvel épisode TLS : un avertissement en attente porterait sur l'ancienne cible.
             (state.TlsEpisodeFingerprint, state.TlsEpisodeStartedAt, state.TlsNotifiedAt) = (null, null, null);
+            await CancelPendingAsync(n => n.ProbeId == id && n.Type == NotificationType.TlsWarning, ct);
+        }
         Audit.Add(db, clock, ActorType.Admin, "probe.update", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -118,18 +117,26 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
             .SingleOrDefaultAsync(p => p.RetiredAt == null, ct);
         if (probe is null)
             return NotFound();
-        if (probe.Revision != revision || await db.Incidents.AnyAsync(i => i.ProbeId == id
-                && (i.Status == IncidentStatus.Open || i.Status == IncidentStatus.Acknowledged), ct))
-        {
-            var reason = probe.Revision != revision ? "conflict" : "incident";
-            return Redirect($"/services/{probe.ServiceId}?tab=probes&error={reason}");
-        }
+        var error = probe.Revision != revision ? "conflict" : await ActiveIncident(id).AnyAsync(ct) ? "incident" : null;
+        if (error is not null)
+            return Redirect($"/services/{probe.ServiceId}?tab=probes&error={error}");
         probe.RetiredAt = clock.GetUtcNow();
         Audit.Add(db, clock, ActorType.Admin, "probe.retire", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Redirect($"/services/{probe.ServiceId}?tab=probes");
     }
+
+    private Task<string?> ServiceNameAsync(Guid serviceId, CancellationToken ct) =>
+        db.Services.Where(s => s.Id == serviceId).Select(s => s.Name).FirstOrDefaultAsync(ct);
+
+    /// <summary>Incident ouvert ou acquitté de la sonde (au plus un, ix_incident_active), verrouillé contre le worker.</summary>
+    private IQueryable<Incident> ActiveIncident(Guid probeId) => db.Incidents.FromSqlInterpolated(
+        $"SELECT * FROM incident WHERE probe_id = {probeId} AND status IN ('OPEN', 'ACKNOWLEDGED') FOR UPDATE");
+
+    private Task<int> CancelPendingAsync(System.Linq.Expressions.Expression<Func<Notification, bool>> which, CancellationToken ct) =>
+        db.Notifications.Where(n => n.State == NotificationState.Pending).Where(which)
+            .ExecuteUpdateAsync(u => u.SetProperty(n => n.State, NotificationState.Canceled), ct);
 
     private static void Apply(Probe probe, ProbeValues v)
     {
@@ -141,9 +148,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
     private async Task<ProbeValues?> ValidateAsync(ProbeForm form, CancellationToken ct)
     {
         var settings = await db.InstanceSettings.AsNoTracking().SingleAsync(ct);
-        var name = form.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 80)
-            ModelState.AddModelError(nameof(form.Name), "Le nom doit contenir de 1 à 80 caractères.");
+        var name = ModelState.Name(form.Name);
         if (!Enum.TryParse<ProbeType>(form.Type, out var type) || !Enum.IsDefined(type))
         {
             ModelState.AddModelError(nameof(form.Type), "Choisissez un type de sonde.");
@@ -154,7 +159,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         if (error is not null)
             ModelState.AddModelError(error.Code.StartsWith("PORT") ? nameof(form.Port) : nameof(form.Target), error.Message);
         else if ((await policy.CheckAsync(address!, ct)).Error is { } refused)
-            ModelState.AddModelError(nameof(form.Target), refused.Message);
+            ModelState.AddModelError(refused.Code == "PORT_NOT_ALLOWED" && !http ? nameof(form.Port) : nameof(form.Target), refused.Message);
         var sni = type == ProbeType.Tls && !string.IsNullOrWhiteSpace(form.Sni) ? form.Sni.Trim() : null;
         if (sni is not null && (sni.Length > 253 || Uri.CheckHostName(sni) != UriHostNameType.Dns))
             ModelState.AddModelError(nameof(form.Sni), "Le nom SNI doit être un nom d'hôte de 253 caractères au plus.");
@@ -174,8 +179,10 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
             ModelState.AddModelError(nameof(form.FailThreshold), "Le seuil d'échecs doit être compris entre 1 et 10.");
         if (success is < 1 or > 10)
             ModelState.AddModelError(nameof(form.SuccessThreshold), "Le seuil de réussites doit être compris entre 1 et 10.");
+        // TCP et TLS : hôte enregistré sans crochets, comme il est joint.
         return ModelState.IsValid
-            ? new ProbeValues(name, type, form.Target!.Trim(), http ? null : form.Port, sni, interval, timeout, (short?)expected, (short)fail, (short)success)
+            ? new ProbeValues(name, type, http ? form.Target!.Trim() : address!.Host, http ? null : form.Port, sni, interval, timeout,
+                (short?)expected, (short)fail, (short)success)
             : null;
     }
 

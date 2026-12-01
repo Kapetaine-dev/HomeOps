@@ -32,7 +32,7 @@ services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount
 services.AddScoped<Sessions>();
 services.AddScoped<LoginGuard>();
 services.AddScoped<Appearance>();
-services.AddSingleton(provider => TargetPolicy.From(provider.GetRequiredService<IConfiguration>()));
+services.AddSingleton(TargetPolicy.From(builder.Configuration)); // configuration invalide : arrêt au démarrage
 services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)
@@ -65,7 +65,6 @@ services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncod
 services.AddControllersWithViews(o =>
 {
     o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
-    o.ModelBindingMessageProvider.SetValueMustBeANumberAccessor(_ => "Saisissez un nombre.");
     o.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor((value, _) => $"La valeur « {value} » n'est pas valide.");
 });
 

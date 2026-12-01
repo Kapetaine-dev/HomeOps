@@ -24,7 +24,7 @@ public static class ProbeTargets
                 return Fail("TARGET_INVALID", "L'URL doit commencer par http:// ou https://.");
             if (uri.UserInfo.Length > 0)
                 return Fail("TARGET_CREDENTIALS", "L'URL ne doit pas contenir d'identifiants.");
-            if (uri.Fragment.Length > 0 || target.Contains('#'))
+            if (target.Contains('#'))
                 return Fail("TARGET_INVALID", "L'URL ne doit pas contenir de fragment (#).");
             return (new TargetAddress(uri.DnsSafeHost, uri.Port), null);
         }
@@ -47,7 +47,7 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
 {
     private static readonly IPNetwork[] Reserved = [.. new[]
     {
-        "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4",
+        "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "100.100.100.200/32", "224.0.0.0/4", "240.0.0.0/4",
         "::/128", "::1/128", "fe80::/10", "ff00::/8", "fd00:ec2::254/128",
     }.Select(IPNetwork.Parse)];
 
@@ -55,11 +55,16 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
     private readonly string[] domains = [.. domains.Select(d => d.Trim('.').ToLowerInvariant())];
     private readonly (int From, int To)[] ports = [.. ports];
 
+    /// <summary>Lit HomeOps:Targets ; une valeur invalide arrête le démarrage avec la clé en cause.</summary>
     public static TargetPolicy From(IConfiguration configuration)
     {
-        string[] List(string key) => [.. configuration.GetSection($"HomeOps:Targets:{key}").GetChildren()
-            .Select(c => c.Value).OfType<string>().Where(v => v.Trim().Length > 0)];
-        return new TargetPolicy(List("Networks").Select(IPNetwork.Parse), List("Domains"), List("Ports").Select(ParsePorts));
+        T[] List<T>(string key, Func<string, T> parse) => [.. configuration.GetSection($"HomeOps:Targets:{key}").GetChildren()
+            .Select(c => c.Value?.Trim()).OfType<string>().Where(v => v.Length > 0).Select(v =>
+            {
+                try { return parse(v); }
+                catch (FormatException e) { throw new FormatException($"HomeOps:Targets:{key} : « {v} » est invalide. {e.Message}", e); }
+            })];
+        return new TargetPolicy(List("Networks", IPNetwork.Parse), List("Domains", ParseDomain), List("Ports", ParsePorts));
     }
 
     /// <summary>Vérifie la cible et renvoie les adresses autorisées à joindre, ou le motif du refus.</summary>
@@ -101,8 +106,17 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
         return !Reserved.Any(r => r.Contains(address)) && networks.Any(n => n.Contains(address));
     }
 
-    private static (int, int) ParsePorts(string value) =>
-        value.Split('-', 2, StringSplitOptions.TrimEntries) is [var from, var to] ? (int.Parse(from), int.Parse(to)) : (int.Parse(value), int.Parse(value));
+    private static string ParseDomain(string value) => Uri.CheckHostName(value.Trim('.')) == UriHostNameType.Dns
+        ? value
+        : throw new FormatException("Nom de domaine attendu (« lan », « home.arpa »).");
+
+    private static (int, int) ParsePorts(string value)
+    {
+        var bounds = value.Split('-', 2, StringSplitOptions.TrimEntries);
+        return int.TryParse(bounds[0], out var from) && int.TryParse(bounds[^1], out var to) && from >= 1 && from <= to && to <= 65535
+            ? (from, to)
+            : throw new FormatException("Port ou plage de 1 à 65535 attendu (« 443 », « 8000-8100 »).");
+    }
 
     private static (IPAddress[], TargetError?) Fail(string code, string message) => ([], new TargetError(code, message));
 }

@@ -1,0 +1,5 @@
+@* Modification concurrente : rien n'est enregistré, la saisie reste affichée (REQ-S08). *@
+@model (string Subject, string Reload)
+<div class="alert alert-error" role="alert" tabindex="-1" autofocus>
+    <span>@Model.Subject entre-temps : vos saisies ne sont pas enregistrées. <a href="@Model.Reload">Recharger la version actuelle</a></span>
+</div>

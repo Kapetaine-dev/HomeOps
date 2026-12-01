@@ -38,6 +38,10 @@ public static class Ui
     }
 
     /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
+    /// <summary>Cible affichée d'une sonde : « hôte:port », crochets autour d'une IPv6 (« [fd00::1]:443 »).</summary>
+    public static string Endpoint(string target, int? port) =>
+        port is null ? target : target.Contains(':') ? $"[{target}]:{port}" : $"{target}:{port}";
+
     public static string Every(int seconds) => seconds switch
     {
         >= 3600 when seconds % 3600 == 0 => $"{seconds / 3600} h",

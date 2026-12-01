@@ -4,7 +4,6 @@
     var creating = Model.Id is null;
     var form = Model.Form;
     ViewData["Title"] = creating ? "Nouvelle sonde" : $"Modifier {form.Name}";
-    var failure = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
     (string, string)[] types = [(nameof(ProbeType.Http), "HTTP(S) : statut d’une URL"), (nameof(ProbeType.Tcp), "TCP : ouverture de connexion"),
         (nameof(ProbeType.Tls), "TLS : expiration du certificat")];
 }
@@ -15,15 +14,9 @@
 <section class="card form-card" aria-label="Sonde">
     @if (Model.Conflict)
     {
-        <div class="alert alert-error" role="alert" tabindex="-1" autofocus>
-            <span>Cette sonde a été modifiée entre-temps : vos saisies ne sont pas enregistrées.
-                <a href="/probes/@Model.Id/edit">Recharger la version actuelle</a></span>
-        </div>
+        <partial name="_Conflict" model='("Cette sonde a été modifiée", $"/probes/{Model.Id}/edit")' />
     }
-    @if (failure is not null)
-    {
-        <p class="alert alert-error" role="alert" tabindex="-1" autofocus>@failure</p>
-    }
+    <partial name="_Failure" />
     <form method="post" action="@(creating ? $"/services/{Model.ServiceId}/probes" : $"/probes/{Model.Id}")" asp-antiforgery="true">
         <input type="hidden" name="Revision" value="@form.Revision">
         @if (Model.ConfirmationRequired)
@@ -55,8 +48,11 @@
     {
         <form class="detail-foot" method="post" action="/probes/@Model.Id/retire" asp-antiforgery="true">
             <input type="hidden" name="revision" value="@form.Revision">
+            <label class="check">
+                <input type="checkbox" required>
+                <span>Retirer cette sonde : elle ne sera plus exécutée ; son historique est conservé.</span>
+            </label>
             <button type="submit" class="btn btn-danger-soft btn-sm">Retirer la sonde</button>
-            <p class="help">L'historique de la sonde est conservé.</p>
         </form>
     }
 </section>

@@ -47,6 +47,7 @@ public sealed class TargetTests
     [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("169.254.169.254")]
+    [InlineData("100.100.100.200")]
     [InlineData("224.0.0.1")]
     [InlineData("0.0.0.0")]
     [InlineData("::1")]

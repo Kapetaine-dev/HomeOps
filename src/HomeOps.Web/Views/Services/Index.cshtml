@@ -105,7 +105,7 @@
                             <span class="probe-icon" aria-hidden="true">@Ui.Icon(Ui.Pulse)</span>
                             <div>
                                 <p class="probe-name">@probe.Name <span class="probe-type mono">@probe.Type.ToString().ToUpperInvariant()</span></p>
-                                <p class="probe-target mono">@(probe.Port is null ? probe.Target : $"{probe.Target}:{probe.Port}") · toutes les @Ui.Every(probe.IntervalSeconds)</p>
+                                <p class="probe-target mono">@Ui.Endpoint(probe.Target, probe.Port) · toutes les @Ui.Every(probe.IntervalSeconds)</p>
                             </div>
                             <a class="btn btn-quiet btn-sm" href="/probes/@probe.Id/edit" aria-label="Modifier la sonde @probe.Name">Modifier</a>
                         </li>

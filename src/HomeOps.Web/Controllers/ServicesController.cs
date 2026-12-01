@@ -137,9 +137,12 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         }
         catch (DbUpdateConcurrencyException)
         {
+            // Modifié entre-temps : nouvelle confirmation ; supprimé entre-temps : plus rien à faire.
+            if (await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is not { } current)
+                return Redirect("/services");
             ModelState.AddModelError(string.Empty, "Ce service a été modifié entre-temps : vérifiez-le avant de le supprimer.");
             Response.StatusCode = StatusCodes.Status409Conflict;
-            return View("Delete", await db.Services.AsNoTracking().FirstAsync(s => s.Id == id, ct));
+            return View("Delete", current);
         }
         await tx.CommitAsync(ct);
         return Redirect("/services");
@@ -152,19 +155,15 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         if (!string.IsNullOrWhiteSpace(q))
             query = query.Where(s => s.NormalizedName.Contains(q.Trim().ToUpperInvariant()));
         var services = await query.OrderBy(s => s.NormalizedName).ToListAsync(ct);
-        var counts = await db.Probes.Where(p => p.RetiredAt == null).GroupBy(p => p.ServiceId)
-            .ToDictionaryAsync(g => g.Key, g => g.Count(), ct);
         var probes = selected is null
             ? []
             : await db.Probes.AsNoTracking().Where(p => p.ServiceId == selected.Id && p.RetiredAt == null).OrderBy(p => p.Name).ToListAsync(ct);
-        return new ServicesPage(q, total, services, counts, selected, probes, tab);
+        return new ServicesPage(q, total, services, selected, probes, tab);
     }
 
     private (string Name, string Normalized, string Address, string? Description, string? Notes) Validate(ServiceForm form)
     {
-        var name = form.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 80)
-            ModelState.AddModelError(nameof(form.Name), "Le nom doit contenir de 1 à 80 caractères.");
+        var name = ModelState.Name(form.Name);
         var address = form.Address?.Trim() ?? "";
         if (address.Length is < 1 or > 2048)
             ModelState.AddModelError(nameof(form.Address), "L'adresse doit contenir de 1 à 2048 caractères.");
