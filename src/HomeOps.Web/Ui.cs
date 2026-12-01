@@ -69,7 +69,7 @@ public static class Ui
 
     public static string OutcomeLabel(ProbeOutcome outcome) => outcome switch
     {
-        ProbeOutcome.Pass => "Réussi", ProbeOutcome.Fail => "Échec", _ => "Erreur interne",
+        ProbeOutcome.Pass => "Réussi", ProbeOutcome.Fail => "Échec", _ => "Non concluant",
     };
 
     /// <summary>Détail d'un résultat : âge, durée, motif d'échec et fin de validité d'un certificat relevé.</summary>

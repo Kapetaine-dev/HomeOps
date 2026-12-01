@@ -69,7 +69,10 @@ sondes HTTP, TCP et TLS par le worker (REC08, REC10, REC11 : 5 contrôles en par
 reprise étalée, erreur interne distincte, rétention de 30 jours). Politique réseau des cibles
 `HomeOps:Targets`, identique pour le Web et le worker : `Networks` (CIDR), `Domains` et `Ports` autorisés,
 rien par défaut ; `Denied` pour les réseaux de HomeOps (base, proxy), refusés même dans une plage autorisée.
-Une autorité privée du homelab s'ajoute au magasin de certificats de l'image du worker.
+Un refus de la politique est « non concluant », jamais une panne de la cible. Les certificats sont vérifiés
+avec le seul magasin de confiance du worker, sans téléchargement d'émetteur ni de révocation : un serveur
+doit envoyer ses intermédiaires. Reste à prévoir au déploiement : l'ajout d'une autorité privée du homelab à
+ce magasin (REQ-P02), sans quoi ses certificats sont « non approuvés ».
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),

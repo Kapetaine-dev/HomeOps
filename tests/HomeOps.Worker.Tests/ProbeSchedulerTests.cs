@@ -182,6 +182,27 @@ public sealed class ProbeSchedulerTests(PostgresFixture pg) : IClassFixture<Post
         Assert.Null(await db.Probes.Select(p => p.NextDueAt).SingleAsync(Ct));
     }
 
+    [Fact]
+    public async Task A_result_that_cannot_be_recorded_still_postpones_the_probe()
+    {
+        await using var lab = await LabAsync();
+        await lab.SeedAsync(1, 80, DateTimeOffset.UtcNow.AddSeconds(-1));
+        var scheduler = lab.Scheduler(async (_, ct) =>
+        {
+            // Enregistrement voué à l'échec (contrainte violée), comme une panne durable de la base.
+            await using var db = lab.Db();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE probe_result ADD CONSTRAINT ck_test_refus CHECK (false) NOT VALID", ct);
+            return ([IPAddress.Loopback], new TargetError(ProbeErrors.ConnectionRefused, "fermé"));
+        });
+
+        await scheduler.DispatchAsync(Ct);
+        await scheduler.IdleAsync();
+
+        await using var db = lab.Db();
+        Assert.False(await db.ProbeResults.AnyAsync(Ct));
+        Assert.True(await db.Probes.Select(p => p.NextDueAt).SingleAsync(Ct) > DateTimeOffset.UtcNow.AddSeconds(50));
+    }
+
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

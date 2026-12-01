@@ -46,8 +46,11 @@ smoke)
         --data-urlencode "Password=$password" --data-urlencode "Confirmation=$password" \
         --data-urlencode "__RequestVerificationToken=$(token /setup)" "$base/setup")" 201
     access
-    service=$(web -o /dev/null -w '%{redirect_url}' --data-urlencode "Name=Proxy" --data-urlencode "Address=https://localhost"         --data-urlencode "__RequestVerificationToken=$(token /services/new)" "$base/services" | sed 's#.*/##')
-    check "sonde ajoutée" "$(status --data-urlencode "Name=TCP 443" --data-urlencode "Type=Tcp" --data-urlencode "Target=172.30.90.10"         --data-urlencode "Port=443" --data-urlencode "__RequestVerificationToken=$(token "/services/$service/probes/new")"         "$base/services/$service/probes")" 302
+    service=$(web -o /dev/null -w '%{redirect_url}' --data-urlencode "Name=Proxy" --data-urlencode "Address=https://localhost" \
+        --data-urlencode "__RequestVerificationToken=$(token /services/new)" "$base/services" | sed 's#.*/##')
+    check "sonde ajoutée" "$(status --data-urlencode "Name=TCP 443" --data-urlencode "Type=Tcp" --data-urlencode "Target=172.30.90.10" \
+        --data-urlencode "Port=443" --data-urlencode "__RequestVerificationToken=$(token "/services/$service/probes/new")" \
+        "$base/services/$service/probes")" 302
     for _ in $(seq 30); do [ -n "$(sql 'SELECT 1 FROM probe_result LIMIT 1')" ] && break; sleep 1; done
     check "sonde exécutée par le worker" "$(sql 'SELECT outcome FROM probe_result LIMIT 1')" PASS
     ;;

@@ -141,7 +141,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         if (serviceId is null || key == Guid.Empty)
             return NotFound();
         var back = $"/services/{serviceId}?tab=probes";
-        if (await db.CheckRequests.AnyAsync(r => r.IdempotencyKey == key, ct))
+        if (await db.CheckRequests.AnyAsync(r => r.IdempotencyKey == key && r.ProbeId == id, ct))
             return Redirect($"{back}&check=queued");
         var now = clock.GetUtcNow();
         var since = now - CheckSpacing;
@@ -156,7 +156,7 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return Redirect($"{back}&error=in-progress"); // demande concurrente : l'index du contrôle actif tranche
+            return Redirect($"{back}&error=in-progress"); // demande concurrente ou clé d'une autre sonde : les index tranchent
         }
         return Redirect($"{back}&check=queued");
     }

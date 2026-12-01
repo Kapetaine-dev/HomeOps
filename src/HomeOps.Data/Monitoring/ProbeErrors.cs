@@ -24,6 +24,9 @@ public static class ProbeErrors
     public const string HttpProtocol = "HTTP_PROTOCOL";
     public const string Internal = "INTERNAL";
 
+    /// <summary>Refus de la politique réseau : HomeOps n'a pas pu conclure, la cible n'est pas en cause.</summary>
+    public static bool IsPolicyRefusal(string? code) => code is HostNotAllowed or AddressNotAllowed or PortNotAllowed;
+
     /// <summary>Libellé affiché d'un code ; le statut HTTP reçu complète HTTP_STATUS.</summary>
     public static string Label(string? code, short? httpStatus = null) => code switch
     {
@@ -41,7 +44,7 @@ public static class ProbeErrors
         TlsNameMismatch => "nom du certificat incorrect",
         HttpStatus => $"statut HTTP {httpStatus} inattendu",
         HttpProtocol => "réponse HTTP invalide",
-        Internal => "erreur interne de HomeOps, sans conclusion sur la cible",
+        Internal => "erreur interne de HomeOps",
         _ => "erreur",
     };
 }

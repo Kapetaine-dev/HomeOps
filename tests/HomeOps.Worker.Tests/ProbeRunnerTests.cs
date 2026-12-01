@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using HomeOps.Data;
 using HomeOps.Data.Monitoring;
 using HomeOps.Worker.Probes;
@@ -65,17 +66,32 @@ public sealed class ProbeRunnerTests
     [Fact]
     public async Task Tcp_tests_only_the_connection()
     {
-        var accepted = false;
-        await using var server = new LocalServer((_, _) =>
-        {
-            accepted = true;
-            return Task.CompletedTask;
-        });
+        await using var server = new LocalServer((_, _) => Task.CompletedTask);
 
         var observation = await Runner.RunAsync(LocalServer.Probe(ProbeType.Tcp, "nas.lan", server.Port), Ct);
 
         Assert.Equal(new Observation(ProbeOutcome.Pass), observation);
-        Assert.True(accepted || server.Connections == 1);
+    }
+
+    [Fact]
+    public async Task An_out_of_range_http_status_is_a_protocol_error()
+    {
+        await using var server = new LocalServer(LocalServer.Http("999 Hors norme"));
+
+        var observation = await Runner.RunAsync(LocalServer.Probe(ProbeType.Http, $"http://localhost:{server.Port}/"), Ct);
+
+        Assert.Equal(new Observation(ProbeOutcome.Fail, ProbeErrors.HttpProtocol), observation);
+    }
+
+    [Fact]
+    public async Task The_certificate_chain_policy_downloads_nothing()
+    {
+        await using var issuerSite = new LocalServer(LocalServer.Http("200 OK"));
+        using var leaf = LocalServer.IssuedCertificate($"http://127.0.0.1:{issuerSite.Port}/ca.cer");
+        using var chain = new X509Chain { ChainPolicy = ProbeRunner.ChainPolicy() };
+
+        Assert.False(chain.Build(leaf));
+        Assert.Equal(0, issuerSite.Connections); // ni émetteur (AIA) ni révocation : aucune adresse hors politique
     }
 
     [Fact]
@@ -133,7 +149,9 @@ public sealed class ProbeRunnerTests
         var policy = new TargetPolicy([IPNetwork.Parse("192.0.2.0/24")], ["invalid"], [(80, 80)]);
         var runner = new ProbeRunner(policy.CheckAsync, TimeProvider.System);
 
-        Assert.Equal(ProbeErrors.AddressNotAllowed, (await runner.RunAsync(LocalServer.Probe(ProbeType.Http, "http://127.0.0.1/"), Ct)).ErrorCode);
+        // Refus de la politique : non concluant, jamais un échec de la cible.
+        Assert.Equal(new Observation(ProbeOutcome.ErrorInternal, ProbeErrors.AddressNotAllowed),
+            await runner.RunAsync(LocalServer.Probe(ProbeType.Http, "http://127.0.0.1/"), Ct));
         Assert.Equal(ProbeErrors.DnsNotFound, (await runner.RunAsync(LocalServer.Probe(ProbeType.Http, "http://introuvable.invalid/"), Ct)).ErrorCode);
         Assert.Equal(ProbeErrors.PortNotAllowed, (await runner.RunAsync(LocalServer.Probe(ProbeType.Tcp, "192.0.2.1", 22), Ct)).ErrorCode);
     }

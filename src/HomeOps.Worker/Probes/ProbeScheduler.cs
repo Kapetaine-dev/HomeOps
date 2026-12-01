@@ -24,22 +24,32 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Tick, clock);
-        var replan = true;
+        // Une panne qui dure n'est journalisée qu'une fois, à son début, puis à son rétablissement.
+        var (replan, failing) = (true, false);
         try
         {
             do
             {
                 try
                 {
-                    if (replan)
-                        replan = !await ReplanAsync(stoppingToken);
-                    if (!replan)
-                        await DispatchAsync(stoppingToken);
+                    if (replan && !await ReplanAsync(stoppingToken))
+                    {
+                        if (!failing)
+                            logger.LogError("Schéma de base incompatible avec cette version : aucune sonde exécutée (REQ-DEP02).");
+                        failing = true;
+                        continue;
+                    }
+                    replan = false;
+                    await DispatchAsync(stoppingToken);
+                    if (failing)
+                        logger.LogInformation("Ordonnancement des sondes rétabli.");
+                    failing = false;
                 }
                 catch (Exception e) when (!stoppingToken.IsCancellationRequested)
                 {
-                    logger.LogError(e, "Ordonnancement des sondes interrompu : reprise avec étalement.");
-                    replan = true;
+                    if (!failing)
+                        logger.LogError(e, "Ordonnancement des sondes interrompu : reprise avec étalement dès que possible.");
+                    (replan, failing) = (true, true);
                 }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -61,10 +71,7 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>();
         if (!await db.SchemaIsCurrentAsync(ct))
-        {
-            logger.LogError("Schéma de base incompatible avec cette version : aucune sonde exécutée (REQ-DEP02).");
             return false;
-        }
         await SpreadAsync(db, overdue: true, ct);
         return true;
     }
@@ -121,6 +128,7 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
         catch (Exception e) when (!stopping.IsCancellationRequested)
         {
             logger.LogError(e, "Contrôle de la sonde {ProbeId} non enregistré.", job.ProbeId);
+            await PostponeAsync(job.ProbeId);
         }
         catch (OperationCanceledException)
         {
@@ -132,12 +140,30 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
         }
     }
 
+    /// <summary>Enregistrement impossible : l'échéance est quand même repoussée, sans relance de la sonde à chaque seconde.</summary>
+    private async Task PostponeAsync(Guid probeId)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var now = clock.GetUtcNow();
+            await scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>().Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE probe SET next_due_at = {now} + interval_seconds * interval '1 second' WHERE id = {probeId} AND next_due_at <= {now}");
+        }
+        catch (Exception e)
+        {
+            logger.LogDebug(e, "Échéance de la sonde {ProbeId} non repoussée : la reprise l'étalera.", probeId);
+        }
+    }
+
     private async Task CheckAsync(Job job, CancellationToken stopping)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>();
-        var target = await db.Probes.AsNoTracking().Where(p => p.Id == job.ProbeId && p.RetiredAt == null)
-            .Select(p => new { Probe = p, ModeRevision = db.Services.Where(s => s.Id == p.ServiceId).Select(s => s.ModeRevision).First() }).SingleOrDefaultAsync(stopping);
+        var target = await (from p in db.Probes.AsNoTracking()
+                            join s in db.Services on p.ServiceId equals s.Id
+                            where p.Id == job.ProbeId && p.RetiredAt == null
+                            select new { Probe = p, s.ModeRevision }).SingleOrDefaultAsync(stopping);
         if (job.RequestId is { } requestId)
         {
             var next = target is null ? CheckRequestState.Failed : CheckRequestState.Running;

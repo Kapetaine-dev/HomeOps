@@ -2,22 +2,31 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data;
 
-/// <summary>Rétention (spec §13.3) : résultats détaillés et contrôles immédiats terminés conservés 30 jours.</summary>
+/// <summary>Rétention (spec §13.3, REQ-B02) : résultats détaillés et contrôles immédiats terminés conservés 30 jours.</summary>
 public static class Retention
 {
     public static readonly TimeSpan Results = TimeSpan.FromDays(30);
-    private const int Batch = 5_000;
+    private const int Batch = 1_000;
 
-    /// <summary>Purge par lots, sans long verrou sur la table des résultats ; renvoie le nombre de résultats supprimés.</summary>
+    /// <summary>Purge par lots de 1000 au plus, sans long verrou ; renvoie le nombre de résultats supprimés.</summary>
     public static async Task<int> PurgeAsync(this HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = now - Results;
+        var results = await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM probe_result WHERE id IN (SELECT id FROM probe_result WHERE observed_at < {cutoff} LIMIT {Batch})", ct));
+        await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM check_request WHERE id IN
+                (SELECT id FROM check_request WHERE requested_at < {cutoff} AND state IN ('DONE', 'FAILED') LIMIT {Batch})
+            """, ct));
+        return results;
+    }
+
+    private static async Task<int> BatchesAsync(Func<Task<int>> deleteBatch)
+    {
         int deleted, total = 0;
         do
-            total += deleted = await db.ProbeResults.Where(r => r.ObservedAt < cutoff).OrderBy(r => r.ObservedAt).Take(Batch).ExecuteDeleteAsync(ct);
+            total += deleted = await deleteBatch();
         while (deleted == Batch);
-        await db.CheckRequests.Where(r => r.RequestedAt < cutoff && (r.State == CheckRequestState.Done || r.State == CheckRequestState.Failed))
-            .ExecuteDeleteAsync(ct);
         return total;
     }
 }

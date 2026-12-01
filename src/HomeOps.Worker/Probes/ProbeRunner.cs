@@ -42,6 +42,9 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
         }
         catch (Exception e) when (Classify(e) is { } code)
         {
+            // Refus de la politique : HomeOps n'a pas le droit de conclure, ce n'est pas une panne de la cible (REQ-P09).
+            if (ProbeErrors.IsPolicyRefusal(code))
+                return new Observation(ProbeOutcome.ErrorInternal, code);
             // Échec de négociation après lecture du certificat : le motif de validation est plus précis.
             return Fail(code == ProbeErrors.TlsHandshake && tls.Errors != SslPolicyErrors.None ? tls.Code(clock.GetUtcNow()) : code);
         }
@@ -58,14 +61,22 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
             AutomaticDecompression = DecompressionMethods.None,
             ConnectCallback = async (context, token) => new NetworkStream(
                 await ConnectAsync(new TargetAddress(context.DnsEndPoint.Host.Trim('[', ']'), context.DnsEndPoint.Port), token), ownsSocket: true),
-            SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, errors) => tls.Accept(certificate, errors) },
+            SslOptions =
+            {
+                CertificateChainPolicy = ChainPolicy(),
+                RemoteCertificateValidationCallback = (_, certificate, _, errors) => tls.Accept(certificate, errors),
+            },
         };
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         using var request = new HttpRequestMessage(HttpMethod.Get, probe.Target);
         request.Headers.UserAgent.ParseAdd("HomeOps");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        var status = (short)response.StatusCode;
-        return status == probe.ExpectedStatus ? new Observation(ProbeOutcome.Pass, HttpStatus: status) : new Observation(ProbeOutcome.Fail, ProbeErrors.HttpStatus, status);
+        var status = (int)response.StatusCode;
+        if (status is < 100 or > 599)
+            return Fail(ProbeErrors.HttpProtocol); // .NET accepte jusqu'à 999 ; un statut HTTP s'arrête à 599
+        return status == probe.ExpectedStatus
+            ? new Observation(ProbeOutcome.Pass, HttpStatus: (short)status)
+            : new Observation(ProbeOutcome.Fail, ProbeErrors.HttpStatus, (short)status);
     }
 
     /// <summary>Établissement de connexion seul, puis fermeture : aucun protocole présumé (REQ-P03).</summary>
@@ -88,6 +99,7 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
             await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = probe.Sni ?? probe.Target,
+                CertificateChainPolicy = ChainPolicy(),
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
                 {
                     tls.Accept(certificate, errors);
@@ -105,6 +117,13 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
         return new Observation(tls.Errors == SslPolicyErrors.None ? ProbeOutcome.Pass : ProbeOutcome.Fail,
             tls.Errors == SslPolicyErrors.None ? null : tls.Code(clock.GetUtcNow()), TlsNotAfter: tls.NotAfter, Fingerprint: tls.Fingerprint);
     }
+
+    /// <summary>
+    /// Chaîne vérifiée avec le seul magasin de confiance local : aucun téléchargement d'émetteur (AIA) ni de révocation,
+    /// qui joindrait une adresse non contrôlée par la politique et déborderait le délai (spec §15.1). Un serveur qui
+    /// n'envoie pas ses certificats intermédiaires est donc « non approuvé ».
+    /// </summary>
+    internal static X509ChainPolicy ChainPolicy() => new() { DisableCertificateDownloads = true, RevocationMode = X509RevocationMode.NoCheck };
 
     /// <summary>Contrôle la cible puis se connecte à la première adresse validée qui répond.</summary>
     private async Task<Socket> ConnectAsync(TargetAddress target, CancellationToken ct)
