@@ -28,11 +28,14 @@ src/
   HomeOps.Web/                        Application web (ASP.NET Core)
   HomeOps.Worker/                     Worker (sondes, notifications, relevés)
 tests/
-  HomeOps.Data.Tests/                 Parité migration/MPD et règles du MPD sur PostgreSQL 17
-  HomeOps.Web.Tests/                  Recettes REC01–REC04 (compte, sessions, kiosque)
+  HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD et rôles de la base sur PostgreSQL 17
+  HomeOps.Web.Tests/                  Recettes REC01–REC04 (compte, sessions, kiosque), santé, en-têtes
 deploy/
-  compose.lab.yaml                    Lab Docker Compose (PostgreSQL 17, comptes distincts)
+  compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
+  db/init-roles.sh                    Comptes distincts de la base (migration / application)
+  lab/Caddyfile                       Reverse proxy HTTPS du lab
   new-lab-secrets.ps1                 Génère les secrets du lab (hors dépôt)
+Dockerfile                            Images web (et commande migrate) et worker
 HomeOps.slnx                          Solution .NET 10
 global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
 homeops-sync.ps1                      Script de synchronisation git multi-postes
@@ -48,10 +51,9 @@ critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sq
 pour le schéma. Le gel ne vaut pas implémentation.
 
 Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
-vérifié par test), lab Compose, compte et sessions (initialisation, connexion, verrouillage,
-kiosque, récupération locale : REC01–REC04 automatisées). Restent : images Web/worker et outil
-de migration (qui retirera à `homeops_app` l'écriture de `__EFMigrationsHistory`), CI et
-première sauvegarde.
+vérifié par test), compte et sessions (initialisation, connexion, verrouillage, kiosque,
+récupération locale : REC01–REC04 automatisées), images Web/worker, commande de migration,
+santé et lab Compose complet derrière un reverse proxy HTTPS. Restent : CI et première sauvegarde.
 
 ## Développer
 
@@ -66,23 +68,35 @@ dotnet build HomeOps.slnx
 dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
-Lab local :
+Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
+locale du lab à accepter) :
+
+```powershell
+./deploy/new-lab-secrets.ps1
+docker compose -f deploy/compose.lab.yaml --profile app up -d --build --wait
+docker compose -f deploy/compose.lab.yaml --profile app down    # ajouter -v pour effacer les données
+```
+
+Ou base seule, application lancée depuis le poste (https://localhost:7297) :
 
 ```powershell
 dotnet tool restore
-./deploy/new-lab-secrets.ps1
 docker compose -f deploy/compose.lab.yaml up -d --wait
 $pw = Get-Content deploy/secrets/db_migrator_password -Raw
 dotnet ef database update -p src/HomeOps.Data -s src/HomeOps.Data --connection "Host=127.0.0.1;Port=55432;Database=homeops;Username=homeops_migrator;Password=$pw"
-dotnet run --project src/HomeOps.Web               # https://localhost:7297
-docker compose -f deploy/compose.lab.yaml down      # ajouter -v pour effacer les données
+dotnet run --project src/HomeOps.Web
 ```
 
-Les migrations s'appliquent avec `homeops_migrator` ; l'application utilise `homeops_app`,
-sans droit sur le schéma (REQ-B03). Au premier accès, l'initialisation demande le code
-d'installation (`deploy/secrets/bootstrap_secret`) ; le kiosque s'active sur `/kiosk/activate`
-avec `deploy/secrets/kiosk_secret`. Récupération locale du compte (REQ-A10) :
-`dotnet run --project src/HomeOps.Web -- reset-admin-password`.
+Les migrations s'appliquent avec `homeops_migrator`, par le service `migrate` (commande
+`migrate` de l'image web) avant le démarrage applicatif ; le Web et le worker utilisent
+`homeops_app`, sans droit sur le schéma et en lecture seule sur l'historique des migrations
+(REQ-B03) ; un lab créé avant le schéma `migrations` se recrée une fois (`down -v`). Santé :
+`/health/live` et `/health/ready` (base, schéma, heartbeat du worker), sur le réseau interne
+seulement (port 8080 du conteneur web), jamais via le proxy. Au premier accès,
+l'initialisation demande le code d'installation (`deploy/secrets/bootstrap_secret`) ; le kiosque
+s'active sur `/kiosk/activate` avec `deploy/secrets/kiosk_secret`. Récupération locale du compte
+(REQ-A10) : `docker compose -f deploy/compose.lab.yaml exec -it web dotnet HomeOps.Web.dll reset-admin-password`,
+ou `dotnet run --project src/HomeOps.Web -- reset-admin-password` depuis le poste.
 
 ## Travailler depuis plusieurs postes
 

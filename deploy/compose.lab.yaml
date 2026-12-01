@@ -1,9 +1,22 @@
 # Lab HomeOps (spec §18.3) : réseaux, volumes et secrets propres au lab, jamais partagés avec le réel.
+#   Base seule (développement) : docker compose -f deploy/compose.lab.yaml up -d --wait
+#   Pile complète (images)     : docker compose -f deploy/compose.lab.yaml --profile app up -d --build --wait
 name: homeops-lab
+
+x-web-image: &web-image
+  image: homeops-web:lab
+  build: { context: .., target: web }
+
+# Réseau du reverse proxy : seule source dont le Web croit les en-têtes X-Forwarded-*.
+x-proxy-subnet: &proxy-subnet 172.30.89.0/24
+
+x-app-database: &app-database
+  ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
+  HomeOps__DatabasePasswordFile: /run/secrets/db_app_password
 
 services:
   db:
-    image: postgres:17
+    image: postgres:17.11@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1
     environment:
       POSTGRES_DB: homeops
       POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
@@ -13,10 +26,71 @@ services:
       - ./db/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
     ports:
       - "127.0.0.1:55432:5432"
+    networks: [back]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "homeops"]
       interval: 5s
       retries: 10
+
+  # Migrations par le compte propriétaire, avant le démarrage applicatif (spec §18.4, REQ-DEP03).
+  # Sur une base vierge, EF Core journalise un échec de lecture de l'historique encore absent : sans conséquence.
+  migrate:
+    <<: *web-image
+    profiles: [app]
+    command: [migrate]
+    environment:
+      ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_migrator
+      HomeOps__DatabasePasswordFile: /run/secrets/db_migrator_password
+    secrets: [db_migrator_password]
+    networks: [back]
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *web-image
+    profiles: [app]
+    environment:
+      <<: *app-database
+      HomeOps__BootstrapSecretFile: /run/secrets/bootstrap_secret
+      HomeOps__KioskSecretFile: /run/secrets/kiosk_secret
+      HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
+      HomeOps__TrustedProxies__0: *proxy-subnet
+    secrets: [db_app_password, bootstrap_secret, kiosk_secret]
+    volumes:
+      - web-keys:/var/lib/homeops/keys
+    networks: [back, front]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: homeops-worker:lab
+    build: { context: .., target: worker }
+    profiles: [app]
+    environment: *app-database
+    secrets: [db_app_password]
+    networks: [back]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Seul point d'entrée des navigateurs : https://localhost:8443.
+  proxy:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    profiles: [app]
+    volumes:
+      - ./lab/Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+    ports:
+      - "127.0.0.1:8443:443"
+    networks: [front]
+    depends_on:
+      web: { condition: service_healthy }
+
+networks:
+  back: {}
+  front:
+    ipam:
+      config: [{ subnet: *proxy-subnet }]
 
 secrets:
   db_admin_password:
@@ -25,6 +99,12 @@ secrets:
     file: ./secrets/db_migrator_password
   db_app_password:
     file: ./secrets/db_app_password
+  bootstrap_secret:
+    file: ./secrets/bootstrap_secret
+  kiosk_secret:
+    file: ./secrets/kiosk_secret
 
 volumes:
   db-data:
+  web-keys:
+  proxy-data:

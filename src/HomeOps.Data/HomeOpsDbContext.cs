@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace HomeOps.Data;
@@ -28,15 +31,32 @@ public class HomeOpsDbContext(DbContextOptions<HomeOpsDbContext> options) : DbCo
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<WorkerHeartbeat> WorkerHeartbeats => Set<WorkerHeartbeat>();
 
-    /// <summary>Options communes au Web, au worker, aux migrations et aux tests.</summary>
+    /// <summary>
+    /// Options communes au Web, au worker, aux migrations et aux tests. L'historique des migrations vit dans le schéma
+    /// <c>migrations</c>, que le compte applicatif lit sans pouvoir l'écrire (REQ-B03).
+    /// </summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder options, string connectionString) =>
-        options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+        options.UseNpgsql(connectionString, o => o.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "migrations"))
+            .UseSnakeCaseNamingConvention();
 
-    /// <summary>Le mot de passe de la base est lu dans un fichier protégé (spec §18.2), jamais dans la configuration.</summary>
-    public static string ConnectionString(string connectionString, string? passwordFile) =>
-        passwordFile is null
-            ? connectionString
-            : new NpgsqlConnectionStringBuilder(connectionString) { Password = File.ReadAllText(passwordFile).Trim() }.ConnectionString;
+    /// <summary>
+    /// Le mot de passe de la base est lu dans un fichier protégé (spec §18.2), jamais dans la configuration.
+    /// Pas de Kerberos : sinon Npgsql tente GSSAPI, absent des images, et le signale à chaque connexion.
+    /// </summary>
+    public static string ConnectionString(string connectionString, string? passwordFile)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString) { GssEncryptionMode = GssEncryptionMode.Disable };
+        if (passwordFile is not null)
+            builder.Password = File.ReadAllText(passwordFile).Trim();
+        return builder.ConnectionString;
+    }
+
+    /// <summary>Compatible si la base porte exactement les migrations de ce code, ni plus ni moins (REQ-DEP02, REQ-DEP04).</summary>
+    public async Task<bool> SchemaIsCurrentAsync(CancellationToken ct) =>
+        (await Database.GetAppliedMigrationsAsync(ct)).SequenceEqual(Database.GetMigrations());
+
+    /// <summary>Version de schéma attendue par ce code : horodatage de sa dernière migration.</summary>
+    public string SchemaVersion => Database.GetMigrations().Last()[..14];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -49,6 +69,23 @@ public class HomeOpsDbContext(DbContextOptions<HomeOpsDbContext> options) : DbCo
 
     protected override void OnModelCreating(ModelBuilder model) =>
         model.ApplyConfigurationsFromAssembly(typeof(HomeOpsDbContext).Assembly);
+}
+
+public static class HomeOpsDb
+{
+    /// <summary>
+    /// Enregistre le contexte pour le Web et le worker : ConnectionStrings:HomeOps et HomeOps:DatabasePasswordFile,
+    /// lus une fois au premier usage (changer le mot de passe impose un redémarrage).
+    /// </summary>
+    public static IServiceCollection AddHomeOpsDb(this IServiceCollection services) =>
+        services.AddDbContext<HomeOpsDbContext>((provider, options) =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            HomeOpsDbContext.Configure(options, HomeOpsDbContext.ConnectionString(
+                configuration.GetConnectionString("HomeOps")
+                    ?? throw new InvalidOperationException("ConnectionStrings:HomeOps n'est pas configurée."),
+                configuration["HomeOps:DatabasePasswordFile"]));
+        }, optionsLifetime: ServiceLifetime.Singleton);
 }
 
 /// <summary>Utilisé par « dotnet ef » : la génération de migration n'ouvre aucune connexion.</summary>

@@ -4,22 +4,17 @@ using HomeOps.Web;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
-
 services.Configure<HomeOpsOptions>(builder.Configuration.GetSection(HomeOpsOptions.Section));
-services.AddDbContext<HomeOpsDbContext>((provider, options) =>
-{
-    var configuration = provider.GetRequiredService<IConfiguration>();
-    var connectionString = configuration.GetConnectionString("HomeOps")
-        ?? throw new InvalidOperationException("ConnectionStrings:HomeOps n'est pas configurée.");
-    HomeOpsDbContext.Configure(options, HomeOpsDbContext.ConnectionString(
-        connectionString, provider.GetRequiredService<IOptions<HomeOpsOptions>>().Value.DatabasePasswordFile));
-});
+services.AddHomeOpsDb();
 
 var dataProtection = services.AddDataProtection().SetApplicationName("HomeOps");
 if (builder.Configuration[$"{HomeOpsOptions.Section}:{nameof(HomeOpsOptions.DataProtectionKeysPath)}"] is { } keys)
@@ -32,6 +27,7 @@ services.AddSingleton<InstanceState>();
 services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
 services.AddScoped<Sessions>();
 services.AddScoped<LoginGuard>();
+services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)
     .AddScheme<SessionSchemeOptions, SessionHandler>(Schemes.Admin, o => o.PrincipalType = PrincipalType.Admin)
@@ -62,19 +58,55 @@ services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryT
 
 var app = builder.Build();
 
-if (args is [AdminRecovery.Command])
+// Commandes d'exploitation : même image, compte et secrets propres à la commande (REQ-B03, REQ-DEP03).
+switch (args)
 {
-    Environment.ExitCode = await AdminRecovery.RunFromConsoleAsync(app.Services);
-    return;
+    case ["migrate"]:
+        try
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>().Database.MigrateAsync();
+        }
+        catch (Exception e)
+        {
+            app.Logger.LogCritical(e, "Migration impossible : l'application ne doit pas démarrer.");
+            Environment.ExitCode = 1;
+        }
+        return;
+    case [AdminRecovery.Command]:
+        Environment.ExitCode = await AdminRecovery.RunFromConsoleAsync(app.Services);
+        return;
 }
 
+// §15.2 : X-Forwarded-For et -Proto crus des seuls proxies déclarés ; sans proxy déclaré, ignorés.
+if (app.Services.GetRequiredService<IOptions<HomeOpsOptions>>().Value.TrustedProxies is { Length: > 0 } proxies)
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+    forwarded.KnownProxies.Clear();
+    forwarded.KnownIPNetworks.Clear();
+    foreach (var network in proxies)
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    app.UseForwardedHeaders(forwarded);
+}
+app.Use((http, next) =>
+{
+    // REQ-SEC05 : ressources locales uniquement, aucun script en ligne, aucune inclusion dans un cadre.
+    var headers = http.Response.Headers;
+    headers.ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+    headers.XContentTypeOptions = "nosniff";
+    headers["Referrer-Policy"] = "no-referrer";
+    return next(http);
+});
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 app.UseStaticFiles();
 app.UseRouting();
 app.Use(async (http, next) =>
 {
-    var initialized = await http.RequestServices.GetRequiredService<InstanceState>()
-        .IsInitializedAsync(http.RequestServices.GetRequiredService<HomeOpsDbContext>(), http.RequestAborted);
-    if (initialized || http.Request.Path.StartsWithSegments("/setup"))
+    var path = http.Request.Path;
+    if (path.StartsWithSegments("/health") || path.StartsWithSegments("/setup")
+        || await http.RequestServices.GetRequiredService<InstanceState>()
+            .IsInitializedAsync(http.RequestServices.GetRequiredService<HomeOpsDbContext>(), http.RequestAborted))
         await next(http);
     else
         http.Response.Redirect("/setup");
@@ -82,6 +114,8 @@ app.Use(async (http, next) =>
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 app.MapControllers();
 app.Run();
 

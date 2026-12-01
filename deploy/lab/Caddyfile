@@ -1,0 +1,12 @@
+# Reverse proxy du lab : HTTPS sur https://localhost:8443 (autorité locale de Caddy),
+# X-Forwarded-For et X-Forwarded-Proto transmis au Web, qui ne les croit que de ce réseau.
+{
+	skip_install_trust
+}
+
+https://localhost {
+	tls internal
+	# Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs.
+	respond /health/* 404
+	reverse_proxy web:8080
+}

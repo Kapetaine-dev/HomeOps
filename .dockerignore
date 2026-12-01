@@ -1,0 +1,8 @@
+# Contexte de construction : uniquement ce que le Dockerfile copie, jamais deploy/secrets.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+src/**/bin/
+src/**/obj/

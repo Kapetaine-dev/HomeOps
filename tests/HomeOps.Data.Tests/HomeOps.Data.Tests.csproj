@@ -18,6 +18,7 @@
   <ItemGroup>
     <None Include="..\..\Conception\BDD\MPD.sql" Link="Sql\MPD.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\Conception\BDD\MPD-tests.sql" Link="Sql\MPD-tests.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\db\init-roles.sh" Link="Sql\init-roles.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

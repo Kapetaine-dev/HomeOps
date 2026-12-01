@@ -21,25 +21,29 @@ public sealed partial class TestApp : WebApplicationFactory<Program>
     private readonly string directory;
     private readonly int attemptsPerMinute;
     private readonly TimeProvider? clock;
+    private readonly Action<IWebHostBuilder>? configure;
 
-    private TestApp(string connectionString, string directory, int attemptsPerMinute, TimeProvider? clock)
+    private TestApp(string connectionString, string directory, int attemptsPerMinute, TimeProvider? clock,
+        Action<IWebHostBuilder>? configure)
     {
         this.connectionString = connectionString;
         this.directory = directory;
         this.attemptsPerMinute = attemptsPerMinute;
         this.clock = clock;
+        this.configure = configure;
     }
 
     public string KioskSecretFile => Path.Combine(directory, "kiosk_secret");
 
-    public static async Task<TestApp> CreateAsync(PostgresFixture pg, int attemptsPerMinute = 1000, TimeProvider? clock = null)
+    public static async Task<TestApp> CreateAsync(PostgresFixture pg, int attemptsPerMinute = 1000, TimeProvider? clock = null,
+        Action<IWebHostBuilder>? configure = null)
     {
         var connectionString = await pg.CreateDatabaseAsync("t" + Guid.NewGuid().ToString("N"));
         await PostgresFixture.MigrateAsync(connectionString);
         var directory = Directory.CreateTempSubdirectory("homeops-tests-").FullName;
         await File.WriteAllTextAsync(Path.Combine(directory, "bootstrap_secret"), BootstrapSecret);
         await File.WriteAllTextAsync(Path.Combine(directory, "kiosk_secret"), KioskSecret);
-        return new TestApp(connectionString, directory, attemptsPerMinute, clock);
+        return new TestApp(connectionString, directory, attemptsPerMinute, clock, configure);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -51,6 +55,7 @@ public sealed partial class TestApp : WebApplicationFactory<Program>
         builder.UseSetting("HomeOps:AuthAttemptsPerMinute", attemptsPerMinute.ToString());
         if (clock is not null)
             builder.ConfigureTestServices(services => services.AddSingleton(clock));
+        configure?.Invoke(builder);
     }
 
     public HttpClient Browser() =>

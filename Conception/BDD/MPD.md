@@ -57,6 +57,8 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
 - Le test `SchemaParityTests` compare la base créée par la migration à `MPD.sql` (colonnes, contraintes, index)
   et rejoue `MPD-tests.sql` sur cette base.
 - Les clés Data Protection sont partagées entre Web et worker : le worker déchiffre les identifiants de la prise.
+- L'historique des migrations vit dans le schéma `migrations` : `homeops_app` le lit pour vérifier la version de schéma
+  (REQ-DEP02) sans pouvoir l'écrire (REQ-B03, rôles créés par `deploy/db/init-roles.sh`).
 
 ## Laissé à l'application
 - Limites : ≤ 20 services (verrou `FOR UPDATE` sur `instance_settings`), ≤ 3 sondes non retirées par service (verrou sur `service`).

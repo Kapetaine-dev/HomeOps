@@ -15,22 +15,21 @@ public sealed class SchemaParityTests(PostgresFixture pg) : IClassFixture<Postgr
             JOIN pg_namespace n ON n.oid = c.relnamespace
             LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
             WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
-              AND c.relname <> '__EFMigrationsHistory'
             UNION ALL
             SELECT format('constraint %s.%s %s', c.relname, k.conname, pg_get_constraintdef(k.oid))
             FROM pg_constraint k
             JOIN pg_class c ON c.oid = k.conrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relname <> '__EFMigrationsHistory'
+            WHERE n.nspname = 'public'
             UNION ALL
             SELECT format('relation %s %s', c.relname, c.relkind)
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind NOT IN ('r', 'i') AND c.relname NOT LIKE '%EFMigrationsHistory%'
+            WHERE n.nspname = 'public' AND c.relkind NOT IN ('r', 'i')
             UNION ALL
             SELECT format('index %s', indexdef)
             FROM pg_indexes
-            WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory'
+            WHERE schemaname = 'public'
         ) s ORDER BY line
         """;
 

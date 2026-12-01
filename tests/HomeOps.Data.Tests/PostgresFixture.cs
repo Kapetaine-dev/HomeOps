@@ -8,7 +8,7 @@ namespace HomeOps.Data.Tests;
 /// <summary>Un PostgreSQL 17 jetable par classe de tests ; chaque test crée sa propre base.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder("postgres:17").Build();
+    public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder("postgres:17.11@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1").Build();
 
     public ValueTask InitializeAsync() => new(Container.StartAsync());
 

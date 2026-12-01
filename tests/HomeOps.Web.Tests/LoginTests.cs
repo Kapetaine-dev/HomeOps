@@ -1,11 +1,15 @@
 using System.Net;
 using HomeOps.Data.Tests;
 using HomeOps.Web.Controllers;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HomeOps.Web.Tests;
 
-/// <summary>REC02 : verrouillage après 5 échecs, débit limité, message générique (REQ-A04, REQ-A05).</summary>
+/// <summary>REC02 : verrouillage après 5 échecs, débit limité par client, message générique (REQ-A04, REQ-A05, §15.2).</summary>
 public sealed class LoginTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -91,5 +95,43 @@ public sealed class LoginTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         // L'initialisation a consommé une tentative : 9 connexions passent, les suivantes sont refusées.
         Assert.All(statuses[..9], s => Assert.Equal(HttpStatusCode.BadRequest, s));
         Assert.All(statuses[9..], s => Assert.Equal(HttpStatusCode.TooManyRequests, s));
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.TooManyRequests)]
+    [InlineData("10.0.0.0/8", HttpStatusCode.BadRequest)]
+    public async Task Forwarded_client_addresses_are_believed_only_from_trusted_proxies(string? trusted, HttpStatusCode third)
+    {
+        await using var app = await TestApp.CreateAsync(pg, attemptsPerMinute: 2, configure: web =>
+        {
+            if (trusted is not null)
+                web.UseSetting("HomeOps:TrustedProxies:0", trusted);
+            web.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, FromProxyAddress>());
+        });
+        var browser = app.Browser();
+
+        var statuses = new List<HttpStatusCode>();
+        for (var client = 1; client <= 3; client++)
+        {
+            browser.DefaultRequestHeaders.Remove("X-Forwarded-For");
+            browser.DefaultRequestHeaders.Add("X-Forwarded-For", $"198.51.100.{client}");
+            statuses.Add((await app.InitializeAsync(browser, secret: "pas-le-bon-secret")).StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, third], statuses);
+    }
+
+    /// <summary>Connexion venant de 10.1.2.3 : TestServer laisse sinon l'adresse distante vide.</summary>
+    private sealed class FromProxyAddress : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((http, call) =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3");
+                return call(http);
+            });
+            next(app);
+        };
     }
 }

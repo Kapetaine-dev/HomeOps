@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\HomeOps.Data\HomeOps.Data.csproj" />
     <EmbeddedResource Include="Auth\compromised-passwords.txt" />
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>
