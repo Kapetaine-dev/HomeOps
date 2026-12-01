@@ -8,6 +8,9 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    # Les étapes de CodeQL exigent une même version : une seule PR pour toutes.
+    groups:
+      codeql: { patterns: ["github/codeql-action*"] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
