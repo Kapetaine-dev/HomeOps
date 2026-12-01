@@ -53,7 +53,7 @@ Spécification **v1.7 figée** (30 novembre 2026) : fonctionnalités, règles m�
 critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sql`) fait référence
 pour le schéma. Le gel ne vaut pas implémentation.
 
-Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
+Lot L1 « Fondation » terminé (1er décembre 2026) : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
 vérifié par test), compte et sessions (initialisation, connexion, verrouillage, kiosque,
 récupération locale : REC01–REC04 automatisées), images Web/worker, commande de migration,
 santé, lab Compose complet derrière un reverse proxy HTTPS, CI, sauvegarde chiffrée et
