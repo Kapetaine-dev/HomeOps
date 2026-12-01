@@ -8,6 +8,8 @@ référence est le design « HomeOps Organique » (README).
 - `main` reste toujours vert et déployable : aucun commit direct, il est protégé sur GitHub.
 - Une branche par étape, nommée `<lot>/<sujet>` (`l2/inventaire`, `ci/…`, `docs/…`), poussée tôt pour passer
   d'un poste à l'autre ; `homeops-sync.ps1` synchronise la branche courante.
+- Une branche publiée se met à jour par `git merge main`, jamais par rebase ni push forcé : le squash final
+  donne de toute façon un historique propre sur `main`.
 - Livraison par pull request vers `main` : CI verte obligatoire (compilation, tests, CodeQL, images, scan, lab,
   restauration) et revue appliquée, puis fusion en un seul commit (squash) avec l'accord de l'utilisateur ;
   la branche est supprimée ensuite.
