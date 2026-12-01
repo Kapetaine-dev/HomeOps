@@ -15,6 +15,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\HomeOps.Data.Tests\PostgresFixture.cs" Link="PostgresFixture.cs" />
+    <None Include="..\..\deploy\compose.lab.yaml" Link="Sql\compose.lab.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

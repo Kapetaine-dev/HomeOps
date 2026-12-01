@@ -1,5 +1,7 @@
-# Mises à jour des versions figées (actions par SHA, images par digest), une semaine après leur publication.
-# Les paquets NuGet sont verrouillés et audités à chaque restauration ; Grype se met à jour à la main (empreinte signée).
+# Mises à jour des versions figées : actions par SHA, images par digest. Délai de 7 jours après publication, sauf
+# pour mcr.microsoft.com, sans date de publication vérifiable. Pas de version majeure d'image : .NET 10 et
+# PostgreSQL 17 sont fixés par la spec (DEC01). Les paquets NuGet sont verrouillés et audités à chaque restauration ;
+# Grype se met à jour à la main, depuis sa liste d'empreintes signée.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,7 +12,13 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]

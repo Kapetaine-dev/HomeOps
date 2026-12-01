@@ -5,10 +5,16 @@ using Testcontainers.PostgreSql;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>Un PostgreSQL 17 jetable par classe de tests ; chaque test crée sa propre base.</summary>
+/// <summary>
+/// Un PostgreSQL jetable par classe de tests ; chaque test crée sa propre base. L'image est celle du lab
+/// (deploy/compose.lab.yaml), tenue à jour par Dependabot : tests et lab tournent sur la même version.
+/// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder("postgres:17.11@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1").Build();
+    private static readonly string Image = File.ReadLines(Path.Combine("Sql", "compose.lab.yaml"))
+        .Select(line => line.Trim()).First(line => line.StartsWith("image: postgres:"))["image: ".Length..];
+
+    public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder(Image).Build();
 
     public ValueTask InitializeAsync() => new(Container.StartAsync());
 

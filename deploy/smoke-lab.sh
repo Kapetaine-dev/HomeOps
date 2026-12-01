@@ -8,7 +8,7 @@ base=https://localhost:8443
 jar=$(mktemp)
 trap 'rm -f "$jar"' EXIT
 
-web() { curl -sk -b "$jar" -c "$jar" "$@"; }
+web() { curl -sk --max-time 10 -b "$jar" -c "$jar" "$@"; }
 status() { web -o /dev/null -w '%{http_code}' "$@"; }
 token() { web "$base$1" | sed -n 's/.*name="__RequestVerificationToken" type="hidden" value="\([^"]*\)".*/\1/p'; }
 ready() {
