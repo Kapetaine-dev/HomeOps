@@ -58,7 +58,8 @@ public sealed class ProbeForm
 
 /// <summary>Écran Services : liste, recherche et fiche sélectionnée (spec §12.1, §12.4).</summary>
 public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<HomeOps.Data.Service> Services,
-    HomeOps.Data.Service? Selected, IReadOnlyList<HomeOps.Data.Probe> Probes, string Tab, string? Error = null);
+    HomeOps.Data.Service? Selected, IReadOnlyList<HomeOps.Data.Probe> Probes, string Tab, DateTimeOffset Now,
+    IReadOnlyDictionary<Guid, HomeOps.Data.ProbeResult> LastResults, string? Error = null, string? Notice = null);
 
 public sealed record ServiceEditPage(Guid? Id, ServiceForm Form, bool Conflict = false);
 

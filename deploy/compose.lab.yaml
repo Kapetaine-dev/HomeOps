@@ -9,6 +9,15 @@ x-web-image: &web-image
 
 # Réseau du reverse proxy : seule source dont le Web croit les en-têtes X-Forwarded-*.
 x-proxy-subnet: &proxy-subnet 172.30.89.0/24
+x-back-subnet: &back-subnet 172.30.88.0/24
+
+# Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
+# « cibles » du lab, port 443 seul ; les réseaux de HomeOps restent refusés même si une plage plus large est autorisée.
+x-targets: &targets
+  HomeOps__Targets__Networks__0: 172.30.90.0/24
+  HomeOps__Targets__Ports__0: "443"
+  HomeOps__Targets__Denied__0: *back-subnet
+  HomeOps__Targets__Denied__1: *proxy-subnet
 
 x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
@@ -51,7 +60,7 @@ services:
     <<: *web-image
     profiles: [app]
     environment:
-      <<: *app-database
+      <<: [*app-database, *targets]
       HomeOps__BootstrapSecretFile: /run/secrets/bootstrap_secret
       HomeOps__KioskSecretFile: /run/secrets/kiosk_secret
       HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
@@ -67,9 +76,10 @@ services:
     image: homeops-worker:lab
     build: { context: .., target: worker }
     profiles: [app]
-    environment: *app-database
+    environment:
+      <<: [*app-database, *targets]
     secrets: [db_app_password]
-    networks: [back]
+    networks: [back, targets]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -100,15 +110,23 @@ services:
       - proxy-data:/data
     ports:
       - "127.0.0.1:8443:443"
-    networks: [front]
+    networks:
+      front: {}
+      targets: { ipv4_address: 172.30.90.10 } # cible du smoke test : TCP 443
     depends_on:
       web: { condition: service_healthy }
 
 networks:
-  back: {}
+  back:
+    ipam:
+      config: [{ subnet: *back-subnet }]
   front:
     ipam:
       config: [{ subnet: *proxy-subnet }]
+  # Réseau des cibles surveillées : seul le worker s'y connecte, aux côtés des services du homelab.
+  targets:
+    ipam:
+      config: [{ subnet: 172.30.90.0/24 }]
 
 secrets:
   db_admin_password:

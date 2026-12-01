@@ -61,6 +61,15 @@ public sealed class TargetTests
     }
 
     [Fact]
+    public void Denied_networks_win_over_allowed_ones()
+    {
+        var policy = new TargetPolicy([IPNetwork.Parse("172.16.0.0/12")], [], [(443, 443)], [IPNetwork.Parse("172.30.88.0/24")]);
+
+        Assert.True(policy.IsAllowed(IPAddress.Parse("172.30.90.10")));
+        Assert.False(policy.IsAllowed(IPAddress.Parse("172.30.88.5")));
+    }
+
+    [Fact]
     public async Task Nothing_is_allowed_by_default()
     {
         var empty = new TargetPolicy([], [], []);

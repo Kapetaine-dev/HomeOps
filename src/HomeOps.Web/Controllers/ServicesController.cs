@@ -16,7 +16,7 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
     public async Task<IActionResult> Index(string? q, CancellationToken ct) => View(await PageAsync(q, null, "overview", ct));
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> Details(Guid id, string? tab, string? q, string? error, CancellationToken ct)
+    public async Task<IActionResult> Details(Guid id, string? tab, string? q, string? error, string? check, CancellationToken ct)
     {
         var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (service is null)
@@ -25,9 +25,12 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         {
             "incident" => "Retrait impossible : un incident est actif sur cette sonde.",
             "conflict" => "Cette sonde a été modifiée entre-temps : vérifiez-la avant de la retirer.",
+            "in-progress" => "Un contrôle de cette sonde est déjà en attente ou en cours.",
+            "too-soon" => "Un seul contrôle immédiat par sonde toutes les 10 secondes : réessayez dans un instant.",
             _ => null,
         };
-        return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message });
+        var notice = check == "queued" ? "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat." : null;
+        return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message, Notice = notice });
     }
 
     [HttpGet("new")]
@@ -158,7 +161,13 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         var probes = selected is null
             ? []
             : await db.Probes.AsNoTracking().Where(p => p.ServiceId == selected.Id && p.RetiredAt == null).OrderBy(p => p.Name).ToListAsync(ct);
-        return new ServicesPage(q, total, services, selected, probes, tab);
+        // Dernier résultat de la révision courante : une configuration modifiée reste sans résultat jusqu'à sa première observation.
+        var last = new Dictionary<Guid, ProbeResult>();
+        foreach (var probe in tab == "probes" ? probes : [])
+            if (await db.ProbeResults.AsNoTracking().Where(r => r.ProbeId == probe.Id && r.ProbeRevision == probe.Revision)
+                    .OrderByDescending(r => r.ObservedAt).FirstOrDefaultAsync(ct) is { } result)
+                last[probe.Id] = result;
+        return new ServicesPage(q, total, services, selected, probes, tab, clock.GetUtcNow(), last);
     }
 
     private (string Name, string Normalized, string Address, string? Description, string? Notes) Validate(ServiceForm form)

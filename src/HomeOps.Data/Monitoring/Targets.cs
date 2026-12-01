@@ -40,10 +40,12 @@ public static class ProbeTargets
 
 /// <summary>
 /// Politique réseau des cibles (DEC12, spec §15.1), fixée au déploiement dans HomeOps:Targets : réseaux (CIDR), domaines
-/// et ports. Rien n'est autorisé par défaut ; loopback, link-local, multicast et métadonnées cloud restent toujours refusés.
-/// Toutes les adresses d'un nom doivent être autorisées ; le worker se connecte à l'une d'elles (REQ-SEC04).
+/// et ports autorisés, réseaux refusés (Denied : ceux des composants HomeOps). Rien n'est autorisé par défaut ; loopback,
+/// link-local, multicast et métadonnées cloud restent toujours refusés. Toutes les adresses d'un nom doivent être
+/// autorisées ; le worker se connecte à l'une d'elles, jamais à une adresse non contrôlée (REQ-SEC04).
 /// </summary>
-public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<string> domains, IEnumerable<(int From, int To)> ports)
+public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<string> domains, IEnumerable<(int From, int To)> ports,
+    IEnumerable<IPNetwork>? denied = null)
 {
     private static readonly IPNetwork[] Reserved = [.. new[]
     {
@@ -54,6 +56,7 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
     private readonly IPNetwork[] networks = [.. networks];
     private readonly string[] domains = [.. domains.Select(d => d.Trim('.').ToLowerInvariant())];
     private readonly (int From, int To)[] ports = [.. ports];
+    private readonly IPNetwork[] denied = [.. denied ?? []];
 
     /// <summary>Lit HomeOps:Targets ; une valeur invalide arrête le démarrage avec la clé en cause.</summary>
     public static TargetPolicy From(IConfiguration configuration)
@@ -64,14 +67,15 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
                 try { return parse(v); }
                 catch (FormatException e) { throw new FormatException($"HomeOps:Targets:{key} : « {v} » est invalide. {e.Message}", e); }
             })];
-        return new TargetPolicy(List("Networks", IPNetwork.Parse), List("Domains", ParseDomain), List("Ports", ParsePorts));
+        return new TargetPolicy(List("Networks", IPNetwork.Parse), List("Domains", ParseDomain), List("Ports", ParsePorts),
+            List("Denied", IPNetwork.Parse));
     }
 
     /// <summary>Vérifie la cible et renvoie les adresses autorisées à joindre, ou le motif du refus.</summary>
     public async Task<(IPAddress[] Addresses, TargetError? Error)> CheckAsync(TargetAddress target, CancellationToken ct)
     {
         if (!ports.Any(p => target.Port >= p.From && target.Port <= p.To))
-            return Fail("PORT_NOT_ALLOWED", $"Le port {target.Port} n'est pas autorisé par la politique réseau.");
+            return Fail(ProbeErrors.PortNotAllowed, $"Le port {target.Port} n'est pas autorisé par la politique réseau.");
         IPAddress[] addresses;
         if (IPAddress.TryParse(target.Host, out var literal))
             addresses = [literal];
@@ -79,7 +83,7 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
         {
             var host = target.Host.TrimEnd('.').ToLowerInvariant();
             if (!domains.Any(d => host == d || host.EndsWith('.' + d)))
-                return Fail("HOST_NOT_ALLOWED", $"Le nom {target.Host} n'appartient à aucun domaine autorisé.");
+                return Fail(ProbeErrors.HostNotAllowed, $"Le nom {target.Host} n'appartient à aucun domaine autorisé.");
             try
             {
                 addresses = await Dns.GetHostAddressesAsync(host, ct);
@@ -87,23 +91,23 @@ public sealed class TargetPolicy(IEnumerable<IPNetwork> networks, IEnumerable<st
             catch (SocketException e)
             {
                 return e.SocketErrorCode == SocketError.HostNotFound
-                    ? Fail("DNS_NOT_FOUND", $"Le nom {target.Host} est introuvable.")
-                    : Fail("DNS_FAILURE", $"Résolution de {target.Host} impossible pour le moment.");
+                    ? Fail(ProbeErrors.DnsNotFound, $"Le nom {target.Host} est introuvable.")
+                    : Fail(ProbeErrors.DnsFailure, $"Résolution de {target.Host} impossible pour le moment.");
             }
             if (addresses.Length == 0)
-                return Fail("DNS_NOT_FOUND", $"Le nom {target.Host} est introuvable.");
+                return Fail(ProbeErrors.DnsNotFound, $"Le nom {target.Host} est introuvable.");
         }
         var refused = addresses.FirstOrDefault(a => !IsAllowed(a));
         return refused is null
             ? (addresses, null)
-            : Fail("ADDRESS_NOT_ALLOWED", $"L'adresse {refused} n'est pas autorisée par la politique réseau.");
+            : Fail(ProbeErrors.AddressNotAllowed, $"L'adresse {refused} n'est pas autorisée par la politique réseau.");
     }
 
     public bool IsAllowed(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6)
             address = address.MapToIPv4();
-        return !Reserved.Any(r => r.Contains(address)) && networks.Any(n => n.Contains(address));
+        return !Reserved.Any(r => r.Contains(address)) && !denied.Any(d => d.Contains(address)) && networks.Any(n => n.Contains(address));
     }
 
     private static string ParseDomain(string value) => Uri.CheckHostName(value.Trim('.')) == UriHostNameType.Dns

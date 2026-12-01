@@ -4,6 +4,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <ProjectReference Include="..\HomeOps.Data\HomeOps.Data.csproj" />
     <Content Update="packages.lock.json" CopyToPublishDirectory="Never" />
+    <InternalsVisibleTo Include="HomeOps.Worker.Tests" />
   </ItemGroup>
 
 </Project>

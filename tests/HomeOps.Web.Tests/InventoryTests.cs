@@ -12,7 +12,7 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<(TestApp App, HttpClient Admin)> AdminAsync(PostgresFixture pg)
+    internal static async Task<(TestApp App, HttpClient Admin)> AdminAsync(PostgresFixture pg)
     {
         var app = await TestApp.CreateAsync(pg);
         var admin = app.Browser();
@@ -25,10 +25,10 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         await admin.PostFormAsync("/services", new() { ["Name"] = name, ["Address"] = "https://nas.lan", ["Notes"] = notes ?? "" },
             tokenPage: "/services/new");
 
-    private static async Task<Guid> ServiceAsync(HttpClient admin, string name) =>
+    internal static async Task<Guid> ServiceAsync(HttpClient admin, string name) =>
         Guid.Parse((await CreateServiceAsync(admin, name)).Location()!.Split('/')[^1]);
 
-    private static Task<HttpResponseMessage> AddProbeAsync(HttpClient admin, Guid serviceId, string name, string target,
+    internal static Task<HttpResponseMessage> AddProbeAsync(HttpClient admin, Guid serviceId, string name, string target,
         string type = "Http", string? port = null) =>
         admin.PostFormAsync($"/services/{serviceId}/probes", new() { ["Name"] = name, ["Type"] = type, ["Target"] = target, ["Port"] = port ?? "" },
             tokenPage: $"/services/{serviceId}/probes/new");
