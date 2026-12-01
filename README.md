@@ -34,10 +34,11 @@ deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
   lab/Caddyfile                       Reverse proxy HTTPS du lab
-  new-lab-secrets.ps1                 Génère les secrets du lab (hors dépôt)
-  smoke-lab.sh                        Smoke test du lab (santé, initialisation, connexion)
+  backup/homeops-backup.sh            Sauvegarde chiffrée et restauration
+  new-lab-secrets.ps1                 Génère les secrets et la clé de sauvegarde du lab (hors dépôt)
+  lab-check.sh                        Smoke test et exercice de restauration du lab
 .github/                              CI GitHub Actions et Dependabot
-Dockerfile                            Images web (et commande migrate) et worker
+Dockerfile                            Images web (et commande migrate), worker et backup
 HomeOps.slnx                          Solution .NET 10
 global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
 homeops-sync.ps1                      Script de synchronisation git multi-postes
@@ -55,11 +56,13 @@ pour le schéma. Le gel ne vaut pas implémentation.
 Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
 vérifié par test), compte et sessions (initialisation, connexion, verrouillage, kiosque,
 récupération locale : REC01–REC04 automatisées), images Web/worker, commande de migration,
-santé, lab Compose complet derrière un reverse proxy HTTPS et CI. Reste : première sauvegarde.
+santé, lab Compose complet derrière un reverse proxy HTTPS, CI, sauvegarde chiffrée et
+restauration éprouvée.
 
-CI à chaque push sur `main` et pull request : restauration verrouillée, compilation, tests,
-CodeQL, images, SBOM et scan Grype (vulnérabilité critique bloquante), lab et `deploy/smoke-lab.sh`.
-Les secrets sont surveillés par le secret scanning et la push protection de GitHub.
+CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
+tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
+lab, smoke test et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
+le secret scanning et la push protection de GitHub.
 
 ## Développer
 
@@ -103,6 +106,25 @@ l'initialisation demande le code d'installation (`deploy/secrets/bootstrap_secre
 s'active sur `/kiosk/activate` avec `deploy/secrets/kiosk_secret`. Récupération locale du compte
 (REQ-A10) : `docker compose -f deploy/compose.lab.yaml exec -it web dotnet HomeOps.Web.dll reset-admin-password`,
 ou `dotnet run --project src/HomeOps.Web -- reset-admin-password` depuis le poste.
+
+## Sauvegarder et restaurer
+
+```powershell
+docker compose -f deploy/compose.lab.yaml run --rm backup backup
+docker compose -f deploy/compose.lab.yaml --profile app stop web worker
+docker compose -f deploy/compose.lab.yaml run --rm -v "${PWD}/deploy/secrets/backup_identity:/identity:ro" backup restore homeops-AAAAMMJJTHHMMSSZ.tar.age
+docker compose -f deploy/compose.lab.yaml --profile app up -d --wait
+```
+
+L'archive (base, clés Data Protection, manifeste de versions) est chiffrée avec age pour la clé
+publique `backup_identity.pub` : sauvegarder ne demande pas la clé privée. Sept archives sont
+conservées dans `HOMEOPS_BACKUP_DIR` (par défaut `deploy/backups`). La restauration révoque les
+sessions, trace l'opération et ne rouvre pas l'initialisation. `bash deploy/lab-check.sh restore`
+rejoue l'exercice complet sur le lab : sauvegarde, perte des volumes, restauration, vérifications.
+
+En réel : générer la paire hors de l'hôte (`ssh-keygen -t ed25519 -f homeops-backup`), ne déposer
+sur l'hôte que la clé publique, garder la privée et sa copie ailleurs, monter `HOMEOPS_BACKUP_DIR`
+sur une destination hors de l'hôte et planifier `run --rm backup backup` chaque jour.
 
 ## Travailler depuis plusieurs postes
 

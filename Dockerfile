@@ -1,5 +1,5 @@
 # Images HomeOps (spec §18) : les mêmes pour le lab et le réel, seule la configuration change (REQ-DEP01).
-# Bases figées par version et digest (DEC01). Cibles : web (aussi pour « migrate »), worker.
+# Bases figées par version et digest (DEC01). Cibles : web (aussi pour « migrate »), worker, backup.
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
@@ -26,3 +26,9 @@ WORKDIR /app
 COPY --from=build /out/worker .
 USER $APP_UID
 ENTRYPOINT ["dotnet", "HomeOps.Worker.dll"]
+
+# Sauvegarde et restauration (spec §19.2) : outils PostgreSQL du serveur, chiffrement age (paquet Debian signé).
+FROM postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f AS backup
+RUN apt-get update && apt-get install -y --no-install-recommends age && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0755 deploy/backup/homeops-backup.sh /usr/local/bin/homeops-backup
+ENTRYPOINT ["homeops-backup"]

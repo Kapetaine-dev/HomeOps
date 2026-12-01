@@ -73,6 +73,24 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Sauvegarde chiffrée et restauration (spec §19.2), lancées à la demande : run --rm backup backup | restore <archive>.
+  # Les archives vont dans HOMEOPS_BACKUP_DIR, à monter hors de l'hôte en réel.
+  backup:
+    image: homeops-backup:lab
+    build: { context: .., target: backup }
+    profiles: [ops]
+    environment:
+      PGHOST: db
+      PGDATABASE: homeops
+      PGUSER: homeops_migrator
+    secrets: [db_migrator_password, backup_recipient]
+    volumes:
+      - web-keys:/data/keys
+      - ${HOMEOPS_BACKUP_DIR:-./backups}:/backups
+    networks: [back]
+    depends_on:
+      db: { condition: service_healthy }
+
   # Seul point d'entrée des navigateurs : https://localhost:8443.
   proxy:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
@@ -103,6 +121,8 @@ secrets:
     file: ./secrets/bootstrap_secret
   kiosk_secret:
     file: ./secrets/kiosk_secret
+  backup_recipient:
+    file: ./secrets/backup_identity.pub
 
 volumes:
   db-data:

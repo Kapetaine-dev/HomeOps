@@ -25,3 +25,6 @@ deploy/secrets/
 
 # Réglages locaux de l'assistant
 .claude/
+
+# Sauvegardes du lab
+deploy/backups/

@@ -68,27 +68,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - name: Construire les images
-        run: $COMPOSE build
+        run: $COMPOSE --profile ops build
       # Grype : binaire officiel dont l'empreinte provient de la liste signée (Sigstore) par le dépôt anchore/grype.
       - name: Installer Grype v0.122.0
         run: |
           curl -sSfL -o grype.tar.gz https://github.com/anchore/grype/releases/download/v0.122.0/grype_0.122.0_linux_amd64.tar.gz
           echo "e697e6f7224637df87e267e4318cc027feae99a8e1b80280241d32b9ee5d4920  grype.tar.gz" | sha256sum -c -
           tar -xzf grype.tar.gz grype
-      # Une vulnérabilité critique bloque (REQ-SEC07) ; une exception motivée se déclare dans .grype.yaml (ignore + raison).
+      # Toutes les images livrées. Une vulnérabilité critique bloque (REQ-SEC07) ; une exception motivée se déclare
+      # dans .grype.yaml (ignore + raison).
       - name: SBOM et scan des images
         run: |
+          $COMPOSE --profile ops pull --ignore-buildable --quiet
           mkdir -p sbom
           rc=0
-          for image in homeops-web homeops-worker; do
-            ./grype "docker:$image:lab" --fail-on critical -o table -o "cyclonedx-json=sbom/$image.cdx.json" || rc=$?
+          for image in $($COMPOSE --profile ops config --images); do
+            ./grype "docker:$image" --fail-on critical -o table -o "cyclonedx-json=sbom/${image%%[:@]*}.cdx.json" || rc=$?
           done
           exit $rc
-      - name: Lab et smoke test
+      - name: Lab, smoke test et exercice de restauration
         run: |
           pwsh deploy/new-lab-secrets.ps1
           $COMPOSE up -d --wait
-          bash deploy/smoke-lab.sh
+          export SMOKE_PASSWORD=$(openssl rand -hex 16)
+          bash deploy/lab-check.sh smoke
+          bash deploy/lab-check.sh restore
       - name: Journaux du lab
         if: failure()
         run: $COMPOSE logs

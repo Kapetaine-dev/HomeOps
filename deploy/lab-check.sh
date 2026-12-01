@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
+#   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion.
+#   restore  lab initialisé par smoke : sauvegarde, perte totale des volumes, restauration, puis clés, sessions,
+#            trace d'audit, initialisation toujours fermée et connexion du compte d'origine (prépare REC29).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# MSYS_NO_PATHCONV : sous Git Bash, les chemins des conteneurs passent tels quels à docker.
+compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
+base=https://localhost:8443
+password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
+jar=$(mktemp)
+trap 'rm -f "$jar"' EXIT
+
+check() {
+    if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
+}
+web() { curl -sk --max-time 10 -b "$jar" -c "$jar" "$@"; }
+status() { web -o /dev/null -w '%{http_code}' "$@"; }
+token() { web "$base$1" | sed -n 's/.*name="__RequestVerificationToken" type="hidden" value="\([^"]*\)".*/\1/p'; }
+ready() {
+    compose exec -T web bash -c \
+        'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3' | cut -d' ' -f2
+}
+keys() { compose exec -T web ls /var/lib/homeops/keys; }
+sql() { compose exec -T db psql -U postgres -d homeops -tAc "$1"; }
+
+health() {
+    for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
+    check "readiness interne (base, schéma, worker)" "$(ready)" 200
+    check "santé fermée au proxy" "$(status "$base/health/ready")" 404
+    check "en-tête CSP" "$(web -o /dev/null -D - "$base/setup" | grep -ci '^content-security-policy: default-src')" 1
+}
+access() {
+    check "initialisation fermée" "$(status "$base/setup")" 404
+    check "connexion" "$(status --data-urlencode "Login=Admin" --data-urlencode "Password=$password" \
+        --data-urlencode "__RequestVerificationToken=$(token /auth/login)" "$base/auth/login")" 302
+    check "page compte" "$(status "$base/profile")" 200
+}
+
+case "${1:-}" in
+smoke)
+    health
+    check "initialisation" "$(status --data-urlencode "Secret@deploy/secrets/bootstrap_secret" --data-urlencode "Login=Admin" \
+        --data-urlencode "Password=$password" --data-urlencode "Confirmation=$password" \
+        --data-urlencode "__RequestVerificationToken=$(token /setup)" "$base/setup")" 201
+    access
+    ;;
+restore)
+    keys_before=$(keys)
+    archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
+    check "archive chiffrée créée" "$(test -s "deploy/backups/$archive" && echo oui)" oui
+    started=$(date +%s)
+    compose down -v
+    compose up -d --wait db
+    compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
+    check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
+    check "restauration tracée" "$(sql "SELECT count(*) FROM audit_event WHERE action = 'backup.restore'")" 1
+    compose up -d --wait
+    echo "Durée de restauration : $(( $(date +%s) - started )) s"
+    check "clés Data Protection restaurées" "$(keys)" "$keys_before"
+    health
+    access
+    ;;
+*)
+    echo "usage : deploy/lab-check.sh smoke | restore" >&2
+    exit 2
+    ;;
+esac
