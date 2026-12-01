@@ -109,22 +109,32 @@ ou `dotnet run --project src/HomeOps.Web -- reset-admin-password` depuis le post
 
 ## Sauvegarder et restaurer
 
+Sauvegarder, puis restaurer sur une base neuve (ici, le lab effacé) :
+
 ```powershell
 docker compose -f deploy/compose.lab.yaml run --rm backup backup
-docker compose -f deploy/compose.lab.yaml --profile app stop web worker
+docker compose -f deploy/compose.lab.yaml --profile app down -v
+docker compose -f deploy/compose.lab.yaml up -d --wait db
 docker compose -f deploy/compose.lab.yaml run --rm -v "${PWD}/deploy/secrets/backup_identity:/identity:ro" backup restore homeops-AAAAMMJJTHHMMSSZ.tar.age
 docker compose -f deploy/compose.lab.yaml --profile app up -d --wait
 ```
 
 L'archive (base, clés Data Protection, manifeste de versions) est chiffrée avec age pour la clé
 publique `backup_identity.pub` : sauvegarder ne demande pas la clé privée. Sept archives sont
-conservées dans `HOMEOPS_BACKUP_DIR` (par défaut `deploy/backups`). La restauration révoque les
-sessions, trace l'opération et ne rouvre pas l'initialisation. `bash deploy/lab-check.sh restore`
-rejoue l'exercice complet sur le lab : sauvegarde, perte des volumes, restauration, vérifications.
+conservées dans `HOMEOPS_BACKUP_DIR` (par défaut `deploy/backups`). La restauration se fait en une
+transaction, révoque les sessions, trace l'opération et ne rouvre pas l'initialisation. Exercice
+complet sur le lab (sauvegarde, perte des volumes, restauration, vérifications), avec le mot de
+passe du compte créé par le smoke test :
 
-En réel : générer la paire hors de l'hôte (`ssh-keygen -t ed25519 -f homeops-backup`), ne déposer
-sur l'hôte que la clé publique, garder la privée et sa copie ailleurs, monter `HOMEOPS_BACKUP_DIR`
-sur une destination hors de l'hôte et planifier `run --rm backup backup` chaque jour.
+```bash
+export SMOKE_PASSWORD=$(openssl rand -hex 16)
+bash deploy/lab-check.sh smoke && bash deploy/lab-check.sh restore
+```
+
+En réel : générer la paire hors de l'hôte (`ssh-keygen -t ed25519 -f homeops-backup`, avec une
+phrase de passe, demandée au déchiffrement), ne déposer sur l'hôte que la clé publique, garder la
+privée et sa copie ailleurs, monter `HOMEOPS_BACKUP_DIR` sur une destination hors de l'hôte et
+planifier `run --rm backup backup` chaque jour.
 
 ## Travailler depuis plusieurs postes
 

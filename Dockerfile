@@ -28,7 +28,7 @@ USER $APP_UID
 ENTRYPOINT ["dotnet", "HomeOps.Worker.dll"]
 
 # age compilé avec un Go à jour (celui de Debian embarque une bibliothèque standard ancienne) ; modules vérifiés
-# par la base de sommes de contrôle de Go.
+# par la base de sommes de contrôle de Go. Dependabot suit l'image Go, pas age : version à relever à la main.
 FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS age
 RUN CGO_ENABLED=0 go install -trimpath filippo.io/age/cmd/age@v1.3.2
 

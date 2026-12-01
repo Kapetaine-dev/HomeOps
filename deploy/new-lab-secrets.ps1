@@ -17,6 +17,7 @@ $rng.Dispose()
 # Cle des sauvegardes (ed25519, lue par age) : la publique chiffre, la privee dechiffre. En reel, la privee reste hors de l'hote.
 $identity = Join-Path $dir 'backup_identity'
 if (-not (Test-Path $identity -PathType Leaf)) {
-    Start-Process ssh-keygen -ArgumentList "-q -t ed25519 -N `"`" -C homeops-backup -f `"$identity`"" -NoNewWindow -Wait
+    $keygen = Start-Process ssh-keygen -ArgumentList "-q -t ed25519 -N `"`" -C homeops-backup -f `"$identity`"" -NoNewWindow -Wait -PassThru
+    if ($keygen.ExitCode -ne 0) { throw "ssh-keygen a echoue (code $($keygen.ExitCode))" }
     "cle generee : backup_identity (+ .pub)"
 }

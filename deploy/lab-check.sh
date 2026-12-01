@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
 #   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion.
-#   restore  lab initialisé par smoke : sauvegarde, perte totale des volumes, restauration, puis clés, sessions,
-#            trace d'audit, initialisation toujours fermée et connexion du compte d'origine (prépare REC29).
+#   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
+#            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -48,15 +48,16 @@ smoke)
     access
     ;;
 restore)
+    : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
     keys_before=$(keys)
     archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
-    check "archive chiffrée créée" "$(test -s "deploy/backups/$archive" && echo oui)" oui
+    check "sauvegarde chiffrée" "${archive:+créée}" créée
     started=$(date +%s)
     compose down -v
     compose up -d --wait db
     compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
-    check "restauration tracée" "$(sql "SELECT count(*) FROM audit_event WHERE action = 'backup.restore'")" 1
+    check "restauration tracée" "$(sql 'SELECT correlation_id FROM audit_event ORDER BY occurred_at DESC LIMIT 1')" "$archive"
     compose up -d --wait
     echo "Durée de restauration : $(( $(date +%s) - started )) s"
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
