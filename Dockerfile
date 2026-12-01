@@ -27,8 +27,13 @@ COPY --from=build /out/worker .
 USER $APP_UID
 ENTRYPOINT ["dotnet", "HomeOps.Worker.dll"]
 
-# Sauvegarde et restauration (spec §19.2) : outils PostgreSQL du serveur, chiffrement age (paquet Debian signé).
+# age compilé avec un Go à jour (celui de Debian embarque une bibliothèque standard ancienne) ; modules vérifiés
+# par la base de sommes de contrôle de Go.
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS age
+RUN CGO_ENABLED=0 go install -trimpath filippo.io/age/cmd/age@v1.3.2
+
+# Sauvegarde et restauration (spec §19.2) : outils PostgreSQL du serveur et chiffrement age.
 FROM postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f AS backup
-RUN apt-get update && apt-get install -y --no-install-recommends age && rm -rf /var/lib/apt/lists/*
+COPY --from=age /go/bin/age /usr/local/bin/age
 COPY --chmod=0755 deploy/backup/homeops-backup.sh /usr/local/bin/homeops-backup
 ENTRYPOINT ["homeops-backup"]

@@ -1,0 +1,13 @@
+# Exceptions motivées (REQ-SEC07) : vulnérabilité critique d'une image tierce, sans correctif disponible dans cette image
+# et non exploitable dans HomeOps. Chaque entrée se retire dès que l'image corrigée arrive (Dependabot).
+ignore:
+  - vulnerability: CVE-2026-6653
+    package: { name: libxml2 }
+    reason: >-
+      Images postgres et backup, Debian ne corrigera pas. PostgreSQL n'utilise libxml2 que pour le type xml et les
+      fonctions XML, absents du schéma ; la base n'est joignable que par le Web, le worker et les tâches d'exploitation.
+  - vulnerability: CVE-2026-4738
+    package: { name: zlib }
+    reason: >-
+      Image caddy (Alpine), corrigée en 1.4-r0, pas encore publiée dans l'image officielle. Caddy est un binaire Go
+      statique qui n'utilise pas la zlib du système.
