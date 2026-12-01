@@ -69,6 +69,7 @@ body::before {
 }
 body::after { background-image: radial-gradient(var(--dots) 1px, transparent 1.2px); background-size: 22px 22px; }
 h1, h2, p { margin: 0; }
+[hidden] { display: none !important; }
 a { color: var(--accent-text); }
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 button, input { font: inherit; color: inherit; }
@@ -167,16 +168,16 @@ main form > .btn { margin-top: 4px; }
 .row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; color: var(--ink); text-decoration: none; }
 .row:hover { background: var(--surface-2); }
 .row[aria-current="page"] { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--ink); }
-.row-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.row-name { font-weight: 600; font-size: 15px; overflow-wrap: break-word; min-width: 0; }
 .tile { width: 42px; height: 42px; border-radius: 11px; color: #FFFFFF; display: grid; place-items: center; font: 600 16px "Geist Mono", monospace; }
 .tile-lg { width: 56px; height: 56px; border-radius: 14px; font-size: 22px; flex: none; }
 .tint-0 { background: #2F62B5; } .tint-1 { background: #A3530F; } .tint-2 { background: #6B42B0; } .tint-3 { background: #555D6B; }
 .tint-4 { background: #3B7F37; } .tint-5 { background: #A23B5C; } .tint-6 { background: #0F7480; } .tint-7 { background: #7A6200; }
 .detail { gap: 16px; }
 .detail.empty { min-height: 240px; justify-content: center; }
-.detail-head { display: flex; align-items: center; gap: 14px; }
-.detail-head > div { flex: 1; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.detail-head h2 { font-size: 23px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.detail-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.detail-head h2 { font-size: 23px; letter-spacing: -.02em; overflow-wrap: break-word; }
 .detail-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); }
 .back-link { display: none; align-items: center; gap: 6px; font-weight: 600; text-decoration: none; }
 .badges { display: inline-flex; gap: 6px; flex-wrap: wrap; }

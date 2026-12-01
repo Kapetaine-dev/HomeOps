@@ -1,3 +1,6 @@
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
+using Microsoft.Extensions.WebEncoders;
 using System.Threading.RateLimiting;
 using HomeOps.Data;
 using HomeOps.Data.Monitoring;
@@ -57,6 +60,8 @@ services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
         }));
 });
+// Accents servis tels quels ; <, >, &, ' et " restent toujours échappés.
+services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 services.AddControllersWithViews(o =>
 {
     o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
