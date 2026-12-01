@@ -73,6 +73,16 @@ public sealed record IncidentRow(Incident Incident, Guid ServiceId, string Servi
 /// <summary>Filtres de l'écran Incidents, conservés dans chaque lien (spec §12.2, §12.4).</summary>
 public sealed record IncidentFilter(string Status = "all", Guid? Service = null, DateOnly? From = null, DateOnly? To = null, int Page = 1)
 {
+    /// <summary>État connu seulement : la valeur repart dans les liens et l'en-tête Location.</summary>
+    public string Status { get; init; } = Status is "active" or "resolved" or "closed" ? Status : "all";
+
+    /// <summary>Lien vers un incident avec les filtres et un indicateur de résultat (« notice=noted »).</summary>
+    public string Link(Guid id, string flag)
+    {
+        var query = Query();
+        return $"/incidents/{id}{query}{(query.Length == 0 ? "?" : "&")}{flag}";
+    }
+
     public string Query(string? status = null, int? page = null)
     {
         List<string> parts = [];

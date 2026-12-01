@@ -74,12 +74,17 @@ public static class Ui
     };
 
     /// <summary>État d'un incident ; RESOLVED et CLOSED sont deux fins distinctes (spec §8.1).</summary>
-    public static (string Label, string Css) IncidentStatus(IncidentStatus status) => status switch
+    public static (string Label, string Css) IncidentState(IncidentStatus status) => status switch
     {
-        Data.IncidentStatus.Open => ("Actif", "badge-down"),
-        Data.IncidentStatus.Acknowledged => ("Pris en charge", "badge-warn"),
-        Data.IncidentStatus.Resolved => ("Rétabli", "badge-up"),
+        IncidentStatus.Open => ("Actif", "badge-down"),
+        IncidentStatus.Acknowledged => ("Pris en charge", "badge-warn"),
+        IncidentStatus.Resolved => ("Rétabli", "badge-up"),
         _ => ("Configuration remplacée", "badge-paused"),
+    };
+
+    public static string ActiveIncidents(int count) => count switch
+    {
+        0 => "Aucun incident actif", 1 => "1 incident actif", _ => $"{count} incidents actifs",
     };
 
     public static string OutcomeCss(ProbeOutcome outcome) => outcome switch

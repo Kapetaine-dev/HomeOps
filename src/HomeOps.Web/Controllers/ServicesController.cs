@@ -40,7 +40,9 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             "reason" => "Le motif de maintenance fait 500 caractères au plus.",
             _ => null,
         };
-        var notice = check == "queued" ? "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat." : null;
+        var notice = check != "queued" ? null
+            : "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat."
+              + (service.Mode == ServiceMode.Suspended ? " Service suspendu : ce contrôle est enregistré sans effet sur les incidents." : "");
         return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message, Notice = notice });
     }
 
@@ -214,7 +216,10 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
                     .OrderByDescending(r => r.ObservedAt).FirstOrDefaultAsync(ct) is { } result)
                 last[probe.Id] = result;
         var now = clock.GetUtcNow();
-        var statuses = await db.StatusesAsync([.. services.Select(s => s.Id).Append(selected?.Id ?? Guid.Empty).Where(id => id != Guid.Empty).Distinct()], now, ct);
+        var ids = services.Select(s => s.Id).ToHashSet();
+        if (selected is not null)
+            ids.Add(selected.Id);
+        var statuses = await db.StatusesAsync(ids, now, ct);
         var maintenance = selected is null ? null
             : await db.Maintenances.AsNoTracking().SingleOrDefaultAsync(m => m.ServiceId == selected.Id && m.EndedAt == null, ct);
         return new ServicesPage(q, total, services, statuses, selected, maintenance, probes, tab, now, await db.ZoneAsync(ct), last);

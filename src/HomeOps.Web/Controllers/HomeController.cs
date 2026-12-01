@@ -15,10 +15,9 @@ public sealed class HomeController(HomeOpsDbContext db, TimeProvider clock) : Co
         var now = clock.GetUtcNow();
         var services = await db.Services.AsNoTracking().OrderBy(s => s.NormalizedName).ToListAsync(ct);
         var incidents = await (
-            from i in db.Incidents.AsNoTracking()
+            from i in db.Incidents.AsNoTracking().Active()
             join p in db.Probes on i.ProbeId equals p.Id
             join s in db.Services on p.ServiceId equals s.Id
-            where i.Status == IncidentStatus.Open || i.Status == IncidentStatus.Acknowledged
             orderby i.OpenedAt descending, i.Id descending
             select new IncidentRow(i, s.Id, s.Name, p.Name)).ToListAsync(ct);
         return View(new DashboardPage(services, await db.StatusesAsync([.. services.Select(s => s.Id)], now, ct), incidents,

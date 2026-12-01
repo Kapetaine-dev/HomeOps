@@ -211,7 +211,7 @@ public sealed class ProbeScheduler(IServiceScopeFactory scopes, ProbeRunner runn
         await db.ApplyAsync(current, service, result, stopping);
         await db.SaveChangesAsync(stopping);
         // Prochaine échéance : fin du contrôle plus l'intervalle, sauf révision ou mode changés entre-temps (déjà replanifiés).
-        if (current.Revision == probe.Revision && current.NextDueAt is not null)
+        if (current.Revision == probe.Revision && result.ModeRevision == service.ModeRevision)
         {
             var nextDue = observedAt.AddSeconds(probe.IntervalSeconds);
             await db.Probes.Where(p => p.Id == probe.Id).ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, nextDue), stopping);

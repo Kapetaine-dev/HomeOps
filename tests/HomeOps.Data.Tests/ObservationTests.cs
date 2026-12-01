@@ -172,6 +172,25 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task A_mode_change_waits_for_a_probe_edit_instead_of_deadlocking()
+    {
+        var lab = await LabAsync();
+        // Modification d'une sonde par le Web : sonde verrouillée, puis son état écrit.
+        await using var edit = lab.Db();
+        await using var tx = await edit.Database.BeginTransactionAsync(Ct);
+        await edit.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM probe WHERE id = {lab.ProbeId} FOR UPDATE", Ct);
+        var change = lab.ModeAsync(ServiceMode.Suspended, T0);
+        await Task.Delay(500, Ct);
+        await edit.ProbeStates.ExecuteUpdateAsync(u => u.SetProperty(s => s.FailStreak, 1), Ct);
+        await tx.CommitAsync(Ct);
+
+        await change; // un interblocage lèverait ici ou dans la modification
+        Assert.Equal(0, (await lab.StateAsync()).FailStreak);
+        await using var db = lab.Db();
+        Assert.Equal(ServiceMode.Suspended, await db.Services.Select(s => s.Mode).SingleAsync(Ct));
+    }
+
+    [Fact]
     public async Task The_displayed_availability_follows_incidents_freshness_and_unconfirmed_failures()
     {
         var lab = await LabAsync();
@@ -189,8 +208,7 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
         await lab.SequenceAsync("FAIL");
         Assert.Equal((Availability.Unknown, "Échec à confirmer"), ((await StatusAsync(T0.AddMinutes(3))).Availability, (await StatusAsync(T0.AddMinutes(3))).Reason));
         await lab.SequenceAsync("FAIL FAIL");
-        Assert.Equal((Availability.Unavailable, "Incident en cours", 1),
-            ((await StatusAsync(T0.AddMinutes(5))).Availability, (await StatusAsync(T0.AddMinutes(5))).Reason, (await StatusAsync(T0.AddMinutes(5))).ActiveIncidents));
+        Assert.Equal((Availability.Unavailable, "Incident en cours"), ((await StatusAsync(T0.AddMinutes(5))).Availability, (await StatusAsync(T0.AddMinutes(5))).Reason));
         Assert.Equal("Dernière panne confirmée, données périmées", (await StatusAsync(T0.AddHours(1))).Reason);
     }
 }

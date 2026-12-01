@@ -25,11 +25,12 @@ public static class ServiceModes
         if (mode == ServiceMode.Maintenance)
             db.Maintenances.Add(new Maintenance { Id = Guid.CreateVersion7(), ServiceId = service.Id, StartedAt = now, EndsAt = endsAt!.Value, Reason = reason });
         (service.Mode, service.ModeRevision) = (mode, service.ModeRevision + 1);
+        // Sondes avant leur état : même ordre que le worker et la modification d'une sonde, sans interblocage.
+        await db.Probes.Where(p => p.ServiceId == service.Id && p.RetiredAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, (DateTimeOffset?)null), ct);
         await db.ProbeStates.Where(s => db.Probes.Any(p => p.Id == s.ProbeId && p.ServiceId == service.Id))
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.FailStreak, 0).SetProperty(s => s.SuccessStreak, 0)
                 .SetProperty(s => s.FirstFailureAt, (DateTimeOffset?)null).SetProperty(s => s.HealthState, HealthState.Unknown), ct);
-        await db.Probes.Where(p => p.ServiceId == service.Id && p.RetiredAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(p => p.NextDueAt, (DateTimeOffset?)null), ct);
     }
 
     /// <summary>

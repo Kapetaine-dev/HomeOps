@@ -2,6 +2,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data.Monitoring;
 
+public static class Incidents
+{
+    /// <summary>Incident ouvert ou pris en charge : au plus un par sonde (ix_incident_active).</summary>
+    public static IQueryable<Incident> Active(this IQueryable<Incident> incidents) =>
+        incidents.Where(i => i.Status == IncidentStatus.Open || i.Status == IncidentStatus.Acknowledged);
+}
+
 /// <summary>
 /// Intégration d'un résultat dans l'état de sa sonde (spec §7.3, §8.1, §8.2, FIG11). Tout écrivain de l'état ou des incidents
 /// verrouille dans cet ordre : service, sonde, puis incident ; le Web suit le même ordre (remplacement, retrait, acquittement).
@@ -32,8 +39,7 @@ public static class Observations
             || service.Mode == ServiceMode.Suspended || result.ProbeRevision != probe.Revision || result.ModeRevision != service.ModeRevision)
             return;
         var state = await db.ProbeStates.SingleAsync(s => s.ProbeId == probe.Id, ct);
-        var incident = await db.Incidents.SingleOrDefaultAsync(i => i.ProbeId == probe.Id
-            && (i.Status == IncidentStatus.Open || i.Status == IncidentStatus.Acknowledged), ct);
+        var incident = await db.Incidents.Active().SingleOrDefaultAsync(i => i.ProbeId == probe.Id, ct);
         if (result.Outcome == ProbeOutcome.Fail)
         {
             (state.FailStreak, state.SuccessStreak) = (state.FailStreak + 1, 0);

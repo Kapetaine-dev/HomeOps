@@ -89,6 +89,34 @@ public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFi
     }
 
     [Fact]
+    public async Task Untrusted_filters_neither_fail_nor_leak_into_redirects()
+    {
+        var (app, admin, _, incident) = await IncidentAsync(pg);
+        await using var _ = app;
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/incidents?from=0001-01-01&to=9999-12-31", Ct)).StatusCode);
+        var acknowledged = await admin.PostFormAsync($"/incidents/{incident.Id}/acknowledge?status=%C3%A9t%C3%A9%0D%0A", [],
+            tokenPage: $"/incidents/{incident.Id}");
+
+        Assert.Equal($"/incidents/{incident.Id}?notice=acknowledged", acknowledged.Location());
+    }
+
+    [Fact]
+    public async Task An_immediate_check_on_a_suspended_service_says_it_changes_no_incident()
+    {
+        var (app, admin, serviceId, _) = await IncidentAsync(pg);
+        await using var _ = app;
+        await using var db = app.Db();
+        await db.Services.ExecuteUpdateAsync(u => u.SetProperty(s => s.Mode, ServiceMode.Suspended), Ct);
+        var probeId = await db.Probes.Select(p => p.Id).SingleAsync(Ct);
+
+        var queued = await admin.PostFormAsync($"/probes/{probeId}/check", new() { ["key"] = Guid.NewGuid().ToString() },
+            tokenPage: $"/services/{serviceId}?tab=probes");
+
+        Assert.Contains("sans effet sur les incidents", await (await admin.GetAsync(queued.Location(), Ct)).TextAsync());
+    }
+
+    [Fact]
     public async Task A_maintenance_is_bounded_protected_by_the_mode_revision_and_ends_on_request()
     {
         var (app, admin) = await InventoryTests.AdminAsync(pg);

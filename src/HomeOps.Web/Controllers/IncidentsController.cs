@@ -1,4 +1,5 @@
 using HomeOps.Data;
+using HomeOps.Data.Monitoring;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -47,17 +48,18 @@ public sealed class IncidentsController(HomeOpsDbContext db, TimeProvider clock)
             return NotFound();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM probe WHERE id = {probeId} FOR UPDATE", ct);
-        var incident = await db.Incidents.FromSqlInterpolated($"SELECT * FROM incident WHERE id = {id} FOR UPDATE").SingleAsync(ct);
-        var back = $"/incidents/{id}{filter.Query()}{(filter.Query().Length == 0 ? "?" : "&")}";
+        var incident = await db.Incidents.FromSqlInterpolated($"SELECT * FROM incident WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync(ct);
+        if (incident is null)
+            return NotFound(); // service supprimé entre-temps
         if (incident.Status == IncidentStatus.Acknowledged)
-            return Redirect(back + "notice=already");
+            return Redirect(filter.Link(id, "notice=already"));
         if (incident.Status != IncidentStatus.Open)
-            return Redirect(back + "error=ended");
+            return Redirect(filter.Link(id, "error=ended"));
         (incident.Status, incident.AcknowledgedAt) = (IncidentStatus.Acknowledged, clock.GetUtcNow());
         Audit.Add(db, clock, ActorType.Admin, "incident.acknowledge", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return Redirect(back + "notice=acknowledged");
+        return Redirect(filter.Link(id, "notice=acknowledged"));
     }
 
     /// <summary>Note horodatée de 1 à 4000 caractères, ajoutée quel que soit l'état ; ni édition ni suppression (REQ-I05).</summary>
@@ -66,7 +68,8 @@ public sealed class IncidentsController(HomeOpsDbContext db, TimeProvider clock)
     {
         if (!await db.Incidents.AnyAsync(i => i.Id == id, ct))
             return NotFound();
-        var note = text?.TrimEnd() ?? "";
+        // Fins de ligne comptées comme le navigateur (un caractère), qui les envoie pourtant en CRLF.
+        var note = text?.ReplaceLineEndings("\n").TrimEnd() ?? "";
         if (note.Trim().Length == 0 || note.Length > MaxNote)
         {
             ModelState.AddModelError("text", $"La note doit contenir de 1 à {MaxNote} caractères.");
@@ -75,16 +78,18 @@ public sealed class IncidentsController(HomeOpsDbContext db, TimeProvider clock)
         }
         db.IncidentNotes.Add(new IncidentNote { Id = Guid.CreateVersion7(), IncidentId = id, CreatedAt = clock.GetUtcNow(), Text = note });
         await db.SaveChangesAsync(ct);
-        var query = filter.Query();
-        return Redirect($"/incidents/{id}{query}{(query.Length == 0 ? "?" : "&")}notice=noted");
+        return Redirect(filter.Link(id, "notice=noted"));
     }
 
     /// <summary>Liste filtrée, paginée à 25 dans un ordre stable (date d'ouverture puis identifiant), et incident choisi.</summary>
     private async Task<IncidentsPage> PageAsync(IncidentFilter filter, Guid? selectedId, CancellationToken ct)
     {
         var zone = await db.ZoneAsync(ct);
-        DateTimeOffset? Utc(DateOnly? day) => day is { } d ? TimeZoneInfo.ConvertTimeToUtc(d.ToDateTime(TimeOnly.MinValue), zone) : null;
-        var (since, until) = (Utc(filter.From), Utc(filter.To?.AddDays(1)));
+        // Début de journée locale ; un minuit sauté par le passage à l'heure d'été devient 1 h.
+        DateTimeOffset Utc(DateOnly day) => TimeZoneInfo.ConvertTimeToUtc(
+            zone.IsInvalidTime(day.ToDateTime(TimeOnly.MinValue)) ? day.ToDateTime(new TimeOnly(1, 0)) : day.ToDateTime(TimeOnly.MinValue), zone);
+        DateTimeOffset? since = filter.From is { } from ? Utc(from) : null;
+        DateTimeOffset? until = filter.To is { } to && to < DateOnly.MaxValue ? Utc(to.AddDays(1)) : null;
         var rows = from i in db.Incidents.AsNoTracking()
                    join p in db.Probes on i.ProbeId equals p.Id
                    join s in db.Services on p.ServiceId equals s.Id
@@ -93,7 +98,7 @@ public sealed class IncidentsController(HomeOpsDbContext db, TimeProvider clock)
         var counts = await rows.GroupBy(r => r.Incident.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var filtered = filter.Status switch
         {
-            "active" => rows.Where(r => r.Incident.Status == IncidentStatus.Open || r.Incident.Status == IncidentStatus.Acknowledged),
+            "active" => rows.Where(r => db.Incidents.Active().Any(i => i.Id == r.Incident.Id)),
             "resolved" => rows.Where(r => r.Incident.Status == IncidentStatus.Resolved),
             "closed" => rows.Where(r => r.Incident.Status == IncidentStatus.Closed),
             _ => rows,

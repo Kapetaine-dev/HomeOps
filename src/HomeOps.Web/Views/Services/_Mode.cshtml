@@ -11,6 +11,9 @@
     <p class="help">
         @switch (service.Mode)
         {
+            case ServiceMode.Maintenance when maintenance?.EndsAt <= Model.Now:
+                @:Maintenance échue le @maintenance.EndsAt.Local(Model.Zone) : elle se termine à la prochaine reprise du worker, compteurs à zéro.
+                break;
             case ServiceMode.Maintenance when maintenance is not null:
                 @:En maintenance jusqu’au @maintenance.EndsAt.Local(Model.Zone)@(maintenance.Reason is null ? "" : $" ({maintenance.Reason})"). Les contrôles continuent ; aucun incident ne s’ouvre et aucun courriel ne part, mais un incident existant peut se rétablir.
                 break;

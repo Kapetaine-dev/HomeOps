@@ -6,7 +6,7 @@
 }
 <div class="page-head">
     <h1>Vue d’ensemble</h1>
-    <p>@Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @(Model.ActiveIncidents.Count switch { 0 => "aucun incident actif", 1 => "1 incident actif", var n => $"{n} incidents actifs" })</p>
+    <p>@Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @Ui.ActiveIncidents(Model.ActiveIncidents.Count)</p>
 </div>
 @if (!Model.WorkerAlive)
 {
@@ -58,7 +58,7 @@ else
                 @foreach (var row in Model.ActiveIncidents)
                 {
                     var (initials, tint) = Ui.Tile(row.ServiceName);
-                    var (label, css) = Ui.IncidentStatus(row.Incident.Status);
+                    var (label, css) = Ui.IncidentState(row.Incident.Status);
                     <li>
                         <a class="row" href="/incidents/@row.Incident.Id?status=active">
                             <span class="tile tint-@tint" aria-hidden="true">@initials</span>

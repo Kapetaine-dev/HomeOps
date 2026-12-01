@@ -10,7 +10,7 @@
 }
 <div class="page-head">
     <h1>Incidents</h1>
-    <p>@(Model.Counts["active"] switch { 0 => "Aucun incident actif", 1 => "1 incident actif", var n => $"{n} incidents actifs" }) · le rétablissement est confirmé par les sondes</p>
+    <p>@Ui.ActiveIncidents(Model.Counts["active"]) · le rétablissement est confirmé par les sondes</p>
 </div>
 <div class="master-detail @(selected is null ? null : "has-detail")">
     <section class="master" aria-label="Liste des incidents">
@@ -45,7 +45,7 @@
                 @foreach (var row in Model.Rows)
                 {
                     var (initials, tint) = Ui.Tile(row.ServiceName);
-                    var (label, css) = Ui.IncidentStatus(row.Incident.Status);
+                    var (label, css) = Ui.IncidentState(row.Incident.Status);
                     <li>
                         <a class="row" href="/incidents/@row.Incident.Id@filter.Query()" aria-current="@(row.Incident.Id == selected?.Incident.Id ? "page" : null)">
                             <span class="tile tint-@tint" aria-hidden="true">@initials</span>
@@ -82,7 +82,7 @@
     {
         var incident = selected.Incident;
         var (initials, tint) = Ui.Tile(selected.ServiceName);
-        var (label, css) = Ui.IncidentStatus(incident.Status);
+        var (label, css) = Ui.IncidentState(incident.Status);
         var active = incident.Status is IncidentStatus.Open or IncidentStatus.Acknowledged;
         var query = filter.Query();
         List<(DateTimeOffset At, string Text)> timeline =
