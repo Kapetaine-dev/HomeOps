@@ -1,6 +1,6 @@
 /* HomeOps : socle visuel du design « HomeOps Organique » (Graphite & signal).
-   Thèmes clair, sombre et rouge (DEC14). Les variantes -text tiennent 4,5:1 sur leurs fonds (REQ-ACC01) ;
-   --faint reste réservé au décor. Aucun style en ligne : la CSP les refuse. */
+   Thèmes clair, sombre et rouge (DEC14). Les variantes -text tiennent 4,5:1 sur leurs fonds (REQ-ACC01),
+   --field-line 3:1 pour les bordures de champ ; --faint reste réservé au décor. Aucun style en ligne : la CSP les refuse. */
 
 @font-face {
     font-family: "Geist";
@@ -18,7 +18,7 @@
 /* Thèmes */
 :root, [data-theme="light"] {
     color-scheme: light;
-    --bg: #F5F6F8; --surface: #FFFFFF; --surface-2: #F0F2F5; --line: #E1E4EA;
+    --bg: #F5F6F8; --surface: #FFFFFF; --surface-2: #F0F2F5; --line: #E1E4EA; --field-line: #858C98;
     --ink: #14161B; --muted: #5B6270; --faint: #9299A6;
     --accent: #2F4FD0; --accent-ink: #FFFFFF; --accent-soft: #E3E8FB; --accent-text: #2F4FD0;
     --up: #2E8A57; --up-soft: #DDF1E5; --up-text: #28774B;
@@ -30,7 +30,7 @@
 }
 [data-theme="dark"] {
     color-scheme: dark;
-    --bg: #111316; --surface: #181B1F; --surface-2: #1F2328; --line: #272B32;
+    --bg: #111316; --surface: #181B1F; --surface-2: #1F2328; --line: #272B32; --field-line: #6B7380;
     --ink: #ECEEF1; --muted: #9AA2AE; --faint: #626A76;
     --accent: #E9ECF2; --accent-ink: #111316; --accent-soft: rgba(142, 160, 245, .16); --accent-text: #A9B6F7;
     --up: #4CC38A; --up-soft: rgba(76, 195, 138, .14); --up-text: #4CC38A;
@@ -42,7 +42,7 @@
 }
 [data-theme="red"] {
     color-scheme: dark;
-    --bg: #171012; --surface: #201518; --surface-2: #2A1B1F; --line: #3A252A;
+    --bg: #171012; --surface: #201518; --surface-2: #2A1B1F; --line: #3A252A; --field-line: #866F73;
     --ink: #F4ECEC; --muted: #BBA6A9; --faint: #7E676B;
     --accent: #E1292F; --accent-ink: #FFFFFF; --accent-soft: rgba(229, 72, 77, .18); --accent-text: #FF8C8F;
     --up: #5BC48E; --up-soft: rgba(91, 196, 142, .14); --up-text: #5BC48E;
@@ -74,7 +74,6 @@ a { color: var(--accent-text); }
 button, input { font: inherit; color: inherit; }
 svg { flex: none; }
 .mono { font-family: "Geist Mono", ui-monospace, monospace; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-link { position: absolute; left: 12px; top: -48px; z-index: 10; padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--bg); }
 .skip-link:focus { top: 12px; }
 .eyebrow { font: 500 11px "Geist Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
@@ -122,17 +121,18 @@ svg { flex: none; }
 
 /* Formulaires */
 main form { display: flex; flex-direction: column; gap: 16px; }
+main form > .btn { margin-top: 4px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 13.5px; font-weight: 500; }
-.field input { width: 100%; height: 46px; padding: 0 13px; border: 0; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink); font: 400 14.5px "Geist Mono", ui-monospace, monospace; outline: 0; transition: box-shadow .2s; }
+.control { position: relative; display: flex; }
+.field input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 0; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14.5px "Geist Mono", ui-monospace, monospace; outline: 2px solid transparent; transition: box-shadow .2s; }
+.field input:has(+ .reveal) { padding-right: 52px; }
 .field input:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-text); }
 .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--down); }
 .help { font-size: 12.5px; color: var(--muted); }
 .field-error { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--down-text); }
 .field-error:empty { display: none; }
-.field-error::before, .alert-error::before { content: "!"; flex: none; width: 14px; height: 14px; border: 1.6px solid currentColor; border-radius: 50%; display: grid; place-items: center; font: 700 9px/1 "Geist", sans-serif; }
-.secret { position: relative; display: flex; }
-.secret input { padding-right: 52px; }
+.field-error::before, .alert-error::before { content: "!"; content: "!" / ""; flex: none; width: 14px; height: 14px; border: 1.6px solid currentColor; border-radius: 50%; display: grid; place-items: center; font: 700 9px/1 "Geist", sans-serif; }
 .reveal { position: absolute; right: 1px; top: 1px; width: 44px; height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .reveal .eye-off, .reveal[aria-pressed="true"] .eye { display: none; }
 .reveal[aria-pressed="true"] .eye-off { display: block; }
@@ -184,12 +184,19 @@ main form { display: flex; flex-direction: column; gap: 16px; }
     .nav a[aria-current="page"] .nav-icon { background: var(--accent-soft); color: var(--accent-text); }
     .nav .short { display: inline; }
     .nav .long { display: none; }
-    .with-tabbar .page { padding-bottom: 104px; }
+    .with-tabbar { padding-bottom: 80px; }
+    .orbits { display: none; }
     .page { padding: 20px 16px 40px; gap: 16px; }
     .page-head h1 { font-size: 28px; }
     .columns { grid-template-columns: minmax(0, 1fr); }
     .auth { padding: 16px; }
     .auth-card { padding: 24px; }
+}
+
+/* Contraste forcé (Windows) : focus et choix actif restent visibles */
+@media (forced-colors: active) {
+    .field input:focus-visible { outline-color: Highlight; }
+    .theme-switch button[aria-pressed="true"], .nav a[aria-current="page"] { outline: 2px solid; }
 }
 
 /* Mouvement : préférence système et réglage d'instance (REQ-ACC07) */

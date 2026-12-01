@@ -9,15 +9,14 @@ document.querySelectorAll('.reveal').forEach(button => {
 });
 
 // Choix de thème local (avant connexion) : appliqué et mémorisé dans ce navigateur, sans envoi au serveur.
-document.querySelectorAll('.theme-switch[data-local="true"]').forEach(form => {
-    form.addEventListener('click', event => {
-        const button = event.target.closest('[data-theme-pick]');
-        if (!button) return;
-        event.preventDefault();
-        document.documentElement.dataset.theme = button.dataset.themePick;
+const root = document.documentElement;
+if (root.dataset.themeScope === 'local') {
+    const picks = document.querySelectorAll('[data-theme-pick]');
+    const press = () => picks.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === root.dataset.theme)));
+    picks.forEach(button => button.addEventListener('click', () => {
+        root.dataset.theme = button.dataset.themePick;
         try { localStorage.setItem('homeops-theme', button.dataset.themePick); } catch { /* sans mémoire */ }
-        form.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-    });
-    const current = document.documentElement.dataset.theme;
-    form.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === current)));
-});
+        press();
+    }));
+    press();
+}

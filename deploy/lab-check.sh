@@ -18,7 +18,7 @@ check() {
 }
 web() { curl -sk --max-time 10 -b "$jar" -c "$jar" "$@"; }
 status() { web -o /dev/null -w '%{http_code}' "$@"; }
-token() { web "$base$1" | sed -n 's/.*name="__RequestVerificationToken" type="hidden" value="\([^"]*\)".*/\1/p'; }
+token() { web "$base$1" | sed -n '/__RequestVerificationToken/{s/.*value="\([^"]*\)".*/\1/p;q}'; } # premier jeton de la page
 ready() {
     compose exec -T web bash -c \
         'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3' | cut -d' ' -f2

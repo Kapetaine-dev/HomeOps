@@ -40,13 +40,13 @@
         }
         @if (!kiosk)
         {
-            <form class="theme-switch" method="post" action="/settings/theme" asp-antiforgery="true" aria-label="Thème"
-                  data-local="@(admin ? "false" : "true")">
-                <input type="hidden" name="ReturnUrl" value="@(path + Context.Request.QueryString)">
+            @* Admin : choix global envoyé au serveur. Avant connexion : boutons simples, choix local (js/site.js). *@
+            <form class="theme-switch" role="group" aria-label="Thème" method="post" action="/settings/theme" asp-antiforgery="@admin">
+                <input type="hidden" name="ReturnUrl" value="@(HttpMethods.IsGet(Context.Request.Method) ? path + Context.Request.QueryString : "/")">
                 @foreach (var option in Ui.Themes)
                 {
-                    <button name="Theme" value="@option.Theme" data-theme-pick="@option.Theme.Css()"
-                            aria-pressed="@(option.Theme == theme ? "true" : "false")">
+                    <button type="@(admin ? "submit" : "button")" name="Theme" value="@option.Theme" data-theme-pick="@option.Theme.Css()"
+                            title="@option.Label" aria-pressed="@(option.Theme == theme ? "true" : "false")">
                         @Ui.Icon(option.Icon, 15)<span class="label">@option.Label</span>
                     </button>
                 }

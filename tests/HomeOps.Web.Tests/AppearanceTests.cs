@@ -21,7 +21,7 @@ public sealed class AppearanceTests(PostgresFixture pg) : IClassFixture<Postgres
         var page = await (await app.Browser().GetAsync("/setup", Ct)).TextAsync();
 
         Assert.Equal("""<html lang="fr" data-theme="light" data-motion="auto" data-theme-scope="local">""", HtmlTag(page));
-        Assert.Contains("""class="theme-switch" """.TrimEnd(), page);
+        Assert.Contains("""<button type="button" name="Theme" value="Dark" data-theme-pick="dark" """.TrimEnd(), page);
     }
 
     [Fact]
@@ -57,6 +57,19 @@ public sealed class AppearanceTests(PostgresFixture pg) : IClassFixture<Postgres
         Assert.StartsWith("/auth/login", refused.Location());
         await using var db = app.Db();
         Assert.Equal(Theme.Light, await db.InstanceSettings.Select(s => s.ThemeDefault).SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_theme_choice_without_a_theme_is_refused()
+    {
+        await using var app = await TestApp.CreateAsync(pg);
+        var admin = app.Browser();
+        await app.InitializeAsync(admin);
+        await TestApp.LoginAsync(admin);
+
+        var refused = await admin.PostFormAsync("/settings/theme", new() { ["ReturnUrl"] = "/" }, tokenPage: "/");
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using HomeOps.Data.Tests;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +33,10 @@ public sealed class SetupTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
                 ["Secret"] = TestApp.BootstrapSecret, ["Login"] = TestApp.Login, ["Password"] = password, ["Confirmation"] = password,
             });
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            // Le focus va au champ en erreur, et à lui seul (REQ-ACC03).
+            var page = await response.TextAsync();
+            Assert.Matches("""<input id="Password"[^>]* aria-invalid="true" autofocus""", page);
+            Assert.Single(Regex.Matches(page, @"\sautofocus"));
         }
         await using var db = app.Db();
         Assert.False(await db.AdminAccounts.AnyAsync(Ct));

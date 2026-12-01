@@ -13,7 +13,7 @@
     }
     @if (failure is not null)
     {
-        <p class="alert alert-error" role="alert">@failure</p>
+        <p class="alert alert-error" role="alert" tabindex="-1" autofocus>@failure</p>
     }
     <form method="post" action="/auth/login" asp-antiforgery="true">
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl">

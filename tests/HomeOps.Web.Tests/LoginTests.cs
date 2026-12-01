@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using HomeOps.Data.Tests;
 using HomeOps.Web.Controllers;
 using Microsoft.AspNetCore.Builder;
@@ -40,6 +41,19 @@ public sealed class LoginTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         var unlocked = await TestApp.LoginAsync(browser);
         Assert.Equal(HttpStatusCode.Redirect, unlocked.StatusCode);
         Assert.Equal("/", unlocked.Location());
+    }
+
+    [Fact]
+    public async Task A_failed_login_moves_the_focus_to_the_announced_error()
+    {
+        await using var app = await TestApp.CreateAsync(pg);
+        var browser = app.Browser();
+        await app.InitializeAsync(browser);
+
+        var page = await (await TestApp.LoginAsync(browser, password: "mauvais mot de passe !")).TextAsync();
+
+        Assert.Contains("""role="alert" tabindex="-1" autofocus>""", page);
+        Assert.Single(Regex.Matches(page, @"\sautofocus"));
     }
 
     [Fact]
