@@ -1,0 +1,16 @@
+# Mises à jour des versions figées (actions par SHA, images par digest), une semaine après leur publication.
+# Les paquets NuGet sont verrouillés et audités à chaque restauration ; Grype se met à jour à la main (empreinte signée).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }

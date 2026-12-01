@@ -35,6 +35,8 @@ deploy/
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
   lab/Caddyfile                       Reverse proxy HTTPS du lab
   new-lab-secrets.ps1                 Génère les secrets du lab (hors dépôt)
+  smoke-lab.sh                        Smoke test du lab (santé, initialisation, connexion)
+.github/                              CI GitHub Actions et Dependabot
 Dockerfile                            Images web (et commande migrate) et worker
 HomeOps.slnx                          Solution .NET 10
 global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
@@ -53,7 +55,11 @@ pour le schéma. Le gel ne vaut pas implémentation.
 Lot L1 en cours : solution .NET 10, modèle EF Core et migration initiale (identique au MPD,
 vérifié par test), compte et sessions (initialisation, connexion, verrouillage, kiosque,
 récupération locale : REC01–REC04 automatisées), images Web/worker, commande de migration,
-santé et lab Compose complet derrière un reverse proxy HTTPS. Restent : CI et première sauvegarde.
+santé, lab Compose complet derrière un reverse proxy HTTPS et CI. Reste : première sauvegarde.
+
+CI à chaque push sur `main` et pull request : restauration verrouillée, compilation, tests,
+CodeQL, images, SBOM et scan Grype (vulnérabilité critique bloquante), lab et `deploy/smoke-lab.sh`.
+Les secrets sont surveillés par le secret scanning et la push protection de GitHub.
 
 ## Développer
 
