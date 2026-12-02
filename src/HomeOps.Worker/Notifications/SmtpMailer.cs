@@ -25,8 +25,15 @@ public sealed class SmtpMailer(SmtpSettings settings)
 
     public async Task<Delivery> SendAsync(Mail mail, CancellationToken stopping)
     {
-        if (!settings.Configured)
-            return new Delivery(DeliveryOutcome.Failed, "SMTP_NOT_CONFIGURED");
+        string password;
+        try
+        {
+            password = settings.PasswordFile is { } file ? (await File.ReadAllTextAsync(file, stopping)).TrimEnd('\r', '\n') : "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Delivery(DeliveryOutcome.Retry, "SMTP_SECRET");
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         timeout.CancelAfter(Timeout);
         var ct = timeout.Token;
@@ -48,7 +55,6 @@ public sealed class SmtpMailer(SmtpSettings settings)
             }
             if (settings.User is { } user)
             {
-                var password = settings.PasswordFile is { } file ? (await File.ReadAllTextAsync(file, ct)).TrimEnd('\r', '\n') : "";
                 await CommandAsync(stream, "AUTH PLAIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0{user}\0{password}")), 235, ct);
             }
             await CommandAsync(stream, $"MAIL FROM:<{settings.Sender}>", 250, ct);

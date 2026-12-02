@@ -22,8 +22,9 @@ public sealed partial class FakeSmtp
     /// <summary>Réponse imposée à une commande (« CLOSE » coupe la connexion), sinon la réponse normale.</summary>
     public Func<string, string?> Reply { get; init; } = _ => null;
 
-    /// <summary>Réponse imposée après la fin des données.</summary>
+    /// <summary>Réponse imposée après la fin des données, et son délai.</summary>
     public string AfterData { get; init; } = "250 2.0.0 queued";
+    public TimeSpan AfterDataDelay { get; init; }
 
     public async Task HandleAsync(Stream stream, CancellationToken ct)
     {
@@ -42,9 +43,11 @@ public sealed partial class FakeSmtp
                 while (await reader.ReadLineAsync(ct) is { } data && data != ".")
                     message.Append(data).Append("\r\n");
                 Message = message.ToString();
+                await Task.Delay(AfterDataDelay, ct);
                 reply = AfterData;
             }
-            reply ??= line.StartsWith("EHLO") ? "250-relais\r\n250 8BITMIME" : line == "QUIT" ? "221 au revoir" : "250 OK";
+            reply ??= line.StartsWith("EHLO") ? "250-relais\r\n250 AUTH PLAIN" : line.StartsWith("AUTH") ? "235 2.7.0 authentifié"
+                : line == "QUIT" ? "221 au revoir" : "250 OK";
             if (reply == "CLOSE")
                 return;
             await writer.WriteLineAsync(reply);
@@ -114,6 +117,31 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
 
         Assert.Equal(new Delivery(DeliveryOutcome.Unknown, "SMTP_UNCERTAIN"), await new SmtpMailer(Relay(afterServer.Port)).SendAsync(Mail(), Ct));
         Assert.Equal(new Delivery(DeliveryOutcome.Retry, "SMTP_CONNECTION"), await new SmtpMailer(Relay(beforeServer.Port)).SendAsync(Mail(), Ct));
+    }
+
+    [Fact]
+    public async Task The_secret_is_sent_with_auth_plain_and_an_unreadable_one_is_retried_without_contacting_the_relay()
+    {
+        var secret = Path.GetTempFileName();
+        await File.WriteAllTextAsync(secret, "s3cret\n", Ct);
+        try
+        {
+            var smtp = new FakeSmtp();
+            await using var server = new LocalServer(smtp.HandleAsync);
+            var settings = Relay(server.Port) with { User = "homeops", PasswordFile = secret };
+
+            Assert.Equal(DeliveryOutcome.Sent, (await new SmtpMailer(settings).SendAsync(Mail(), Ct)).Outcome);
+            Assert.Contains("AUTH PLAIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes("\0homeops\0s3cret")), smtp.Commands);
+
+            var connections = server.Connections;
+            var missing = settings with { PasswordFile = secret + ".absent" };
+            Assert.Equal(new Delivery(DeliveryOutcome.Retry, "SMTP_SECRET"), await new SmtpMailer(missing).SendAsync(Mail(), Ct));
+            Assert.Equal(connections, server.Connections);
+        }
+        finally
+        {
+            File.Delete(secret);
+        }
     }
 
     [Fact]
@@ -201,6 +229,44 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
     }
 
     [Fact]
+    public async Task A_recovery_during_the_opening_send_waits_for_it_and_still_announces_the_recovery()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (lab, notification) = await LabAsync(now);
+        await using var _ = lab;
+        Task? recovery = null;
+        // Rétablissement appliqué pendant la session SMTP de l'ouverture, avant l'accusé du relais.
+        var smtp = new FakeSmtp
+        {
+            Reply = line =>
+            {
+                if (line == "DATA")
+                    recovery ??= Task.Run(async () =>
+                    {
+                        await using var db = lab.Db();
+                        await using var tx = await db.Database.BeginTransactionAsync();
+                        var incident = await db.Incidents.SingleAsync(i => i.Id == notification.IncidentId);
+                        (incident.Status, incident.ResolvedAt) = (IncidentStatus.Resolved, now);
+                        await db.NotifyResolvedAsync(incident, ServiceMode.Normal, now, CancellationToken.None);
+                        await db.SaveChangesAsync();
+                        await tx.CommitAsync();
+                    });
+                return null;
+            },
+            AfterDataDelay = TimeSpan.FromMilliseconds(500),
+        };
+        await using var server = new LocalServer(smtp.HandleAsync);
+
+        await lab.Sender(Relay(server.Port), now).SendDueAsync(Ct);
+        await recovery!;
+
+        await using var check = lab.Db();
+        var states = await check.Notifications.AsNoTracking().OrderBy(n => n.Type).Select(n => new { n.Type, n.State }).ToListAsync(Ct);
+        Assert.Equal([(NotificationType.IncidentOpened, NotificationState.Sent), (NotificationType.IncidentResolved, NotificationState.Pending)],
+            states.Select(s => (s.Type, s.State)));
+    }
+
+    [Fact]
     public async Task A_temporary_refusal_is_retried_after_one_minute_and_abandoned_after_fifteen()
     {
         var now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
@@ -214,7 +280,8 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         Assert.Equal((NotificationState.Pending, (short)1, now.AddMinutes(1), "SMTP_421"), (retried.State, retried.Attempts, retried.NextAttemptAt, retried.LastError));
 
         await lab.Sender(Relay(server.Port), now.AddMinutes(15)).SendDueAsync(Ct);
-        Assert.Equal((NotificationState.Failed, "EXPIRED"), ((await ReloadAsync(lab)).State, (await ReloadAsync(lab)).LastError));
+        // Abandon à 15 minutes : la dernière cause connue reste lisible.
+        Assert.Equal((NotificationState.Failed, "SMTP_421"), ((await ReloadAsync(lab)).State, (await ReloadAsync(lab)).LastError));
     }
 
     [Fact]

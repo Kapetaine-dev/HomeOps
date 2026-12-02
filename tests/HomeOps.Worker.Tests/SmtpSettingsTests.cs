@@ -23,6 +23,9 @@ public sealed class SmtpSettingsTests
     [InlineData("Smtp:From", "HomeOps <homeops@example.com>", "Smtp:From")]
     [InlineData("PublicBaseUrl", "http://homeops.lan", "PublicBaseUrl")]
     [InlineData("Smtp:Port", "0", "Smtp:Port")]
+    [InlineData("PublicBaseUrl", "https://homeops.lan/sous-dossier", "PublicBaseUrl")]
+    [InlineData("Smtp:From", "é@example.com", "Smtp:From")]
+    [InlineData("Smtp:User", "homeops", "Smtp:PasswordFile")]
     public void An_unsafe_or_incomplete_relay_stops_the_startup(string key, string value, string reported)
     {
         (string, string)[] valid = [("Smtp:Host", "smtp.example.com"), ("Smtp:From", "homeops@example.com"), ("PublicBaseUrl", "https://homeops.lan")];

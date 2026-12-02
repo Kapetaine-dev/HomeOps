@@ -8,7 +8,8 @@ public enum Availability { Available, Unavailable, Unknown }
 /// Disponibilité affichée d'un service et sa raison, avec l'horodatage de l'observation la plus ancienne qui la fonde
 /// (REQ-U02). Le mode s'affiche à part, en priorité, sans masquer les incidents (spec §8.3, REQ-I09).
 /// </summary>
-public sealed record ServiceStatus(Availability Availability, string Reason, DateTimeOffset? ObservedAt, DateTimeOffset? CertificateExpiresAt = null);
+public sealed record ServiceStatus(Availability Availability, string Reason, DateTimeOffset? ObservedAt, DateTimeOffset? CertificateExpiresAt = null,
+    bool CertificateExpired = false);
 
 public static class ServiceStatuses
 {
@@ -40,12 +41,17 @@ public static class ServiceStatuses
             where serviceIds.Contains(p.ServiceId) && p.RetiredAt == null && p.Type == ProbeType.Tls
             join s in db.ProbeStates on p.Id equals s.ProbeId
             where s.TlsEpisodeStartedAt != null
-            from r in db.ProbeResults.Where(r => r.Id == s.LastAppliedResultId).DefaultIfEmpty()
-            select new { p.ServiceId, NotAfter = (DateTimeOffset?)r.TlsNotAfter }).ToListAsync(ct);
+            select new
+            {
+                p.ServiceId,
+                NotAfter = db.ProbeResults.Where(r => r.ProbeId == p.Id && r.ProbeRevision == p.Revision && r.TlsNotAfter != null)
+                    .OrderByDescending(r => r.ObservedAt).Select(r => r.TlsNotAfter).FirstOrDefault(),
+            }).ToListAsync(ct);
 
-        return serviceIds.ToDictionary(id => id, id => Status(id) with
+        return serviceIds.ToDictionary(id => id, id =>
         {
-            CertificateExpiresAt = certificates.Where(c => c.ServiceId == id).Min(c => c.NotAfter),
+            var expires = certificates.Where(c => c.ServiceId == id).Min(c => c.NotAfter);
+            return Status(id) with { CertificateExpiresAt = expires, CertificateExpired = expires <= now };
         });
 
         ServiceStatus Status(Guid id)

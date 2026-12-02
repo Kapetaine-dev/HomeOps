@@ -45,20 +45,35 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
             return;
         var now = clock.GetUtcNow();
         var due = await db.Notifications.Where(n => n.State == NotificationState.Pending && n.NextAttemptAt <= now)
-            .OrderBy(n => n.CreatedAt).Take(10).ToListAsync(ct);
-        foreach (var notification in due)
-            await DeliverAsync(db, notification, ct);
+            .OrderBy(n => n.CreatedAt).Take(10).Select(n => n.Id).ToListAsync(ct);
+        foreach (var id in due)
+            await DeliverAsync(db, id, ct);
     }
 
-    private async Task DeliverAsync(HomeOpsDbContext db, Notification notification, CancellationToken ct)
+    /// <summary>
+    /// Une tentative, ligne verrouillée de bout en bout : une annulation concurrente (rétablissement, remplacement) attend
+    /// son issue au lieu d'être écrasée, et une ligne annulée entre-temps n'est pas envoyée.
+    /// </summary>
+    private async Task DeliverAsync(HomeOpsDbContext db, Guid id, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var notification = await db.Notifications.FromSqlInterpolated($"SELECT * FROM notification_outbox WHERE id = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        if (notification is not { State: NotificationState.Pending })
+            return;
         var now = clock.GetUtcNow();
         if (now - notification.CreatedAt >= Outbox.GiveUpAfter)
-            (notification.State, notification.LastError) = (NotificationState.Failed, "EXPIRED");
+            (notification.State, notification.LastError) = (NotificationState.Failed, notification.LastError ?? "EXPIRED");
         else if (!settings.Configured)
             (notification.State, notification.LastError) = (NotificationState.Failed, "SMTP_NOT_CONFIGURED");
         else if (await ContentAsync(db, notification, ct) is not { } content)
+        {
             notification.State = NotificationState.Canceled;
+            // Avertissement TLS annulé (mode protégé) : l'épisode redevient notifiable au premier contrôle normal (spec §9).
+            if (notification.Type == NotificationType.TlsWarning)
+                await db.ProbeStates.Where(s => s.ProbeId == notification.ProbeId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.TlsNotifiedAt, (DateTimeOffset?)null), ct);
+        }
         else
         {
             notification.MessageId = $"<{notification.Id}@{settings.Domain}>";
@@ -77,6 +92,7 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
                 logger.LogWarning("Courriel {Id} : {Error}, état {State}.", notification.Id, delivery.Error, notification.State);
         }
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     /// <summary>Contenu du courriel, ou null si son contexte est devenu obsolète.</summary>
@@ -101,7 +117,8 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
                              select new
                              {
                                  Service = s, Probe = p.Name, st.TlsEpisodeStartedAt,
-                                 NotAfter = db.ProbeResults.Where(r => r.Id == st.LastAppliedResultId).Select(r => r.TlsNotAfter).FirstOrDefault(),
+                                 NotAfter = db.ProbeResults.Where(r => r.ProbeId == p.Id && r.ProbeRevision == p.Revision && r.TlsNotAfter != null)
+                                     .OrderByDescending(r => r.ObservedAt).Select(r => r.TlsNotAfter).FirstOrDefault(),
                              }).SingleOrDefaultAsync(ct);
             if (tls is not { TlsEpisodeStartedAt: not null, NotAfter: { } notAfter } || tls.Service.Mode != ServiceMode.Normal)
                 return null;

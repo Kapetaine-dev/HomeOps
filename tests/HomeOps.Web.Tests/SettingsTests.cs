@@ -78,5 +78,14 @@ public sealed class SettingsTests(PostgresFixture pg) : IClassFixture<PostgresFi
 
         Assert.Contains("Courriels en difficulté", await (await admin.GetAsync("/", Ct)).TextAsync());
         Assert.Contains("relais SMTP injoignable", await (await admin.GetAsync("/settings", Ct)).TextAsync());
+
+        // Relais repris : un envoi plus récent a réussi, l'alerte retombe.
+        db.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(), EventKey = "test:2", Recipient = "admin@example.com", Type = NotificationType.Test, State = NotificationState.Sent,
+            Attempts = 1, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
+        });
+        await db.SaveChangesAsync(Ct);
+        Assert.DoesNotContain("Courriels en difficulté", await (await admin.GetAsync("/", Ct)).TextAsync());
     }
 }

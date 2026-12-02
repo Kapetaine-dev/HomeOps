@@ -96,6 +96,12 @@ svg { flex: none; }
     .theme-switch button { width: 36px; padding: 0; justify-content: center; }
     .theme-switch .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+/* Tablette : libellés courts du menu (« Accueil », « Compte »), comme sur mobile. */
+@media (max-width: 980px) {
+    .nav a { padding: 8px 11px; }
+    .nav .long { display: none; }
+    .nav .short { display: inline; }
+}
 
 /* Pages */
 .page { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 26px 28px 40px; display: flex; flex-direction: column; gap: 20px; animation: fade-up .35s ease both; }

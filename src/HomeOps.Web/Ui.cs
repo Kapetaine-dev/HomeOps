@@ -97,6 +97,7 @@ public static class Ui
         "SMTP_TLS" => "négociation TLS avec le relais impossible",
         "SMTP_TIMEOUT" => "délai dépassé avec le relais",
         "SMTP_UNCERTAIN" => "connexion coupée après l'envoi : le relais a pu accepter le message",
+        "SMTP_SECRET" => "secret SMTP illisible",
         { } smtp when smtp.StartsWith("SMTP_") => $"refus du relais (code {smtp[5..]})",
         _ => "erreur",
     };

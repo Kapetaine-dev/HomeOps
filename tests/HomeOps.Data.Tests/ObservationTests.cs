@@ -263,6 +263,18 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task The_certificate_warning_stays_after_a_failed_negotiation()
+    {
+        var lab = await LabAsync(ProbeType.Tls);
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: TimeSpan.FromDays(5), certificate: "A");
+        await lab.ObserveAsync(ProbeOutcome.Fail);
+
+        await using var db = lab.Db();
+        var status = (await db.StatusesAsync([lab.ServiceId], T0.AddHours(1), Ct))[lab.ServiceId];
+        Assert.Equal((T0.AddMinutes(1).AddSeconds(1) + TimeSpan.FromDays(5), false), (status.CertificateExpiresAt, status.CertificateExpired));
+    }
+
+    [Fact]
     public async Task A_certificate_episode_seen_in_maintenance_warns_at_the_first_normal_check()
     {
         var lab = await LabAsync(ProbeType.Tls);

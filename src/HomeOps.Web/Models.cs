@@ -128,6 +128,23 @@ public sealed record ProbeEditPage(Guid ServiceId, string ServiceName, Guid? Id,
 
 public static class Validation
 {
+    public static readonly (int Min, int Max) Interval = (30, 3_600);
+    public static readonly (int Min, int Max) TlsInterval = (3_600, 86_400);
+
+    /// <summary>Intervalle, délai et seuils d'une sonde ou de leurs défauts (« Default… »), aux bornes du §7.2 et du MPD.</summary>
+    public static void ProbeTiming(this ModelStateDictionary state, string prefix, int? interval, int? timeout, int? fail, int? success,
+        (int Min, int Max) bounds)
+    {
+        if (interval is not { } i || i < bounds.Min || i > bounds.Max)
+            state.AddModelError($"{prefix}IntervalSeconds", $"L'intervalle doit être compris entre {bounds.Min} et {bounds.Max} secondes.");
+        if (timeout is not (>= 1 and <= 15) || timeout >= interval)
+            state.AddModelError($"{prefix}TimeoutSeconds", "Le délai doit être compris entre 1 et 15 secondes, et inférieur à l'intervalle.");
+        if (fail is not (>= 1 and <= 10))
+            state.AddModelError($"{prefix}FailThreshold", "Le seuil d'échecs doit être compris entre 1 et 10.");
+        if (success is not (>= 1 and <= 10))
+            state.AddModelError($"{prefix}SuccessThreshold", "Le seuil de réussites doit être compris entre 1 et 10.");
+    }
+
     /// <summary>Nom d'un service ou d'une sonde : 1 à 80 caractères, sans espaces de bord (spec §6.1).</summary>
     public static string Name(this ModelStateDictionary state, string? value)
     {

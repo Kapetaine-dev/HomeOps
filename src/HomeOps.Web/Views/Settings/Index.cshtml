@@ -27,7 +27,7 @@
         </div>
         @if (Model.MailFailing)
         {
-            <p class="alert alert-warn" role="status">Un courriel a échoué ou attend depuis plus de 15 minutes : vérifiez le relais et le destinataire.</p>
+            <p class="alert alert-warn" role="status">Un courriel a échoué, reste incertain ou attend depuis plus de 15 minutes : vérifiez le relais et le destinataire.</p>
         }
         <dl class="facts">
             <div><dt>Relais SMTP</dt><dd>@(smtp.Configured ? $"{smtp.Host}:{smtp.Port} · {(smtp.Mode switch { SmtpMode.StartTls => "STARTTLS", SmtpMode.Tls => "TLS", _ => "sans TLS (lab)" })}" : "non configuré : aucun courriel ne peut partir")</dd></div>
@@ -77,7 +77,7 @@
             <partial name="_Field" model='new Field("DefaultTimeoutSeconds", "Délai par défaut (secondes)", Kind: FieldKind.Number, Value: form.DefaultTimeoutSeconds?.ToString(), Min: 1, Max: 15, Help: "1 à 15 s, inférieur à l’intervalle.")' />
             <partial name="_Field" model='new Field("DefaultFailThreshold", "Échecs avant incident", Kind: FieldKind.Number, Value: form.DefaultFailThreshold?.ToString(), Min: 1, Max: 10)' />
             <partial name="_Field" model='new Field("DefaultSuccessThreshold", "Réussites avant rétablissement", Kind: FieldKind.Number, Value: form.DefaultSuccessThreshold?.ToString(), Min: 1, Max: 10)' />
-            <partial name="_Field" model='new Field("TlsWarningDays", "Avertissement de certificat (jours)", Kind: FieldKind.Number, Value: form.TlsWarningDays?.ToString(), Min: 1, Max: 90, Help: "Alerte quand la validité restante passe sous ce seuil, une fois par certificat.")' />
+            <partial name="_Field" model='new Field("TlsWarningDays", "Avertissement de certificat (jours)", Kind: FieldKind.Number, Value: form.TlsWarningDays?.ToString(), Min: 1, Max: 90, Help: "Alerte quand la validité restante passe sous ce seuil, une fois par épisode, jusqu’au renouvellement.")' />
             <label class="check">
                 <input type="checkbox" name="ReduceMotion" value="true" checked="@form.ReduceMotion">
                 <span>Réduire les animations pour toutes les vues, kiosque compris</span>

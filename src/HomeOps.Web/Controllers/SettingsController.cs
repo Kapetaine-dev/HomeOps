@@ -47,17 +47,10 @@ public sealed class SettingsController(HomeOpsDbContext db, TimeProvider clock, 
         var zone = form.Timezone?.Trim() ?? "";
         if (zone.Length is < 1 or > 64 || !TimeZoneInfo.TryConvertIanaIdToWindowsId(zone, out _) || !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
             ModelState.AddModelError(nameof(form.Timezone), "Indiquez un fuseau IANA, par exemple Europe/Paris.");
-        void Bounded(int? value, int min, int max, string field, string message)
-        {
-            if (value is null || value < min || value > max)
-                ModelState.AddModelError(field, message);
-        }
-        Bounded(form.DefaultIntervalSeconds, 30, 3_600, nameof(form.DefaultIntervalSeconds), "L'intervalle doit être compris entre 30 et 3600 secondes.");
-        Bounded(form.DefaultTimeoutSeconds, 1, Math.Min(15, (form.DefaultIntervalSeconds ?? 16) - 1), nameof(form.DefaultTimeoutSeconds),
-            "Le délai doit être compris entre 1 et 15 secondes, et inférieur à l'intervalle.");
-        Bounded(form.DefaultFailThreshold, 1, 10, nameof(form.DefaultFailThreshold), "Le seuil d'échecs doit être compris entre 1 et 10.");
-        Bounded(form.DefaultSuccessThreshold, 1, 10, nameof(form.DefaultSuccessThreshold), "Le seuil de réussites doit être compris entre 1 et 10.");
-        Bounded(form.TlsWarningDays, 1, 90, nameof(form.TlsWarningDays), "Le seuil d'avertissement doit être compris entre 1 et 90 jours.");
+        ModelState.ProbeTiming("Default", form.DefaultIntervalSeconds, form.DefaultTimeoutSeconds, form.DefaultFailThreshold,
+            form.DefaultSuccessThreshold, Validation.Interval);
+        if (form.TlsWarningDays is not (>= 1 and <= 90))
+            ModelState.AddModelError(nameof(form.TlsWarningDays), "Le seuil d'avertissement doit être compris entre 1 et 90 jours.");
         if (!ModelState.IsValid)
             return await EditViewAsync(form, conflict: false, ct);
 

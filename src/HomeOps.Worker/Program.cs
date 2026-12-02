@@ -9,7 +9,9 @@ builder.Services.AddHomeOpsDb();
 builder.Services.AddSingleton(TimeProvider.System);
 // Configuration invalide : arrêt au démarrage, avec la clé en cause.
 var policy = TargetPolicy.From(builder.Configuration);
-builder.Services.AddSingleton(SmtpSettings.From(builder.Configuration));
+var smtp = SmtpSettings.From(builder.Configuration);
+smtp.EnsureSecretReadable();
+builder.Services.AddSingleton(smtp);
 builder.Services.AddSingleton(provider => new ProbeRunner(policy.CheckAsync, provider.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<SmtpMailer>();
 builder.Services.AddHostedService<Worker>();

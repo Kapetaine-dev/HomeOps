@@ -28,13 +28,15 @@ public static class Outbox
 
     /// <summary>
     /// Indisponibilité des courriels (REQ-N06, spec §19.1) : un message en échec ou au résultat incertain depuis 24 h, ou en
-    /// attente depuis plus de 15 minutes. Elle s'affiche dans Réglages et la vue d'ensemble, sans toucher à la disponibilité.
+    /// attente depuis plus de 15 minutes, sans envoi réussi depuis. Elle s'affiche dans Réglages et la vue d'ensemble, sans
+    /// toucher à la disponibilité.
     /// </summary>
-    public static Task<bool> IsFailingAsync(this HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<bool> IsFailingAsync(this HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var (day, stale) = (now.AddDays(-1), now - GiveUpAfter);
-        return db.Notifications.AnyAsync(n => ((n.State == NotificationState.Failed || n.State == NotificationState.Unknown) && n.CreatedAt > day)
-            || (n.State == NotificationState.Pending && n.CreatedAt < stale), ct);
+        var failure = await db.Notifications.Where(n => ((n.State == NotificationState.Failed || n.State == NotificationState.Unknown) && n.CreatedAt > day)
+            || (n.State == NotificationState.Pending && n.CreatedAt < stale)).MaxAsync(n => (DateTimeOffset?)n.CreatedAt, ct);
+        return failure is not null && !await db.Notifications.AnyAsync(n => n.State == NotificationState.Sent && n.CreatedAt > failure, ct);
     }
 
     /// <summary>
@@ -43,7 +45,9 @@ public static class Outbox
     /// </summary>
     public static async Task NotifyResolvedAsync(this HomeOpsDbContext db, Incident incident, ServiceMode mode, DateTimeOffset now, CancellationToken ct)
     {
-        var openings = await db.Notifications.Where(n => n.IncidentId == incident.Id && n.Type == NotificationType.IncidentOpened).ToListAsync(ct);
+        // Verrou : une tentative d'envoi en cours décide d'abord de l'état de l'ouverture (SENT, UNKNOWN ou relance).
+        var openings = await db.Notifications.FromSqlInterpolated(
+            $"SELECT * FROM notification_outbox WHERE incident_id = {incident.Id} AND type = 'INCIDENT_OPENED' FOR UPDATE").ToListAsync(ct);
         foreach (var pending in openings.Where(n => n.State == NotificationState.Pending))
             pending.State = NotificationState.Canceled;
         if (mode == ServiceMode.Normal && openings.Any(n => n.State is NotificationState.Sent or NotificationState.Unknown))
