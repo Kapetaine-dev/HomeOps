@@ -115,7 +115,7 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         var before = new FakeSmtp { Reply = line => line.StartsWith("MAIL") ? "CLOSE" : null };
         await using var beforeServer = new LocalServer(before.HandleAsync);
 
-        Assert.Equal(new Delivery(DeliveryOutcome.Unknown, "SMTP_UNCERTAIN"), await new SmtpMailer(Relay(afterServer.Port)).SendAsync(Mail(), Ct));
+        Assert.Equal(new Delivery(DeliveryOutcome.Unknown, Outbox.Uncertain), await new SmtpMailer(Relay(afterServer.Port)).SendAsync(Mail(), Ct));
         Assert.Equal(new Delivery(DeliveryOutcome.Retry, "SMTP_CONNECTION"), await new SmtpMailer(Relay(beforeServer.Port)).SendAsync(Mail(), Ct));
     }
 
@@ -264,6 +264,51 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         var states = await check.Notifications.AsNoTracking().OrderBy(n => n.Type).Select(n => new { n.Type, n.State }).ToListAsync(Ct);
         Assert.Equal([(NotificationType.IncidentOpened, NotificationState.Sent), (NotificationType.IncidentResolved, NotificationState.Pending)],
             states.Select(s => (s.Type, s.State)));
+    }
+
+    [Theory]
+    [InlineData(null, NotificationState.Sent)]
+    [InlineData("550 5.1.1 inconnu", NotificationState.Unknown)]
+    public async Task An_uncertain_send_is_retried_and_never_ends_as_a_failure(string? secondReply, NotificationState final)
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
+        var (lab, _) = await LabAsync(now);
+        await using var _ = lab;
+        var cut = new FakeSmtp { AfterData = "CLOSE" };
+        await using var cutServer = new LocalServer(cut.HandleAsync);
+
+        await lab.Sender(Relay(cutServer.Port), now).SendDueAsync(Ct);
+        var retried = await ReloadAsync(lab);
+        Assert.Equal((NotificationState.Pending, Outbox.Uncertain, now.AddMinutes(1)), (retried.State, retried.LastError, retried.NextAttemptAt));
+
+        var second = new FakeSmtp { Reply = line => line.StartsWith("RCPT") ? secondReply : null };
+        await using var secondServer = new LocalServer(second.HandleAsync);
+        await lab.Sender(Relay(secondServer.Port), now.AddMinutes(1)).SendDueAsync(Ct);
+
+        var done = await ReloadAsync(lab);
+        Assert.Equal((final, (short)2), (done.State, done.Attempts));
+    }
+
+    [Fact]
+    public async Task A_mail_maybe_sent_ends_unknown_when_its_service_enters_maintenance_or_it_expires()
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
+        var cut = new FakeSmtp { AfterData = "CLOSE" };
+        await using var server = new LocalServer(cut.HandleAsync);
+
+        var (maintenance, _) = await LabAsync(now);
+        await using var _ = maintenance;
+        await maintenance.Sender(Relay(server.Port), now).SendDueAsync(Ct);
+        await using (var db = maintenance.Db())
+            await db.Services.ExecuteUpdateAsync(u => u.SetProperty(s => s.Mode, ServiceMode.Maintenance), Ct);
+        await maintenance.Sender(Relay(server.Port), now.AddMinutes(1)).SendDueAsync(Ct);
+        Assert.Equal((NotificationState.Unknown, Outbox.Uncertain), ((await ReloadAsync(maintenance)).State, (await ReloadAsync(maintenance)).LastError));
+
+        var (expired, _) = await LabAsync(now);
+        await using var __ = expired;
+        await expired.Sender(Relay(server.Port), now).SendDueAsync(Ct);
+        await expired.Sender(Relay(server.Port), now.AddMinutes(15)).SendDueAsync(Ct);
+        Assert.Equal(NotificationState.Unknown, (await ReloadAsync(expired)).State);
     }
 
     [Fact]

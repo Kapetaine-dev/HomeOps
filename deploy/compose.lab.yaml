@@ -19,6 +19,15 @@ x-targets: &targets
   HomeOps__Targets__Denied__0: *back-subnet
   HomeOps__Targets__Denied__1: *proxy-subnet
 
+# Courriels du lab : relais de capture sans TLS, admis seulement avec HomeOps:Environment=lab (spec §9, §18.3).
+x-mail: &mail
+  HomeOps__Environment: lab
+  HomeOps__Smtp__Host: mail
+  HomeOps__Smtp__Port: "1025"
+  HomeOps__Smtp__Mode: None
+  HomeOps__Smtp__From: homeops@lab.homeops.test
+  HomeOps__PublicBaseUrl: https://localhost:8443
+
 x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
   HomeOps__DatabasePasswordFile: /run/secrets/db_app_password
@@ -60,7 +69,7 @@ services:
     <<: *web-image
     profiles: [app]
     environment:
-      <<: [*app-database, *targets]
+      <<: [*app-database, *targets, *mail]
       HomeOps__BootstrapSecretFile: /run/secrets/bootstrap_secret
       HomeOps__KioskSecretFile: /run/secrets/kiosk_secret
       HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
@@ -77,7 +86,7 @@ services:
     build: { context: .., target: worker }
     profiles: [app]
     environment:
-      <<: [*app-database, *targets]
+      <<: [*app-database, *targets, *mail]
     secrets: [db_app_password]
     networks: [back, targets]
     depends_on:
@@ -115,6 +124,18 @@ services:
       targets: { ipv4_address: 172.30.90.10 } # cible du smoke test : TCP 443
     depends_on:
       web: { condition: service_healthy }
+
+  # Relais SMTP de capture (spec §18.3) : messages consultables sur http://localhost:58025 et par son API (smoke test).
+  # Image figée par digest ; construite par l'action « Build docker images » de axllent/mailpit (provenance vérifiée) ;
+  # santé déclarée par l'image (mailpit readyz).
+  mail:
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    profiles: [app]
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:58025:8025"
+    networks: [back]
 
 networks:
   back:

@@ -222,6 +222,20 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task An_opening_maybe_accepted_stops_retrying_and_lets_the_recovery_be_announced()
+    {
+        var lab = await LabAsync();
+        await lab.SequenceAsync("FAIL FAIL FAIL");
+        await using (var db = lab.Db())
+            await db.Notifications.ExecuteUpdateAsync(u => u.SetProperty(n => n.LastError, Outbox.Uncertain).SetProperty(n => n.Attempts, (short)1), Ct);
+
+        await lab.SequenceAsync("PASS PASS");
+
+        Assert.Equal([(NotificationType.IncidentOpened, NotificationState.Unknown), (NotificationType.IncidentResolved, NotificationState.Pending)],
+            (await lab.NotificationsAsync()).Select(n => (n.Type, n.State)));
+    }
+
+    [Fact]
     public async Task No_mail_without_recipient_nor_for_a_recovery_in_maintenance()
     {
         var silent = await LabAsync(recipient: null);

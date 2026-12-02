@@ -63,14 +63,15 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
             return;
         var now = clock.GetUtcNow();
         if (now - notification.CreatedAt >= Outbox.GiveUpAfter)
-            (notification.State, notification.LastError) = (NotificationState.Failed, notification.LastError ?? "EXPIRED");
+            (notification.State, notification.LastError) = (Outbox.Abandoned(notification.LastError, NotificationState.Failed), notification.LastError ?? "EXPIRED");
         else if (!settings.Configured)
-            (notification.State, notification.LastError) = (NotificationState.Failed, "SMTP_NOT_CONFIGURED");
+            (notification.State, notification.LastError) = (Outbox.Abandoned(notification.LastError, NotificationState.Failed),
+                notification.LastError == Outbox.Uncertain ? Outbox.Uncertain : "SMTP_NOT_CONFIGURED");
         else if (await ContentAsync(db, notification, ct) is not { } content)
         {
-            notification.State = NotificationState.Canceled;
-            // Avertissement TLS annulé (mode protégé) : l'épisode redevient notifiable au premier contrôle normal (spec §9).
-            if (notification.Type == NotificationType.TlsWarning)
+            notification.State = Outbox.Abandoned(notification.LastError, NotificationState.Canceled);
+            // Avertissement TLS jamais parti (mode protégé) : l'épisode redevient notifiable au premier contrôle normal (spec §9).
+            if (notification is { Type: NotificationType.TlsWarning, State: NotificationState.Canceled })
                 await db.ProbeStates.Where(s => s.ProbeId == notification.ProbeId)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.TlsNotifiedAt, (DateTimeOffset?)null), ct);
         }
@@ -79,14 +80,14 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
             notification.MessageId = $"<{notification.Id}@{settings.Domain}>";
             var delivery = await mailer.SendAsync(new Mail(notification.Recipient, content.Subject, content.Body, notification.MessageId, now), ct);
             notification.Attempts++;
-            notification.LastError = delivery.Error;
+            // Incertitude gardée jusqu'à un envoi réussi : une tentative a pu être acceptée.
+            notification.LastError = delivery.Outcome != DeliveryOutcome.Sent && notification.LastError == Outbox.Uncertain ? Outbox.Uncertain : delivery.Error;
             var retryAt = notification.Attempts < Outbox.MaxAttempts ? now + Outbox.RetryDelays[notification.Attempts - 1] : (DateTimeOffset?)null;
             (notification.State, notification.NextAttemptAt) = delivery.Outcome switch
             {
                 DeliveryOutcome.Sent => (NotificationState.Sent, notification.NextAttemptAt),
-                DeliveryOutcome.Unknown => (NotificationState.Unknown, notification.NextAttemptAt),
-                DeliveryOutcome.Retry when retryAt - notification.CreatedAt < Outbox.GiveUpAfter => (NotificationState.Pending, retryAt),
-                _ => (NotificationState.Failed, notification.NextAttemptAt),
+                DeliveryOutcome.Retry or DeliveryOutcome.Unknown when retryAt - notification.CreatedAt < Outbox.GiveUpAfter => (NotificationState.Pending, retryAt),
+                _ => (Outbox.Abandoned(notification.LastError, NotificationState.Failed), notification.NextAttemptAt),
             };
             if (delivery.Outcome != DeliveryOutcome.Sent)
                 logger.LogWarning("Courriel {Id} : {Error}, état {State}.", notification.Id, delivery.Error, notification.State);

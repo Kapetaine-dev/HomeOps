@@ -80,8 +80,8 @@ jobs:
           curl -sSfL -o grype.tar.gz https://github.com/anchore/grype/releases/download/v0.122.0/grype_0.122.0_linux_amd64.tar.gz
           echo "e697e6f7224637df87e267e4318cc027feae99a8e1b80280241d32b9ee5d4920  grype.tar.gz" | sha256sum -c -
           tar -xzf grype.tar.gz grype
-      # Toutes les images livrées. Une vulnérabilité critique bloque (REQ-SEC07) ; une exception motivée se déclare
-      # dans .grype.yaml (ignore + raison).
+      # Toutes les images du lab, livrées ou outils (relais de capture). Une vulnérabilité critique bloque (REQ-SEC07) ;
+      # une exception motivée se déclare dans .grype.yaml (ignore + raison).
       - name: SBOM et scan des images
         run: |
           $COMPOSE --profile ops pull --ignore-buildable --quiet

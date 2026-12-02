@@ -17,11 +17,13 @@ public sealed record Mail(string To, string Subject, string Body, string Message
 /// <summary>
 /// Client SMTP minimal (RFC 5321) : STARTTLS ou TLS implicite au certificat vérifié, AUTH PLAIN, un seul destinataire,
 /// corps texte UTF-8 en base64. Il sait si le message a pu être accepté : une coupure après la fin des données donne
-/// UNKNOWN, sans relance automatique ; avant, la tentative peut être refaite sans doublon (spec §9).
+/// UNKNOWN (une relance peut créer un doublon, DEC11) ; avant, la tentative peut être refaite sans doublon (spec §9).
 /// </summary>
 public sealed class SmtpMailer(SmtpSettings settings)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    // Un relais peut analyser le message avant d'accepter : attendre plus longtemps évite un doublon par relance.
+    private static readonly TimeSpan AcceptanceTimeout = TimeSpan.FromMinutes(2);
 
     public async Task<Delivery> SendAsync(Mail mail, CancellationToken stopping)
     {
@@ -62,6 +64,7 @@ public sealed class SmtpMailer(SmtpSettings settings)
             await CommandAsync(stream, "DATA", 354, ct);
             await stream.WriteAsync(Encoding.UTF8.GetBytes(Compose(mail, settings.Sender!)), ct);
             submitted = true;
+            timeout.CancelAfter(AcceptanceTimeout);
             await ReplyAsync(stream, 250, ct);
             try
             {
@@ -79,9 +82,9 @@ public sealed class SmtpMailer(SmtpSettings settings)
         }
         catch (Exception e) when (!stopping.IsCancellationRequested && (e is IOException or SocketException or AuthenticationException or OperationCanceledException))
         {
-            // Après la fin des données, le relais a pu accepter le message avant de couper : statut incertain, pas de relance.
+            // Après la fin des données, le relais a pu accepter le message avant de couper : statut incertain.
             return submitted
-                ? new Delivery(DeliveryOutcome.Unknown, "SMTP_UNCERTAIN")
+                ? new Delivery(DeliveryOutcome.Unknown, Outbox.Uncertain)
                 : new Delivery(DeliveryOutcome.Retry, e switch
                 {
                     AuthenticationException => "SMTP_TLS",
