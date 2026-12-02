@@ -10,4 +10,8 @@
         <span class="badge badge-paused">Suspendu</span>
     }
     <span class="badge @Ui.AvailabilityCss(Model.Status.Availability)" title="@Model.Status.Reason">@Ui.AvailabilityLabel(Model.Status.Availability)</span>
+    @if (Model.Status.CertificateExpiresAt is { } notAfter)
+    {
+        <span class="badge badge-warn">@(Model.Status.CertificateExpired ? "Certificat expiré" : $"Certificat jusqu’au {notAfter:dd/MM/yyyy}")</span>
+    }
 </span>

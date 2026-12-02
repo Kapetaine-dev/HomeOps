@@ -1,0 +1,90 @@
+@model SettingsPage
+@using HomeOps.Data
+@using HomeOps.Data.Monitoring
+@{
+    ViewData["Title"] = "Réglages";
+    var form = Model.Form;
+    var smtp = Model.Smtp;
+    var test = Model.LastTest;
+}
+<div class="page-head">
+    <h1>Réglages</h1>
+    <p>Alertes, valeurs par défaut des sondes et instance</p>
+</div>
+@if (Model.Notice is not null)
+{
+    <p class="alert alert-success" role="status">@Model.Notice</p>
+}
+@if (Model.Error is not null)
+{
+    <p class="alert alert-error" role="alert">@Model.Error</p>
+}
+<div class="columns">
+    <section class="card" aria-labelledby="titre-alertes">
+        <div class="card-head">
+            <h2 id="titre-alertes">Alertes par courriel</h2>
+            <p>Le relais SMTP se règle au déploiement ; seul le destinataire se choisit ici.</p>
+        </div>
+        @if (Model.MailFailing)
+        {
+            <p class="alert alert-warn" role="status">Un courriel a échoué, reste incertain ou attend depuis plus de 15 minutes : vérifiez le relais et le destinataire.</p>
+        }
+        <dl class="facts">
+            <div><dt>Relais SMTP</dt><dd>@(smtp.Configured ? $"{smtp.Host}:{smtp.Port} · {(smtp.Mode switch { SmtpMode.StartTls => "STARTTLS", SmtpMode.Tls => "TLS", _ => "sans TLS (lab)" })}" : "non configuré : aucun courriel ne peut partir")</dd></div>
+            @if (smtp.Configured)
+            {
+                <div><dt>Expéditeur</dt><dd class="mono">@smtp.Sender</dd></div>
+            }
+            <div><dt>Destinataire</dt><dd class="mono">@(form.NotificationEmail ?? "aucun : aucune alerte envoyée")</dd></div>
+            <div>
+                <dt>Dernier test</dt>
+                <dd>
+                    @if (test is null)
+                    {
+                        @:jamais demandé
+                    }
+                    else
+                    {
+                        @(test.State switch
+                        {
+                            NotificationState.Pending => $"demandé le {test.CreatedAt.Local(Model.Zone)}, envoi en cours" + (test.Attempts > 0 ? $" (nouvelle tentative : {Ui.MailError(test.LastError)})" : ""),
+                            NotificationState.Sent => $"accepté par le relais le {test.CreatedAt.Local(Model.Zone)} ; seule la boîte du destinataire confirme la réception",
+                            NotificationState.Unknown => $"résultat incertain le {test.CreatedAt.Local(Model.Zone)} : {Ui.MailError(test.LastError)}",
+                            _ => $"échec le {test.CreatedAt.Local(Model.Zone)} : {Ui.MailError(test.LastError)}",
+                        })
+                    }
+                </dd>
+            </div>
+        </dl>
+        <form method="post" action="/settings/email-test" asp-antiforgery="true" class="actions">
+            <button type="submit" class="btn btn-quiet btn-sm">Envoyer un courriel de test</button>
+        </form>
+    </section>
+    <section class="card" aria-labelledby="titre-reglages">
+        <div class="card-head">
+            <h2 id="titre-reglages">Instance et surveillance</h2>
+            <p>Les défauts s'appliquent aux prochaines sondes ; les sondes existantes gardent leur configuration.</p>
+        </div>
+        @if (Model.Conflict)
+        {
+            <partial name="_Conflict" model='("Les réglages ont été modifiés", "/settings")' />
+        }
+        <form method="post" action="/settings" asp-antiforgery="true">
+            <input type="hidden" name="Version" value="@form.Version">
+            <partial name="_Field" model='new Field("NotificationEmail", "Destinataire des alertes", "email", Value: form.NotificationEmail, MaxLength: 254, Required: false, Help: "Vide : aucune alerte.")' />
+            <partial name="_Field" model='new Field("Timezone", "Fuseau horaire", Value: form.Timezone, MaxLength: 64, Help: "Identifiant IANA, par exemple Europe/Paris : dates des écrans et des courriels.")' />
+            <partial name="_Field" model='new Field("DefaultIntervalSeconds", "Intervalle par défaut (secondes)", Kind: FieldKind.Number, Value: form.DefaultIntervalSeconds?.ToString(), Min: 30, Max: 3600, Help: "Sondes HTTP et TCP : 30 à 3600 s. Les sondes TLS gardent 24 h.")' />
+            <partial name="_Field" model='new Field("DefaultTimeoutSeconds", "Délai par défaut (secondes)", Kind: FieldKind.Number, Value: form.DefaultTimeoutSeconds?.ToString(), Min: 1, Max: 15, Help: "1 à 15 s, inférieur à l’intervalle.")' />
+            <partial name="_Field" model='new Field("DefaultFailThreshold", "Échecs avant incident", Kind: FieldKind.Number, Value: form.DefaultFailThreshold?.ToString(), Min: 1, Max: 10)' />
+            <partial name="_Field" model='new Field("DefaultSuccessThreshold", "Réussites avant rétablissement", Kind: FieldKind.Number, Value: form.DefaultSuccessThreshold?.ToString(), Min: 1, Max: 10)' />
+            <partial name="_Field" model='new Field("TlsWarningDays", "Avertissement de certificat (jours)", Kind: FieldKind.Number, Value: form.TlsWarningDays?.ToString(), Min: 1, Max: 90, Help: "Alerte quand la validité restante passe sous ce seuil, une fois par épisode, jusqu’au renouvellement.")' />
+            <label class="check">
+                <input type="checkbox" name="ReduceMotion" value="true" checked="@form.ReduceMotion">
+                <span>Réduire les animations pour toutes les vues, kiosque compris</span>
+            </label>
+            <div class="actions">
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+            </div>
+        </form>
+    </section>
+</div>

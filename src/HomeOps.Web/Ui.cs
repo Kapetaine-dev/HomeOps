@@ -29,6 +29,7 @@ public static class Ui
     public const string Edit = "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 6.5l3 3";
     public const string Back = "M15 18l-6-6 6-6";
     public const string Alert = "M12 4l9 16H3zM12 10v4M12 17h.01";
+    public const string Sliders = "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4";
 
     /// <summary>Vignette d'un service (spec §12.5) : initiales et teinte locale déterministe, sans image externe.</summary>
     public static (string Initials, int Tint) Tile(string name)
@@ -85,6 +86,20 @@ public static class Ui
     public static string ActiveIncidents(int count) => count switch
     {
         0 => "Aucun incident actif", 1 => "1 incident actif", _ => $"{count} incidents actifs",
+    };
+
+    /// <summary>Motif d'échec d'un courriel, d'après son code nettoyé.</summary>
+    public static string MailError(string? code) => code switch
+    {
+        "SMTP_NOT_CONFIGURED" => "aucun relais SMTP configuré au déploiement",
+        "EXPIRED" => "abandonné après 15 minutes sans envoi",
+        "SMTP_CONNECTION" => "relais SMTP injoignable",
+        "SMTP_TLS" => "négociation TLS avec le relais impossible",
+        "SMTP_TIMEOUT" => "délai dépassé avec le relais",
+        "SMTP_UNCERTAIN" => "connexion coupée après l'envoi : le relais a pu accepter le message",
+        "SMTP_SECRET" => "secret SMTP illisible",
+        { } smtp when smtp.StartsWith("SMTP_") => $"refus du relais (code {smtp[5..]})",
+        _ => "erreur",
     };
 
     public static string OutcomeCss(ProbeOutcome outcome) => outcome switch

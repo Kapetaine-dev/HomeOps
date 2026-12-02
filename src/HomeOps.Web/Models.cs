@@ -64,9 +64,26 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
     Service? Selected, Maintenance? Maintenance, IReadOnlyList<Probe> Probes, string Tab, DateTimeOffset Now, TimeZoneInfo Zone,
     IReadOnlyDictionary<Guid, ProbeResult> LastResults, string? Error = null, string? Notice = null);
 
-/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker.</summary>
+/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker et courriels.</summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
-    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, DateTimeOffset Now, TimeZoneInfo Zone);
+    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone);
+
+/// <summary>Réglages de l'instance modifiables dans l'interface (spec §12.1, REG-01 à REG-03) ; le relais SMTP reste au déploiement.</summary>
+public sealed class SettingsForm
+{
+    public string? NotificationEmail { get; set; }
+    public string? Timezone { get; set; }
+    public bool ReduceMotion { get; set; }
+    public int? DefaultIntervalSeconds { get; set; }
+    public int? DefaultTimeoutSeconds { get; set; }
+    public int? DefaultFailThreshold { get; set; }
+    public int? DefaultSuccessThreshold { get; set; }
+    public int? TlsWarningDays { get; set; }
+    public uint Version { get; set; }
+}
+
+public sealed record SettingsPage(SettingsForm Form, SmtpSettings Smtp, Notification? LastTest, bool MailFailing, TimeZoneInfo Zone,
+    bool Conflict = false, string? Notice = null, string? Error = null);
 
 public sealed record IncidentRow(Incident Incident, Guid ServiceId, string ServiceName, string ProbeName);
 
@@ -111,6 +128,23 @@ public sealed record ProbeEditPage(Guid ServiceId, string ServiceName, Guid? Id,
 
 public static class Validation
 {
+    public static readonly (int Min, int Max) Interval = (30, 3_600);
+    public static readonly (int Min, int Max) TlsInterval = (3_600, 86_400);
+
+    /// <summary>Intervalle, délai et seuils d'une sonde ou de leurs défauts (« Default… »), aux bornes du §7.2 et du MPD.</summary>
+    public static void ProbeTiming(this ModelStateDictionary state, string prefix, int? interval, int? timeout, int? fail, int? success,
+        (int Min, int Max) bounds)
+    {
+        if (interval is not { } i || i < bounds.Min || i > bounds.Max)
+            state.AddModelError($"{prefix}IntervalSeconds", $"L'intervalle doit être compris entre {bounds.Min} et {bounds.Max} secondes.");
+        if (timeout is not (>= 1 and <= 15) || timeout >= interval)
+            state.AddModelError($"{prefix}TimeoutSeconds", "Le délai doit être compris entre 1 et 15 secondes, et inférieur à l'intervalle.");
+        if (fail is not (>= 1 and <= 10))
+            state.AddModelError($"{prefix}FailThreshold", "Le seuil d'échecs doit être compris entre 1 et 10.");
+        if (success is not (>= 1 and <= 10))
+            state.AddModelError($"{prefix}SuccessThreshold", "Le seuil de réussites doit être compris entre 1 et 10.");
+    }
+
     /// <summary>Nom d'un service ou d'une sonde : 1 à 80 caractères, sans espaces de bord (spec §6.1).</summary>
     public static string Name(this ModelStateDictionary state, string? value)
     {

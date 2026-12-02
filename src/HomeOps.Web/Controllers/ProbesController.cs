@@ -197,22 +197,14 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
         var sni = type == ProbeType.Tls && !string.IsNullOrWhiteSpace(form.Sni) ? form.Sni.Trim() : null;
         if (sni is not null && (sni.Length > 253 || Uri.CheckHostName(sni) != UriHostNameType.Dns))
             ModelState.AddModelError(nameof(form.Sni), "Le nom SNI doit être un nom d'hôte de 253 caractères au plus.");
-        var (min, max) = type == ProbeType.Tls ? (3_600, 86_400) : (30, 3_600);
         var interval = form.IntervalSeconds ?? (type == ProbeType.Tls ? TlsDefaultInterval : settings.DefaultIntervalSeconds);
-        if (interval < min || interval > max)
-            ModelState.AddModelError(nameof(form.IntervalSeconds), $"L'intervalle doit être compris entre {min} et {max} secondes.");
         var timeout = form.TimeoutSeconds ?? settings.DefaultTimeoutSeconds;
-        if (timeout is < 1 or > 15 || timeout >= interval)
-            ModelState.AddModelError(nameof(form.TimeoutSeconds), "Le délai doit être compris entre 1 et 15 secondes, et inférieur à l'intervalle.");
+        var fail = form.FailThreshold ?? settings.DefaultFailThreshold;
+        var success = form.SuccessThreshold ?? settings.DefaultSuccessThreshold;
+        ModelState.ProbeTiming("", interval, timeout, fail, success, type == ProbeType.Tls ? Validation.TlsInterval : Validation.Interval);
         var expected = http ? form.ExpectedStatus ?? 200 : (int?)null;
         if (expected is < 100 or > 599)
             ModelState.AddModelError(nameof(form.ExpectedStatus), "Le statut attendu doit être compris entre 100 et 599.");
-        var fail = form.FailThreshold ?? settings.DefaultFailThreshold;
-        var success = form.SuccessThreshold ?? settings.DefaultSuccessThreshold;
-        if (fail is < 1 or > 10)
-            ModelState.AddModelError(nameof(form.FailThreshold), "Le seuil d'échecs doit être compris entre 1 et 10.");
-        if (success is < 1 or > 10)
-            ModelState.AddModelError(nameof(form.SuccessThreshold), "Le seuil de réussites doit être compris entre 1 et 10.");
         // TCP et TLS : hôte enregistré sans crochets, comme il est joint.
         return ModelState.IsValid
             ? new ProbeValues(name, type, http ? form.Target!.Trim() : address!.Host, http ? null : form.Port, sni, interval, timeout,

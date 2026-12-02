@@ -32,7 +32,9 @@ services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount
 services.AddScoped<Sessions>();
 services.AddScoped<LoginGuard>();
 services.AddScoped<Appearance>();
-services.AddSingleton(TargetPolicy.From(builder.Configuration)); // configuration invalide : arrêt au démarrage
+// Configuration invalide : arrêt au démarrage, avec la clé en cause.
+services.AddSingleton(TargetPolicy.From(builder.Configuration));
+services.AddSingleton(SmtpSettings.From(builder.Configuration));
 services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)

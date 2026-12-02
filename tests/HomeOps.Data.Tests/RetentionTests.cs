@@ -28,13 +28,20 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         {
             Id = Guid.NewGuid(), ProbeId = probe.Id, IdempotencyKey = Guid.NewGuid(), RequestedAt = now - age, State = state,
         };
+        Notification Mail(TimeSpan age, NotificationState state) => new()
+        {
+            Id = Guid.NewGuid(), EventKey = $"test:{Guid.NewGuid()}", Recipient = "admin@example.com", Type = NotificationType.Test, State = state,
+            NextAttemptAt = now, CreatedAt = now - age,
+        };
         db.AddRange(service, probe, Result(TimeSpan.FromDays(31)), Result(TimeSpan.FromDays(30.5)), Result(TimeSpan.FromDays(29)),
-            Request(TimeSpan.FromDays(31), CheckRequestState.Done), Request(TimeSpan.FromDays(1), CheckRequestState.Done));
+            Request(TimeSpan.FromDays(31), CheckRequestState.Done), Request(TimeSpan.FromDays(1), CheckRequestState.Done),
+            Mail(TimeSpan.FromDays(31), NotificationState.Sent), Mail(TimeSpan.FromDays(31), NotificationState.Pending), Mail(TimeSpan.FromDays(1), NotificationState.Failed));
         await db.SaveChangesAsync(ct);
 
         Assert.Equal(2, await db.PurgeAsync(now, ct));
 
         Assert.Equal(now - TimeSpan.FromDays(29), await db.ProbeResults.Select(r => r.ObservedAt).SingleAsync(ct));
         Assert.Equal(now - TimeSpan.FromDays(1), await db.CheckRequests.Select(r => r.RequestedAt).SingleAsync(ct));
+        Assert.Equal([NotificationState.Pending, NotificationState.Failed], await db.Notifications.OrderBy(n => n.CreatedAt).Select(n => n.State).ToListAsync(ct));
     }
 }
