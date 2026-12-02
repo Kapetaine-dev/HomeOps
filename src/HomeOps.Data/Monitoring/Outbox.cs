@@ -11,6 +11,10 @@ namespace HomeOps.Data.Monitoring;
 public static class Outbox
 {
     public const string Uncertain = "SMTP_UNCERTAIN";
+
+    /// <summary>État d'un courriel arrêté sans envoi réussi : UNKNOWN s'il a pu partir, sinon l'état prévu (échec, annulation).</summary>
+    public static NotificationState Abandoned(string? lastError, NotificationState otherwise) =>
+        lastError == Uncertain ? NotificationState.Unknown : otherwise;
     public const int MaxAttempts = 3;
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(15);
@@ -53,7 +57,7 @@ public static class Outbox
         var openings = await db.Notifications.FromSqlInterpolated(
             $"SELECT * FROM notification_outbox WHERE incident_id = {incident.Id} AND type = 'INCIDENT_OPENED' FOR UPDATE").ToListAsync(ct);
         foreach (var pending in openings.Where(n => n.State == NotificationState.Pending))
-            pending.State = pending.LastError == Uncertain ? NotificationState.Unknown : NotificationState.Canceled;
+            pending.State = Abandoned(pending.LastError, NotificationState.Canceled);
         if (mode == ServiceMode.Normal && openings.Any(n => n.State is NotificationState.Sent or NotificationState.Unknown))
             await db.EnqueueAsync(NotificationType.IncidentResolved, $"incident-resolved:{incident.Id}", now, ct, incidentId: incident.Id);
     }

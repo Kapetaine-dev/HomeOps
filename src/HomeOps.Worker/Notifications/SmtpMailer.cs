@@ -22,6 +22,8 @@ public sealed record Mail(string To, string Subject, string Body, string Message
 public sealed class SmtpMailer(SmtpSettings settings)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    // Un relais peut analyser le message avant d'accepter : attendre plus longtemps évite un doublon par relance.
+    private static readonly TimeSpan AcceptanceTimeout = TimeSpan.FromMinutes(2);
 
     public async Task<Delivery> SendAsync(Mail mail, CancellationToken stopping)
     {
@@ -62,6 +64,7 @@ public sealed class SmtpMailer(SmtpSettings settings)
             await CommandAsync(stream, "DATA", 354, ct);
             await stream.WriteAsync(Encoding.UTF8.GetBytes(Compose(mail, settings.Sender!)), ct);
             submitted = true;
+            timeout.CancelAfter(AcceptanceTimeout);
             await ReplyAsync(stream, 250, ct);
             try
             {

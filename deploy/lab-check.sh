@@ -59,10 +59,13 @@ smoke)
         --data-urlencode "DefaultIntervalSeconds=60" --data-urlencode "DefaultTimeoutSeconds=5" --data-urlencode "DefaultFailThreshold=3" \
         --data-urlencode "DefaultSuccessThreshold=2" --data-urlencode "TlsWarningDays=30" --data-urlencode "Version=$version" \
         --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings")" 302
-    check "courriel de test demandé" "$(status --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" 302
-    for _ in $(seq 30); do curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -q 'TEST : courriel de test' && break; sleep 1; done
-    check "courriel de test reçu par le relais" "$(curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -c 'TEST : courriel de test')" 1
+    check "courriel de test demandé" "$(web -o /dev/null -w '%{redirect_url}' --data-urlencode "__RequestVerificationToken=$(token /settings)" \
+        "$base/settings/email-test")" "$base/settings?notice=test-queued"
+    # SENT n'est écrit qu'après l'accusé du relais : le message est alors déjà capturé.
+    for _ in $(seq 30); do [ "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" = SENT ] && break; sleep 1; done
     check "courriel marqué envoyé" "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" SENT
+    check "courriel reçu une fois par le relais" \
+        "$(curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -o 'TEST : courriel de test' | wc -l | tr -d ' ')" 1
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"

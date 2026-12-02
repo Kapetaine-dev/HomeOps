@@ -168,9 +168,10 @@ public sealed class ProbesController(HomeOpsDbContext db, TimeProvider clock, Ta
     private IQueryable<Incident> ActiveIncident(Guid probeId) => db.Incidents.FromSqlInterpolated(
         $"SELECT * FROM incident WHERE probe_id = {probeId} AND status IN ('OPEN', 'ACKNOWLEDGED') FOR UPDATE");
 
+    /// <summary>Annule les courriels non expédiés ; un courriel peut-être parti s'arrête en UNKNOWN, sans relance (spec §9).</summary>
     private Task<int> CancelPendingAsync(System.Linq.Expressions.Expression<Func<Notification, bool>> which, CancellationToken ct) =>
-        db.Notifications.Where(n => n.State == NotificationState.Pending).Where(which)
-            .ExecuteUpdateAsync(u => u.SetProperty(n => n.State, NotificationState.Canceled), ct);
+        db.Notifications.Where(n => n.State == NotificationState.Pending).Where(which).ExecuteUpdateAsync(u => u.SetProperty(n => n.State,
+            n => n.LastError == Outbox.Uncertain ? NotificationState.Unknown : NotificationState.Canceled), ct);
 
     private static void Apply(Probe probe, ProbeValues v)
     {

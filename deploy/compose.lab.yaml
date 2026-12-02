@@ -13,6 +13,12 @@ x-back-subnet: &back-subnet 172.30.88.0/24
 
 # Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
 # « cibles » du lab, port 443 seul ; les réseaux de HomeOps restent refusés même si une plage plus large est autorisée.
+x-targets: &targets
+  HomeOps__Targets__Networks__0: 172.30.90.0/24
+  HomeOps__Targets__Ports__0: "443"
+  HomeOps__Targets__Denied__0: *back-subnet
+  HomeOps__Targets__Denied__1: *proxy-subnet
+
 # Courriels du lab : relais de capture sans TLS, admis seulement avec HomeOps:Environment=lab (spec §9, §18.3).
 x-mail: &mail
   HomeOps__Environment: lab
@@ -21,12 +27,6 @@ x-mail: &mail
   HomeOps__Smtp__Mode: None
   HomeOps__Smtp__From: homeops@lab.homeops.test
   HomeOps__PublicBaseUrl: https://localhost:8443
-
-x-targets: &targets
-  HomeOps__Targets__Networks__0: 172.30.90.0/24
-  HomeOps__Targets__Ports__0: "443"
-  HomeOps__Targets__Denied__0: *back-subnet
-  HomeOps__Targets__Denied__1: *proxy-subnet
 
 x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
@@ -126,17 +126,16 @@ services:
       web: { condition: service_healthy }
 
   # Relais SMTP de capture (spec §18.3) : messages consultables sur http://localhost:58025 et par son API (smoke test).
-  # Image figée par digest ; construite par l'action « Build docker images » de axllent/mailpit (provenance vérifiée).
+  # Image figée par digest ; construite par l'action « Build docker images » de axllent/mailpit (provenance vérifiée) ;
+  # santé déclarée par l'image (mailpit readyz).
   mail:
     image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     profiles: [app]
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
     ports:
       - "127.0.0.1:58025:8025"
     networks: [back]
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      retries: 10
 
 networks:
   back:

@@ -172,7 +172,7 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         });
         db.Notifications.Add(new Notification
         {
-            Id = Guid.NewGuid(), EventKey = $"tls:{probe.Id}", Recipient = "admin@example.com", Type = NotificationType.TlsWarning,
+            Id = Guid.NewGuid(), EventKey = $"tls:{probe.Id}", Recipient = "admin@example.com", Type = NotificationType.TlsWarning, LastError = "SMTP_UNCERTAIN",
             ProbeId = probe.Id, State = NotificationState.Pending, NextAttemptAt = now, CreatedAt = now,
         });
         await db.ProbeStates.Where(s => s.ProbeId == probe.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.FailStreak, 3), Ct);
@@ -194,7 +194,9 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         var closed = await db.Incidents.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((IncidentStatus.Closed, ClosureReason.ConfigurationReplaced, "https://192.0.2.20/"),
             (closed.Status, closed.ClosureReason, closed.TargetSnapshot));
-        Assert.All(await db.Notifications.Select(n => n.State).ToListAsync(Ct), s => Assert.Equal(NotificationState.Canceled, s));
+        // Non expédiée : annulée ; peut-être partie (tentative incertaine) : arrêtée en UNKNOWN, sans relance.
+        Assert.Equal([(NotificationType.IncidentOpened, NotificationState.Canceled), (NotificationType.TlsWarning, NotificationState.Unknown)],
+            (await db.Notifications.OrderBy(n => n.Type).Select(n => new { n.Type, n.State }).ToListAsync(Ct)).Select(n => (n.Type, n.State)));
         var replaced = await db.Probes.AsNoTracking().SingleAsync(Ct);
         Assert.Equal(("https://192.0.2.21/", 2), (replaced.Target, replaced.Revision));
         var state = await db.ProbeStates.AsNoTracking().SingleAsync(Ct);

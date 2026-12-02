@@ -63,14 +63,15 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
             return;
         var now = clock.GetUtcNow();
         if (now - notification.CreatedAt >= Outbox.GiveUpAfter)
-            (notification.State, notification.LastError) = (Final(notification.LastError), notification.LastError ?? "EXPIRED");
+            (notification.State, notification.LastError) = (Outbox.Abandoned(notification.LastError, NotificationState.Failed), notification.LastError ?? "EXPIRED");
         else if (!settings.Configured)
-            (notification.State, notification.LastError) = (NotificationState.Failed, "SMTP_NOT_CONFIGURED");
+            (notification.State, notification.LastError) = (Outbox.Abandoned(notification.LastError, NotificationState.Failed),
+                notification.LastError == Outbox.Uncertain ? Outbox.Uncertain : "SMTP_NOT_CONFIGURED");
         else if (await ContentAsync(db, notification, ct) is not { } content)
         {
-            notification.State = NotificationState.Canceled;
-            // Avertissement TLS annulé (mode protégé) : l'épisode redevient notifiable au premier contrôle normal (spec §9).
-            if (notification.Type == NotificationType.TlsWarning)
+            notification.State = Outbox.Abandoned(notification.LastError, NotificationState.Canceled);
+            // Avertissement TLS jamais parti (mode protégé) : l'épisode redevient notifiable au premier contrôle normal (spec §9).
+            if (notification is { Type: NotificationType.TlsWarning, State: NotificationState.Canceled })
                 await db.ProbeStates.Where(s => s.ProbeId == notification.ProbeId)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.TlsNotifiedAt, (DateTimeOffset?)null), ct);
         }
@@ -86,7 +87,7 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
             {
                 DeliveryOutcome.Sent => (NotificationState.Sent, notification.NextAttemptAt),
                 DeliveryOutcome.Retry or DeliveryOutcome.Unknown when retryAt - notification.CreatedAt < Outbox.GiveUpAfter => (NotificationState.Pending, retryAt),
-                _ => (Final(notification.LastError), notification.NextAttemptAt),
+                _ => (Outbox.Abandoned(notification.LastError, NotificationState.Failed), notification.NextAttemptAt),
             };
             if (delivery.Outcome != DeliveryOutcome.Sent)
                 logger.LogWarning("Courriel {Id} : {Error}, état {State}.", notification.Id, delivery.Error, notification.State);
@@ -94,10 +95,6 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
-
-    /// <summary>Fin sans envoi réussi : UNKNOWN si une tentative a pu être acceptée, FAILED sinon.</summary>
-    private static NotificationState Final(string? lastError) =>
-        lastError == Outbox.Uncertain ? NotificationState.Unknown : NotificationState.Failed;
 
     /// <summary>Contenu du courriel, ou null si son contexte est devenu obsolète.</summary>
     private async Task<Content?> ContentAsync(HomeOpsDbContext db, Notification notification, CancellationToken ct)
