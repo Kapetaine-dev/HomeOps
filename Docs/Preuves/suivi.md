@@ -5,9 +5,9 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 
 ## Méthode et outils
 
-- **Méthode** : lots du plan de livraison (spec §21.3), découpés en étapes ; une branche et une pull request par étape ;
-  tests automatisés, revue indépendante dont les défauts sont corrigés avant fusion ; CI verte obligatoire ; fusion en un
-  seul commit avec l'accord du commanditaire ; version à la fin de chaque lot.
+- **Méthode** : lots du plan de livraison (spec §21.3), découpés en étapes ; depuis la fin du lot L1, une branche et une
+  pull request par étape ; tests automatisés, revue indépendante dont les défauts sont corrigés avant fusion ; CI verte
+  obligatoire ; fusion en un seul commit avec l'accord du commanditaire ; version à la fin de chaque lot.
 - **Outils** : GitHub (dépôt, pull requests, Actions, Dependabot, ruleset de `main`, secret scanning) ; .NET 10,
   PostgreSQL 17, Docker Desktop et Compose pour le lab ; Claude Code comme assistant de développement et pour les revues
   indépendantes par agents ; ce registre de preuves dans le dépôt.
@@ -16,8 +16,8 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 
 | Lot / étape | Début | Fin | Livraison | Recettes |
 |---|---|---|---|---|
-| L0 Conception (périmètre, spec v1.0 à v1.7, MCD, MLD, MPD) | 2026-09-28 | 2026-11-30 | Spec v1.7 figée | — |
-| L1 Fondation : solution, modèle, comptes et sessions | 2026-11-30 | 2026-11-30 | commits `387fb8e` à `d37cf46` | REC01–REC04 |
+| L0 Conception (périmètre, spec v1.0 à v1.6, MCD, MLD, MPD) | 2026-09-28 | 2026-11-04 | spec v1.6, `0e249c4` | — |
+| L1 Fondation : solution, modèle, comptes et sessions ; spec v1.7 et MPD v1.2 finalisés | 2026-11-30 | 2026-11-30 | commits `387fb8e` à `d37cf46` | REC01–REC04 |
 | L1 Fondation : images, CI, sauvegarde et restauration | 2026-12-01 | 2026-12-01 | commits `a9c3387` à `270dced` | — |
 | Socle visuel | 2026-12-01 | 2026-12-01 | `d6f9bbd`, `f97ea02` | — |
 | Processus : branches, PR, `main` protégé | 2026-12-01 | 2026-12-01 | PR #3 · **version 0.1.0** | — |
@@ -35,11 +35,12 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 
 | Indicateur | 0.1.0 | 0.2.0 | Cible |
 |---|---|---|---|
-| Recettes vertes (sur 36) | 4 | 13 | 36 à la version 1.0.0 |
+| Recettes vertes (sur 36) | 4 | 12 | 36 à la version 1.0.0 |
 | Méthodes de test automatisé | 34 | 110 (147 cas) | croissance à chaque étape |
 | Pull requests fusionnées avec CI verte (cumul) | 2 sur 2 | 8 sur 8 | 100 % |
-| Anomalies trouvées avant fusion | 9 | 23 | toutes corrigées avant fusion |
+| Exécutions CI en échec sur `main` | 2 (`54082ae`, `d6f9bbd`) | 0 | 0, garanti par la protection de `main` |
+| Anomalies consignées et corrigées (par version) | 9, présentes sur `main` | 23, toutes avant fusion | corrigées avant fusion |
 | Anomalies P1 ouvertes | 0 | 0 | 0 |
-| Anomalies livrées en production | — | — | aucun déploiement réel à ce jour |
-| Durée de l'exercice de restauration (CI) | 13–14 s | 20–24 s | RTO 60 min (DEC13) |
-| Vulnérabilité critique dans les images | 0 | 0 | 0 (bloquant en CI) |
+| Anomalies en production | — | — | aucun déploiement réel à ce jour |
+| Durée de l'exercice de restauration (CI) | 13 s | 13–14 s | RTO 60 min (DEC13) |
+| Vulnérabilités critiques des images | 0 non traitée, 2 exceptions motivées | 0 non traitée, 2 exceptions motivées | 0 non traitée (bloquant en CI) ; exceptions dans `.grype.yaml` |

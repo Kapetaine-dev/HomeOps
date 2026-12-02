@@ -1,19 +1,21 @@
 # Journal des versions
 
-Versions déployées de HomeOps (C4.3.2), distinct de l'historique de révision de la spécification. Chaque version
-indique sa date, son commit sur `main`, ses migrations, les recettes couvertes et les correctifs, avec le renvoi aux
-fiches d'anomalie ([Docs/Preuves/anomalies.md](Docs/Preuves/anomalies.md)). Les images sont reconstruites et scannées
-par la CI à chaque version ; elles ne sont pas publiées sur un registre.
+Versions livrées de HomeOps (C4.3.2), fusionnées sur `main` et taguées ; distinct de l'historique de révision de la
+spécification. Chaque version indique sa date, son commit, ses migrations, les recettes couvertes, les correctifs (avec
+renvoi aux fiches d'anomalie, [Docs/Preuves/anomalies.md](Docs/Preuves/anomalies.md)), ses limites et son retour arrière.
+Les images de base sont figées par digest ; les images HomeOps sont reconstruites et scannées par la CI à chaque version,
+sans publication sur un registre : aucun digest d'image livrée à ce jour.
 
 ## [Non publié]
 
 - Registre des preuves de certification, journal des versions, registre des anomalies, cahier de recette, journal des
   décisions et suivi du projet ; modèle de ticket d'anomalie.
+- Test du remplacement de cible pour un incident OPEN, en plus d'ACKNOWLEDGED (REC05).
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 
-Commit `ba54cc0` · migrations : aucune nouvelle (schéma `20261130183328_AuditAnonymousActor`) · recettes REC05 à REC16 ·
-110 méthodes de test (147 cas), CI verte.
+Commit `ba54cc0` · migrations : aucune nouvelle (schéma `20261130183328_AuditAnonymousActor`) · recettes REC05 à REC16
+(REC06, REC07, REC11 et REC15 partielles) · 110 méthodes de test (147 cas), CI verte.
 
 **Ajouts**
 - Inventaire : 20 services au plus, 3 sondes par service, nom unique, suppression en cascade confirmée par le nom (#4).
@@ -30,8 +32,14 @@ Commit `ba54cc0` · migrations : aucune nouvelle (schéma `20261130183328_AuditA
 
 **Correctifs** (trouvés par les revues indépendantes et les essais, avant fusion) : ANO-010 à ANO-032.
 
-**Compatibilité** : configuration nouvelle `HomeOps:Targets`, `HomeOps:Smtp`, `HomeOps:PublicBaseUrl` (manuel de
-déploiement à venir) ; aucune migration de données.
+**Compatibilité** : configuration nouvelle `HomeOps:Targets`, `HomeOps:Smtp`, `HomeOps:PublicBaseUrl`,
+`HomeOps:InstanceName`, `HomeOps:Environment` (manuel de déploiement à venir) ; aucune migration de données.
+
+**Limites** : pas encore de pilotage Docker, d'énergie ni de kiosque complet ; autorité privée du homelab à ajouter au
+magasin de confiance du worker (REQ-P02).
+
+**Retour arrière** : schéma identique à 0.1.0, retour à l'image 0.1.0 sans restauration ; les données de surveillance
+créées depuis restent en base.
 
 ## [0.1.0] — 2026-12-01 — Lot L1 « Fondation »
 
@@ -41,13 +49,18 @@ Commit `c6fe242` · migrations `20261130143948_Initial`, `20261130183328_AuditAn
 **Ajouts**
 - Solution .NET 10, modèle EF Core identique au MPD (vérifié par test), comptes de base distincts.
 - Initialisation unique, connexion, verrouillage, sessions révocables, kiosque, récupération locale du compte.
-- Images web, worker et backup figées par digest ; commande de migration ; santé `live` et `ready`.
+- Images web, worker et backup construites sur des bases figées par digest ; commande de migration ; santé `live` et
+  `ready`.
 - Lab Docker Compose derrière un reverse proxy HTTPS ; sauvegarde chiffrée (age) et restauration éprouvée.
 - CI : compilation, tests, CodeQL, images, SBOM, scan Grype, lab, smoke test et exercice de restauration.
 - Socle visuel « HomeOps Organique » : thèmes clair, sombre et rouge, composants, écrans du L1.
 - Processus : branches, pull requests, `main` protégé, fusion en un seul commit avec CI verte (#3).
 
 **Correctifs** : ANO-001 à ANO-009.
+
+**Limites** : interface limitée au compte, aux réglages d'apparence et au kiosque vide ; pas de surveillance.
+
+**Retour arrière** : première version ; reprise par restauration d'une sauvegarde.
 
 [Non publié]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.1.0...v0.2.0

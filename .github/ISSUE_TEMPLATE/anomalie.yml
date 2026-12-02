@@ -2,13 +2,13 @@
 name: Anomalie
 description: Signaler un comportement incorrect de HomeOps
 title: "Anomalie : "
-labels: [anomalie]
+labels: [bug]
 body:
   - type: input
     id: version
     attributes:
       label: Version et environnement
-      description: Version (pied de page ou CHANGELOG), lab ou réel, navigateur si l'interface est en cause.
+      description: Version (CHANGELOG) ou commit, lab ou réel, navigateur si l'interface est en cause.
       placeholder: 0.2.0, lab Docker Compose, Firefox 140
     validations:
       required: true

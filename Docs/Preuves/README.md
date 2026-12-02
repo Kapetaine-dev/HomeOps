@@ -24,7 +24,7 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 | Parties prenantes, analyse de la demande, objectifs et enjeux | P01, P02 | Dossier §2.1–2.3, spec §2 | fait |
 | Opportunités et menaces | P04 | Dossier §2.5–2.6 | fait |
 | Démarche d'audit, diagnostic de l'existant | P03 | Dossier §2.4 | fait |
-| Cartographie des risques, référentiel d'évaluation et de suivi, indicateurs de contrôle | P05 | Dossier §2.7, spec §21.2 ; suivi des incidents de projet dans [anomalies.md](anomalies.md) | fait |
+| Cartographie des risques, référentiel d'évaluation et de suivi, indicateurs de contrôle | P05 | Dossier §2.7, spec §21.2 | fait |
 | Méthode de recherche, sources et outils de veille | P06 | Dossier §2.8 | fait |
 | Étude comparative des solutions | P06 | Dossier §2.8, spec §4.3 | fait |
 | Ressources, cahier des charges fonctionnel, charge, coûts, budget | P01, P07 | Dossier §2.9, spec | fait |
@@ -35,14 +35,15 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 
 | Livrable attendu | Pièce | Emplacement | État |
 |---|---|---|---|
-| Protocoles d'intégration et de déploiement continus | P09 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [CLAUDE.md](../../CLAUDE.md), ruleset de `main` | fait |
+| Protocole d'intégration continue | P09 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [CLAUDE.md](../../CLAUDE.md), ruleset de `main` | fait |
+| Protocole de déploiement continu | P09, P14 | Lab éphémère déployé et contrôlé à chaque PR (smoke test, restauration) | en cours : promotion vers un environnement réel à documenter (manuel de mise à jour) |
 | Critères de qualité et de performance | P10, P12 | CI (tests, CodeQL, Grype) ; couverture et mesures de performance | en cours : couverture de code, mesures en L5 |
 | Architecture maintenable, frameworks et paradigmes | P08, P10 | `src/`, spec §3–4 | fait |
 | Présentation d'un prototype | P01, P10 | Design « HomeOps Organique », écrans livrés | fait |
-| Jeu de tests unitaires couvrant une fonctionnalité | P11 | `tests/` (ex. `ObservationTests`, REC12) | fait |
+| Jeu de tests unitaires couvrant une fonctionnalité | P11 | Unitaires : `TargetTests`, `SmtpSettingsTests` ; intégration sur PostgreSQL réel : `ObservationTests` (REC12) | fait ; tests unitaires purs à renforcer |
 | Mesures de sécurité | P12 | Spec §15 ; politique réseau, sessions, CSP, CodeQL, Grype ; fiche ANO-016 | en cours : synthèse OWASP en L5 |
 | Accessibilité | P12 | Contrastes, focus, textes d'état ; audit RGAA | en cours : audit RGAA en L4–L5 |
-| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md), tags `v0.1.0`, `v0.2.0` | fait |
+| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md) ; tags `v0.1.0`, `v0.2.0` | en cours : tags et releases à créer, avec accord |
 | Dernière version fonctionnelle | P10 | `main`, version 0.2.0 | en cours |
 | Cahier de recette | P13 | Spec §20.2 et [recette.md](recette.md) | en cours |
 | Plan de correction des bogues | P13 | [anomalies.md](anomalies.md) | en cours |
