@@ -28,3 +28,6 @@ deploy/secrets/
 
 # Sauvegardes du lab
 deploy/backups/
+
+# Référentiel et règlement de certification fournis par l'école : documents locaux, jamais publiés.
+Docs/Attendus TITRE/

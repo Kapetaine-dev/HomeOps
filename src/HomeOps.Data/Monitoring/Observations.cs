@@ -11,7 +11,8 @@ public static class Incidents
 
 /// <summary>
 /// Intégration d'un résultat dans l'état de sa sonde (spec §7.3, §8.1, §8.2, FIG11). Tout écrivain de l'état ou des incidents
-/// verrouille dans cet ordre : service, sonde, puis incident ; le Web suit le même ordre (remplacement, retrait, acquittement).
+/// verrouille dans cet ordre : service, sonde, état, puis incident ; le Web suit le même ordre (remplacement, retrait,
+/// acquittement, changement de mode).
 /// </summary>
 public static class Observations
 {

@@ -23,3 +23,14 @@ référence est le design « HomeOps Organique » (README).
   (digest, SHA ou empreinte), provenance et signature vérifiées quand elles existent.
 - Secrets hors dépôt (`deploy/secrets/`), jamais affichés.
 - Docker Desktop éteint quand on ne développe plus.
+
+## Preuves de certification
+HomeOps sert au titre RNCP39583 (registre : `Docs/Preuves/README.md`). Chaque étape tient ses preuves à jour, dans la
+même pull request :
+- `CHANGELOG.md` : changements sous « Non publié » ; à la fin d'un lot, version datée, commit, migrations, recettes,
+  puis tag `vX.Y.Z` et release GitHub avec l'accord de l'utilisateur.
+- `Docs/Preuves/anomalies.md` : chaque défaut vérifié (revue, test, navigateur) devient une ligne ANO-nnn ; fiche
+  détaillée pour la sécurité et l'intégrité.
+- `Docs/Preuves/recette.md` : état des recettes REC couvertes par l'étape et tests qui les prouvent.
+- `Docs/Preuves/decisions.md` : arbitrages, validations de l'utilisateur, écarts à reporter dans la spec.
+- `Docs/Preuves/suivi.md` : dates réelles et indicateurs. Rien n'est inventé : un résultat simulé reste signalé comme tel.

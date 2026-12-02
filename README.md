@@ -17,6 +17,7 @@ Docs/
   HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.7,
                                       111 exigences, 36 recettes, 16 schémas, 17 décisions, MCD, MLD
   HomeOps-DOSSIER-CERTIFICATION.docx  Dossier de certification
+  Preuves/                            Registre des preuves : recette, anomalies, décisions, suivi
 Conception/
   BDD/                                MCD v1.4, MLD v1.1 (.md, .svg, .png) ;
                                       MPD v1.2 PostgreSQL 17 (MPD.sql, MPD.md, MPD-tests.sql)
@@ -43,6 +44,7 @@ Dockerfile                            Images web (et commande migrate), worker e
 HomeOps.slnx                          Solution .NET 10
 global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
 homeops-sync.ps1                      Script de synchronisation git multi-postes
+CHANGELOG.md                          Journal des versions
 ```
 
 > Les figures (cas d'usage, MCD, architecture…) sont intégrées dans la spécification ;

@@ -149,8 +149,10 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         Assert.Contains($"{key[..^2]} : « {value} » est invalide", error.ToString());
     }
 
-    [Fact]
-    public async Task Replacing_the_target_of_a_probe_in_incident_needs_confirmation_and_closes_the_incident()
+    [Theory]
+    [InlineData(IncidentStatus.Open)]
+    [InlineData(IncidentStatus.Acknowledged)]
+    public async Task Replacing_the_target_of_a_probe_in_incident_needs_confirmation_and_closes_the_incident(IncidentStatus status)
     {
         var (app, admin) = await AdminAsync(pg);
         await using var _ = app;
@@ -162,7 +164,8 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         var incident = new Incident
         {
             Id = Guid.NewGuid(), ProbeId = probe.Id, ProbeRevision = probe.Revision, TargetSnapshot = probe.Target,
-            TypeSnapshot = probe.Type, Status = IncidentStatus.Acknowledged, FirstFailureAt = now, OpenedAt = now, AcknowledgedAt = now,
+            TypeSnapshot = probe.Type, Status = status, FirstFailureAt = now, OpenedAt = now,
+            AcknowledgedAt = status == IncidentStatus.Acknowledged ? now : null,
         };
         db.Incidents.Add(incident);
         db.Notifications.Add(new Notification
@@ -186,7 +189,7 @@ public sealed partial class InventoryTests(PostgresFixture pg) : IClassFixture<P
         var unconfirmed = await admin.PostFormAsync($"/probes/{probe.Id}", Replace(false), tokenPage: $"/probes/{probe.Id}/edit");
         Assert.Equal(HttpStatusCode.Conflict, unconfirmed.StatusCode);
         Assert.Contains("Cette sonde a un incident actif", await unconfirmed.TextAsync());
-        Assert.Equal(IncidentStatus.Acknowledged, await db.Incidents.Select(i => i.Status).SingleAsync(Ct));
+        Assert.Equal(status, await db.Incidents.Select(i => i.Status).SingleAsync(Ct));
 
         var confirmed = await admin.PostFormAsync($"/probes/{probe.Id}", Replace(true), tokenPage: $"/probes/{probe.Id}/edit");
 
