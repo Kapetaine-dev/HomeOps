@@ -4,10 +4,13 @@ namespace HomeOps.Data.Monitoring;
 
 /// <summary>
 /// Outbox des courriels (spec §9, DEC11) : un événement logique par destinataire et type (index unique sur la clé
-/// d'événement), une tentative immédiate puis après 1 et 5 minutes, abandon à 15 minutes au plus tard.
+/// d'événement), une tentative immédiate puis après 1 et 5 minutes, abandon à 15 minutes au plus tard. Une tentative
+/// incertaine (relais coupé après les données) est relancée, doublon possible ; elle ne finit jamais en échec, puisque le
+/// message a pu partir : l'incertitude est gardée dans last_error jusqu'à un envoi réussi.
 /// </summary>
 public static class Outbox
 {
+    public const string Uncertain = "SMTP_UNCERTAIN";
     public const int MaxAttempts = 3;
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(15);
@@ -40,8 +43,9 @@ public static class Outbox
     }
 
     /// <summary>
-    /// Incident rétabli : un courriel d'ouverture encore en attente n'a jamais été accepté, il est annulé et le rétablissement
-    /// n'est pas expédié seul. Sinon (ouverture SENT ou UNKNOWN), le rétablissement part en NORMAL seulement (spec §9).
+    /// Incident rétabli : un courriel d'ouverture encore en attente et jamais accepté est annulé, et le rétablissement n'est
+    /// pas expédié seul. Une ouverture en attente après une tentative incertaine a pu partir : ses relances s'arrêtent en
+    /// UNKNOWN. Une ouverture SENT ou UNKNOWN rend le rétablissement éligible, en NORMAL seulement (spec §9).
     /// </summary>
     public static async Task NotifyResolvedAsync(this HomeOpsDbContext db, Incident incident, ServiceMode mode, DateTimeOffset now, CancellationToken ct)
     {
@@ -49,7 +53,7 @@ public static class Outbox
         var openings = await db.Notifications.FromSqlInterpolated(
             $"SELECT * FROM notification_outbox WHERE incident_id = {incident.Id} AND type = 'INCIDENT_OPENED' FOR UPDATE").ToListAsync(ct);
         foreach (var pending in openings.Where(n => n.State == NotificationState.Pending))
-            pending.State = NotificationState.Canceled;
+            pending.State = pending.LastError == Uncertain ? NotificationState.Unknown : NotificationState.Canceled;
         if (mode == ServiceMode.Normal && openings.Any(n => n.State is NotificationState.Sent or NotificationState.Unknown))
             await db.EnqueueAsync(NotificationType.IncidentResolved, $"incident-resolved:{incident.Id}", now, ct, incidentId: incident.Id);
     }

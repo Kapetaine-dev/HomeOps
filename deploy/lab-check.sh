@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
-#   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker.
+#   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
+#            test reçu par le relais de capture.
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
 #            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
 set -euo pipefail
@@ -53,6 +54,15 @@ smoke)
         "$base/services/$service/probes")" 302
     for _ in $(seq 30); do [ -n "$(sql 'SELECT 1 FROM probe_result LIMIT 1')" ] && break; sleep 1; done
     check "sonde exécutée par le worker" "$(sql 'SELECT outcome FROM probe_result LIMIT 1')" PASS
+    version=$(web "$base/settings" | sed -n 's/.*name="Version" value="\([0-9]*\)".*/\1/p' | head -1)
+    check "destinataire enregistré" "$(status --data-urlencode "NotificationEmail=admin@lab.homeops.test" --data-urlencode "Timezone=Europe/Paris" \
+        --data-urlencode "DefaultIntervalSeconds=60" --data-urlencode "DefaultTimeoutSeconds=5" --data-urlencode "DefaultFailThreshold=3" \
+        --data-urlencode "DefaultSuccessThreshold=2" --data-urlencode "TlsWarningDays=30" --data-urlencode "Version=$version" \
+        --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings")" 302
+    check "courriel de test demandé" "$(status --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" 302
+    for _ in $(seq 30); do curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -q 'TEST : courriel de test' && break; sleep 1; done
+    check "courriel de test reçu par le relais" "$(curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -c 'TEST : courriel de test')" 1
+    check "courriel marqué envoyé" "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" SENT
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"

@@ -266,6 +266,28 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
             states.Select(s => (s.Type, s.State)));
     }
 
+    [Theory]
+    [InlineData(null, NotificationState.Sent)]
+    [InlineData("550 5.1.1 inconnu", NotificationState.Unknown)]
+    public async Task An_uncertain_send_is_retried_and_never_ends_as_a_failure(string? secondReply, NotificationState final)
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
+        var (lab, _) = await LabAsync(now);
+        await using var _ = lab;
+        var cut = new FakeSmtp { AfterData = "CLOSE" };
+        await using var cutServer = new LocalServer(cut.HandleAsync);
+
+        await lab.Sender(Relay(cutServer.Port), now).SendDueAsync(Ct);
+        var retried = await ReloadAsync(lab);
+        Assert.Equal((NotificationState.Pending, Outbox.Uncertain, now.AddMinutes(1)), (retried.State, retried.LastError, retried.NextAttemptAt));
+
+        var second = new FakeSmtp { Reply = line => line.StartsWith("RCPT") ? secondReply : null };
+        await using var secondServer = new LocalServer(second.HandleAsync);
+        await lab.Sender(Relay(secondServer.Port), now.AddMinutes(1)).SendDueAsync(Ct);
+
+        Assert.Equal((final, (short)2), ((await ReloadAsync(lab)).State, (await ReloadAsync(lab)).Attempts));
+    }
+
     [Fact]
     public async Task A_temporary_refusal_is_retried_after_one_minute_and_abandoned_after_fifteen()
     {

@@ -80,12 +80,13 @@ ce magasin (REQ-P02), sans quoi ses certificats sont « non approuvés ».
 Relais SMTP fixé au déploiement (`HomeOps:Smtp` : `Host`, `Port`, `Mode` StartTls/Tls, `User`, `PasswordFile`,
 `From` ; `HomeOps:PublicBaseUrl` en https pour le lien des courriels ; `HomeOps:InstanceName`) : certificat
 toujours vérifié, relais sans TLS admis seulement avec `HomeOps:Environment=lab`. Seul le destinataire se
-règle dans l'interface.
+règle dans l'interface. Une tentative incertaine (relais coupé après l'envoi des données) est relancée,
+doublon possible (DEC11), et ne finit jamais en échec puisque le message a pu partir.
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
-lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles ») et exercice de
-restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
+lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles » et un courriel de test
+reçu par le relais de capture) et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 
 ## Développer
@@ -102,7 +103,7 @@ dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
 Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
-locale du lab à accepter) :
+locale du lab à accepter ; courriels reçus par le relais de capture, sur http://localhost:58025) :
 
 ```powershell
 ./deploy/new-lab-secrets.ps1
