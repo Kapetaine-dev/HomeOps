@@ -1,0 +1,45 @@
+# Suivi du projet : planning réel et indicateurs
+
+Pièce P15 du dossier de certification (C3.1, C3.2.1). Dates **réelles**, tirées de l'historique git et des pull
+requests ; le planning prévisionnel et les charges estimées restent ceux du dossier (§2.9, §4.1).
+
+## Méthode et outils
+
+- **Méthode** : lots du plan de livraison (spec §21.3), découpés en étapes ; une branche et une pull request par étape ;
+  tests automatisés, revue indépendante dont les défauts sont corrigés avant fusion ; CI verte obligatoire ; fusion en un
+  seul commit avec l'accord du commanditaire ; version à la fin de chaque lot.
+- **Outils** : GitHub (dépôt, pull requests, Actions, Dependabot, ruleset de `main`, secret scanning) ; .NET 10,
+  PostgreSQL 17, Docker Desktop et Compose pour le lab ; Claude Code comme assistant de développement et pour les revues
+  indépendantes par agents ; ce registre de preuves dans le dépôt.
+
+## Planning réel
+
+| Lot / étape | Début | Fin | Livraison | Recettes |
+|---|---|---|---|---|
+| L0 Conception (périmètre, spec v1.0 à v1.7, MCD, MLD, MPD) | 2026-09-28 | 2026-11-30 | Spec v1.7 figée | — |
+| L1 Fondation : solution, modèle, comptes et sessions | 2026-11-30 | 2026-11-30 | commits `387fb8e` à `d37cf46` | REC01–REC04 |
+| L1 Fondation : images, CI, sauvegarde et restauration | 2026-12-01 | 2026-12-01 | commits `a9c3387` à `270dced` | — |
+| Socle visuel | 2026-12-01 | 2026-12-01 | `d6f9bbd`, `f97ea02` | — |
+| Processus : branches, PR, `main` protégé | 2026-12-01 | 2026-12-01 | PR #3 · **version 0.1.0** | — |
+| L2.1 Inventaire des services et des sondes | 2026-12-01 | 2026-12-01 | PR #4 | REC05–REC07 |
+| L2.2 Exécution des sondes par le worker | 2026-12-01 | 2026-12-01 | PR #7 | REC08, REC10, REC11 |
+| L2.3 Incidents, modes, disponibilité agrégée | 2026-12-01 | 2026-12-01 | PR #9 | REC12–REC15 |
+| L2.4 Alertes, épisodes TLS, réglages | 2026-12-02 | 2026-12-02 | PR #10 | REC09, REC16 |
+| Clôture de L2 : relais de capture, envois incertains | 2026-12-02 | 2026-12-02 | PR #11 · **version 0.2.0** | REC16 (lab) |
+| Preuves de certification | 2026-12-02 | — | en cours | — |
+| L3 Pilotage : connecteur, association, interventions, lab | — | — | prévu · version 0.3.0 | REC17–REC20 |
+| L4 Énergie et interfaces | — | — | prévu | REC21–REC25, REC32 |
+| L5 Exploitation | — | — | prévu · version 1.0.0 | REC26–REC36 |
+
+## Indicateurs
+
+| Indicateur | 0.1.0 | 0.2.0 | Cible |
+|---|---|---|---|
+| Recettes vertes (sur 36) | 4 | 13 | 36 à la version 1.0.0 |
+| Méthodes de test automatisé | 34 | 110 (147 cas) | croissance à chaque étape |
+| Pull requests fusionnées avec CI verte (cumul) | 2 sur 2 | 8 sur 8 | 100 % |
+| Anomalies trouvées avant fusion | 9 | 23 | toutes corrigées avant fusion |
+| Anomalies P1 ouvertes | 0 | 0 | 0 |
+| Anomalies livrées en production | — | — | aucun déploiement réel à ce jour |
+| Durée de l'exercice de restauration (CI) | 13–14 s | 20–24 s | RTO 60 min (DEC13) |
+| Vulnérabilité critique dans les images | 0 | 0 | 0 (bloquant en CI) |

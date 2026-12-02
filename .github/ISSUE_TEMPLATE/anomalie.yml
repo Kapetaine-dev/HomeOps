@@ -1,0 +1,51 @@
+# Collecte des anomalies (processus : Docs/Preuves/anomalies.md). Ne jamais coller de secret ni de donnée personnelle.
+name: Anomalie
+description: Signaler un comportement incorrect de HomeOps
+title: "Anomalie : "
+labels: [anomalie]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version et environnement
+      description: Version (pied de page ou CHANGELOG), lab ou réel, navigateur si l'interface est en cause.
+      placeholder: 0.2.0, lab Docker Compose, Firefox 140
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: Symptôme observé
+      description: Ce qui s'est passé, avec l'heure.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Résultat attendu
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+      placeholder: "1. …\n2. …\n3. …"
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      options:
+        - Sécurité
+        - Intégrité des données
+        - Blocage d'usage
+        - Dégradation
+        - Défaut mineur
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Éléments de diagnostic
+      description: Extraits de journaux, captures, identifiant de trace ; secrets retirés.
