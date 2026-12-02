@@ -8,7 +8,7 @@ public enum Availability { Available, Unavailable, Unknown }
 /// Disponibilité affichée d'un service et sa raison, avec l'horodatage de l'observation la plus ancienne qui la fonde
 /// (REQ-U02). Le mode s'affiche à part, en priorité, sans masquer les incidents (spec §8.3, REQ-I09).
 /// </summary>
-public sealed record ServiceStatus(Availability Availability, string Reason, DateTimeOffset? ObservedAt);
+public sealed record ServiceStatus(Availability Availability, string Reason, DateTimeOffset? ObservedAt, DateTimeOffset? CertificateExpiresAt = null);
 
 public static class ServiceStatuses
 {
@@ -17,7 +17,7 @@ public static class ServiceStatuses
         now - observedAt > TimeSpan.FromSeconds(2 * intervalSeconds + timeoutSeconds);
 
     /// <summary>
-    /// État des services (spec §8.3) en une requête : incident actif, INDISPONIBLE ; sinon, sonde HTTP/TCP absente, sans
+    /// État des services (spec §8.3) en deux requêtes : incident actif, INDISPONIBLE ; sinon, sonde HTTP/TCP absente, sans
     /// observation de sa révision courante, périmée ou en échec, INCONNU ; sinon DISPONIBLE. Seuls comptent les résultats
     /// appliqués : une observation non décisionnelle ne change pas l'état.
     /// </summary>
@@ -34,8 +34,21 @@ public static class ServiceStatuses
                 p.ServiceId, p.IntervalSeconds, p.TimeoutSeconds, s.HealthState, Outcome = (ProbeOutcome?)r.Outcome,
                 ObservedAt = (DateTimeOffset?)r.ObservedAt, Incident = db.Incidents.Active().Any(i => i.ProbeId == p.Id),
             }).ToListAsync(ct);
+        // Avertissement TLS (REQ-I09) : sondes TLS en épisode, avec la fin de validité du dernier certificat relevé.
+        var certificates = await (
+            from p in db.Probes
+            where serviceIds.Contains(p.ServiceId) && p.RetiredAt == null && p.Type == ProbeType.Tls
+            join s in db.ProbeStates on p.Id equals s.ProbeId
+            where s.TlsEpisodeStartedAt != null
+            from r in db.ProbeResults.Where(r => r.Id == s.LastAppliedResultId).DefaultIfEmpty()
+            select new { p.ServiceId, NotAfter = (DateTimeOffset?)r.TlsNotAfter }).ToListAsync(ct);
 
-        return serviceIds.ToDictionary(id => id, id =>
+        return serviceIds.ToDictionary(id => id, id => Status(id) with
+        {
+            CertificateExpiresAt = certificates.Where(c => c.ServiceId == id).Min(c => c.NotAfter),
+        });
+
+        ServiceStatus Status(Guid id)
         {
             var own = probes.Where(p => p.ServiceId == id)
                 .Select(p => (p.Outcome, p.ObservedAt, p.HealthState, p.Incident,
@@ -53,6 +66,6 @@ public static class ServiceStatuses
                 : own.Any(p => p.Outcome == ProbeOutcome.Fail) ? "Échec à confirmer"
                 : null;
             return new ServiceStatus(reason is null ? Availability.Available : Availability.Unknown, reason ?? "Toutes les sondes répondent", observedAt);
-        });
+        }
     }
 }

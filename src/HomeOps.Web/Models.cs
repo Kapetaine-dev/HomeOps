@@ -64,9 +64,26 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
     Service? Selected, Maintenance? Maintenance, IReadOnlyList<Probe> Probes, string Tab, DateTimeOffset Now, TimeZoneInfo Zone,
     IReadOnlyDictionary<Guid, ProbeResult> LastResults, string? Error = null, string? Notice = null);
 
-/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker.</summary>
+/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker et courriels.</summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
-    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, DateTimeOffset Now, TimeZoneInfo Zone);
+    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone);
+
+/// <summary>Réglages de l'instance modifiables dans l'interface (spec §12.1, REG-01 à REG-03) ; le relais SMTP reste au déploiement.</summary>
+public sealed class SettingsForm
+{
+    public string? NotificationEmail { get; set; }
+    public string? Timezone { get; set; }
+    public bool ReduceMotion { get; set; }
+    public int? DefaultIntervalSeconds { get; set; }
+    public int? DefaultTimeoutSeconds { get; set; }
+    public int? DefaultFailThreshold { get; set; }
+    public int? DefaultSuccessThreshold { get; set; }
+    public int? TlsWarningDays { get; set; }
+    public uint Version { get; set; }
+}
+
+public sealed record SettingsPage(SettingsForm Form, SmtpSettings Smtp, Notification? LastTest, bool MailFailing, TimeZoneInfo Zone,
+    bool Conflict = false, string? Notice = null, string? Error = null);
 
 public sealed record IncidentRow(Incident Incident, Guid ServiceId, string ServiceName, string ProbeName);
 

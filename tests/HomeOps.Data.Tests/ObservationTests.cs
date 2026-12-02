@@ -18,7 +18,8 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
         public HomeOpsDbContext Db() => PostgresFixture.Context(connectionString);
 
         /// <summary>Enregistre et applique un résultat comme le worker, une minute après le précédent.</summary>
-        public async Task ObserveAsync(ProbeOutcome outcome, int? probeRevision = null, int? modeRevision = null)
+        public async Task ObserveAsync(ProbeOutcome outcome, int? probeRevision = null, int? modeRevision = null,
+            TimeSpan? validity = null, string? certificate = null)
         {
             await using var db = Db();
             await using var tx = await db.Database.BeginTransactionAsync(Ct);
@@ -28,6 +29,7 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
             {
                 Id = Guid.CreateVersion7(), ExecutionId = Guid.CreateVersion7(), ProbeId = probeId, ProbeRevision = probeRevision ?? probe.Revision,
                 ModeRevision = modeRevision ?? service.ModeRevision, StartedAt = at, ObservedAt = at.AddSeconds(1), Outcome = outcome,
+                TlsNotAfter = at.AddSeconds(1) + validity, Fingerprint = validity is null ? null : certificate,
             };
             db.ProbeResults.Add(result);
             await db.ApplyAsync(probe, service, result, Ct);
@@ -47,6 +49,12 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
             return await db.Incidents.AsNoTracking().OrderBy(i => i.OpenedAt).ToListAsync(Ct);
         }
 
+        public async Task<List<Notification>> NotificationsAsync()
+        {
+            await using var db = Db();
+            return await db.Notifications.AsNoTracking().OrderBy(n => n.CreatedAt).ThenBy(n => n.Type).ToListAsync(Ct);
+        }
+
         public async Task<ProbeState> StateAsync()
         {
             await using var db = Db();
@@ -64,7 +72,7 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
         }
     }
 
-    private async Task<Lab> LabAsync(ProbeType type = ProbeType.Http)
+    private async Task<Lab> LabAsync(ProbeType type = ProbeType.Http, string? recipient = "admin@example.com")
     {
         var connectionString = await pg.CreateDatabaseAsync("o" + Guid.NewGuid().ToString("N"));
         await PostgresFixture.MigrateAsync(connectionString);
@@ -76,7 +84,8 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
             Port = type == ProbeType.Http ? null : 443, ExpectedStatus = type == ProbeType.Http ? (short)200 : null,
             IntervalSeconds = type == ProbeType.Tls ? 3600 : 60, TimeoutSeconds = 5, FailThreshold = 3, SuccessThreshold = 2,
         };
-        db.AddRange(service, probe, new ProbeState { ProbeId = probe.Id });
+        // Ligne des réglages créée par l'initialisation ; les autres valeurs prennent les défauts du schéma.
+        db.AddRange(service, probe, new ProbeState { ProbeId = probe.Id }, new InstanceSettings { NotificationEmail = recipient });
         await db.SaveChangesAsync(Ct);
         return new Lab(connectionString, service.Id, probe.Id);
     }
@@ -188,6 +197,86 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
         Assert.Equal(0, (await lab.StateAsync()).FailStreak);
         await using var db = lab.Db();
         Assert.Equal(ServiceMode.Suspended, await db.Services.Select(s => s.Mode).SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task An_opening_mail_is_queued_with_the_incident_and_a_resolution_only_after_it_was_accepted()
+    {
+        var lab = await LabAsync();
+        await lab.SequenceAsync("FAIL FAIL FAIL");
+        var opening = Assert.Single(await lab.NotificationsAsync());
+        var incident = Assert.Single(await lab.IncidentsAsync());
+        Assert.Equal((NotificationType.IncidentOpened, NotificationState.Pending, incident.Id, $"incident-opened:{incident.Id}"),
+            (opening.Type, opening.State, opening.IncidentId, opening.EventKey));
+
+        // Rétabli avant tout envoi : l'ouverture est annulée et le rétablissement ne part pas seul.
+        await lab.SequenceAsync("PASS PASS");
+        Assert.Equal(NotificationState.Canceled, Assert.Single(await lab.NotificationsAsync()).State);
+
+        await lab.SequenceAsync("FAIL FAIL FAIL");
+        await using (var db = lab.Db())
+            await db.Notifications.Where(n => n.State == NotificationState.Pending).ExecuteUpdateAsync(u => u.SetProperty(n => n.State, NotificationState.Sent), Ct);
+        await lab.SequenceAsync("PASS PASS");
+        var resolved = (await lab.NotificationsAsync()).Last();
+        Assert.Equal((NotificationType.IncidentResolved, NotificationState.Pending), (resolved.Type, resolved.State));
+    }
+
+    [Fact]
+    public async Task No_mail_without_recipient_nor_for_a_recovery_in_maintenance()
+    {
+        var silent = await LabAsync(recipient: null);
+        await silent.SequenceAsync("FAIL FAIL FAIL");
+        Assert.Single(await silent.IncidentsAsync());
+        Assert.Empty(await silent.NotificationsAsync());
+
+        var lab = await LabAsync();
+        await lab.SequenceAsync("FAIL FAIL FAIL");
+        await using (var db = lab.Db())
+            await db.Notifications.ExecuteUpdateAsync(u => u.SetProperty(n => n.State, NotificationState.Sent), Ct);
+        await lab.ModeAsync(ServiceMode.Maintenance, T0.AddMinutes(10), TimeSpan.FromHours(1));
+        await lab.SequenceAsync("PASS PASS");
+        Assert.Equal(IncidentStatus.Resolved, Assert.Single(await lab.IncidentsAsync()).Status);
+        Assert.Single(await lab.NotificationsAsync());
+    }
+
+    [Fact]
+    public async Task A_certificate_episode_sends_one_warning_until_a_different_certificate_is_valid_again()
+    {
+        var lab = await LabAsync(ProbeType.Tls);
+        var days = (double d) => TimeSpan.FromDays(d);
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: days(31), certificate: "A");
+        Assert.Empty(await lab.NotificationsAsync());
+        // Durée exacte : 30 jours moins une seconde, sous le seuil de 30 jours.
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: days(30) - TimeSpan.FromSeconds(1), certificate: "A");
+        var warning = Assert.Single(await lab.NotificationsAsync());
+        Assert.Equal((NotificationType.TlsWarning, lab.ProbeId), (warning.Type, warning.ProbeId));
+        await lab.ObserveAsync(ProbeOutcome.Fail, validity: days(-1), certificate: "A");
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: days(10), certificate: "B");
+        await lab.ObserveAsync(ProbeOutcome.Fail);
+        Assert.Single(await lab.NotificationsAsync());
+        Assert.Equal("A", (await lab.StateAsync()).TlsEpisodeFingerprint);
+
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: days(90), certificate: "C");
+        Assert.Null((await lab.StateAsync()).TlsEpisodeFingerprint);
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: days(5), certificate: "C");
+        Assert.Equal(2, (await lab.NotificationsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task A_certificate_episode_seen_in_maintenance_warns_at_the_first_normal_check()
+    {
+        var lab = await LabAsync(ProbeType.Tls);
+        await lab.ModeAsync(ServiceMode.Maintenance, T0, TimeSpan.FromHours(1));
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: TimeSpan.FromDays(3), certificate: "A");
+        Assert.NotNull((await lab.StateAsync()).TlsEpisodeStartedAt);
+        Assert.Empty(await lab.NotificationsAsync());
+
+        await lab.ModeAsync(ServiceMode.Normal, T0.AddMinutes(30));
+        await lab.ObserveAsync(ProbeOutcome.Pass, validity: TimeSpan.FromDays(3), certificate: "A");
+
+        Assert.Equal(NotificationType.TlsWarning, Assert.Single(await lab.NotificationsAsync()).Type);
+        await using var db = lab.Db();
+        Assert.NotNull((await db.StatusesAsync([lab.ServiceId], T0.AddHours(1), Ct))[lab.ServiceId].CertificateExpiresAt);
     }
 
     [Fact]

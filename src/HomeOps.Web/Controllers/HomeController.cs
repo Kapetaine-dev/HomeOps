@@ -21,6 +21,6 @@ public sealed class HomeController(HomeOpsDbContext db, TimeProvider clock) : Co
             orderby i.OpenedAt descending, i.Id descending
             select new IncidentRow(i, s.Id, s.Name, p.Name)).ToListAsync(ct);
         return View(new DashboardPage(services, await db.StatusesAsync([.. services.Select(s => s.Id)], now, ct), incidents,
-            await db.IsAliveAsync(now, ct), now, await db.ZoneAsync(ct)));
+            await db.IsAliveAsync(now, ct), await db.IsFailingAsync(now, ct), now, await db.ZoneAsync(ct)));
     }
 }
