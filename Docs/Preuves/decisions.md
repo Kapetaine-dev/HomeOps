@@ -19,6 +19,10 @@ cas simulé ARB01 du dossier ; les rôles simulés (RACI, management) restent ce
 | ARB-R09 | 2026-12-02 | Journal du connecteur Docker | SQLite (paquet officiel) ou fichier maison | SQLite, comme la spec : moins de code, durabilité éprouvée | Lot L3 |
 | ARB-R10 | 2026-12-02 | Preuves de certification : fin de projet ou au fil de l'eau ? | Rédaction finale ou registre tenu à chaque étape | Au fil de l'eau, avant L3 : les preuves réelles se perdent si on attend | Ce registre |
 | ARB-R11 | 2026-12-02 | Documents de l'école dans un dépôt public ? | Versionnés ou locaux | Locaux seulement (`.gitignore`) | `Docs/Attendus TITRE/` exclu |
+| ARB-R12 | 2026-12-03 | Identité de l'instance HomeOps auprès du connecteur | Autorité privée, ou certificat épinglé | Épinglage par empreinte SHA-256 : pas d'autorité à protéger, rotation par plusieurs certificats ; ni révocation ni téléchargement d'émetteur (leçon d'ANO-016) | L3.1 |
+| ARB-R13 | 2026-12-03 | Exclure les conteneurs de HomeOps | Liste d'identifiants, ou étiquette | Étiquette `homeops.component` : un identifiant change à chaque recréation, l'étiquette suit le déploiement ; refus même si le conteneur est dans la liste | L3.1, lab |
+| ARB-R14 | 2026-12-03 | Version de l'API Docker | Négociée à chaque appel, ou figée | Figée à 1.44 (moteur 25 et suivants) ; la santé passe en échec si le moteur ne la sert plus | L3.1 |
+| ARB-R15 | 2026-12-03 | Exécution d'une opération | Réponse 202 puis relecture, ou résultat dans la réponse | Résultat dans la réponse, sous le délai du worker ; la commande va à son terme même si le worker raccroche, la relecture du journal reste possible | L3.1 |
 
 ## Points de validation
 
@@ -38,6 +42,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-02 | L2.4 Alertes, épisodes TLS, réglages | idem | PR #10 fusionnée |
 | 2026-12-02 | Clôture de L2 | idem | PR #11 fusionnée, version 0.2.0 |
 | 2026-12-02 | Architecture du lot L3 | Accord sur la proposition | L3 à démarrer après les preuves |
+| 2026-12-02 | Tags et releases `v0.1.0`, `v0.2.0` | Accord en séance | Releases GitHub publiées |
 
 ## Écarts à reporter dans la spécification et le dossier
 
@@ -48,3 +53,13 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 - §15.1 : un refus de la politique réseau est « non concluant » (ARB-R05) ; les réseaux de HomeOps sont refusés par
   `HomeOps:Targets:Denied`.
 - §12.4 : la maintenance démarre par un formulaire (durée, motif, bouton), sans dialogue de confirmation séparé.
+- §14.4 : la santé du connecteur est servie en clair sur un port d'exploitation distinct, l'API seulement en mTLS ;
+  une opération rend son résultat final (200), ou 202 si elle est rejouée pendant son exécution ; codes de résultat
+  `DOCKER_ERROR`, `DOCKER_UNREACHABLE`, `DOCKER_NO_RESPONSE`, `UNEXPECTED_STATE`, `STATE_UNVERIFIED`,
+  `CONNECTOR_INTERRUPTED`, `CONTAINER_NOT_FOUND` ; conteneurs de HomeOps exclus par étiquette (ARB-R13). Une seule
+  échéance de 25 s couvre les inspections et la commande, sous les 30 s du worker ; le délai d'arrêt propre du
+  conteneur est respecté, et un arrêt qui ne tiendrait pas dans l'échéance est refusé avant toute commande
+  (422 `STOP_TIMEOUT_TOO_LONG`) ; journal illisible : 503 `JOURNAL_UNAVAILABLE`, résultat non écrit : 500
+  `JOURNAL_UNAVAILABLE`, puis UNKNOWN passé 2 min.
+- §13.1 `ConnectorJournal` : état du conteneur observé après l'opération en plus ; dans le connecteur, seule une
+  opération RUNNING bloque le conteneur, le blocage d'une opération UNKNOWN étant tenu par PostgreSQL (§10.5).

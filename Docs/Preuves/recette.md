@@ -34,10 +34,10 @@ le smoke test du lab et l'exercice de restauration ; une recette « verte » est
 | REC14 | Panne en maintenance, rétablissement, contrôle en suspension, échéance pendant un arrêt | `ObservationTests`, `IncidentTests` | vert |
 | REC15 | Résultat absent, ancien PASS, FAIL sous seuil, incident périmé | `ObservationTests.The_displayed_availability…` | partiel : « Docker running, HTTP en panne » en L3 |
 | REC16 | SMTP coupé puis repris, coupure après acceptation, maintenance avant envoi, test répété | `SmtpTests`, `SettingsTests`, `ObservationTests`, smoke test du lab | vert |
-| REC17 | Association autorisée, interdite ou de HomeOps ; route non permise ; certificat inconnu | — | à venir (L3) |
+| REC17 | Association autorisée, interdite ou de HomeOps ; route non permise ; certificat inconnu | Connecteur : `ConnectorTests` (identité mTLS, liste, conteneurs HomeOps, routes, DTO sans secret), smoke test du lab | partiel : association par le Web en L3.2 |
 | REC18 | Start et restart confirmés, ancienne association, commandes concurrentes | — | à venir (L3) |
 | REC19 | Stop sans ou avec protection, échec Docker puis start | — | à venir (L3) |
-| REC20 | Double clé, contenu différent, crash avant ou après envoi, réponse perdue | — | à venir (L3) |
+| REC20 | Double clé, contenu différent, crash avant ou après envoi, réponse perdue | Connecteur : `ConnectorTests` (rejeu depuis le journal, envois simultanés, même clé et autre contenu, interruption ou résultat non écrit puis UNKNOWN, délai dépassé), smoke test (redémarrage exécuté une fois, journal conservé au redémarrage du connecteur) | partiel : intervention, worker et verrou PostgreSQL en L3.3 |
 | REC21 | Sans prise, prise simulée, prise réelle, aucune commande de coupure | — | à venir (L4) |
 | REC22 | Deltas du compteur, compteur négatif, JSON incomplet | — | à venir (L4) |
 | REC23 | Silence, passage de minuit, changement d'heure | — | à venir (L4) |
@@ -56,3 +56,13 @@ le smoke test du lab et l'exercice de restauration ; une recette « verte » est
 | REC36 | Installation et diagnostic par procédure écrite | — | à venir (L5, manuels) |
 
 **Bilan 0.2.0** : 12 recettes vertes, 10 partielles, 14 à venir ; 110 méthodes de test (147 cas), toutes PASS.
+
+## Matrice de compatibilité du connecteur
+
+Spec §14.4 : version du moteur Docker, version d'API utilisée et cas exécutés. Les versions sont lues sur la santé du
+connecteur par le smoke test (ligne « info connecteur ») ; `ConnectorTests` s'exécute sur un faux moteur, le smoke test
+sur le moteur réel.
+
+| Date | Environnement | Moteur | API | Cas exécutés | Résultat |
+|---|---|---|---|---|---|
+| 2026-12-03 | Poste de développement, Docker Desktop (Windows 11) | 29.4.0 | 1.44 | Smoke test : 11 contrôles du connecteur, puis restauration | PASS |

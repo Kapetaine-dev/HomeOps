@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <Content Update="packages.lock.json" CopyToPublishDirectory="Never" />
+    <InternalsVisibleTo Include="HomeOps.Connector.Tests" />
+  </ItemGroup>
+
+</Project>

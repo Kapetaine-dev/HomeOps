@@ -28,19 +28,21 @@ src/
   HomeOps.Data/                       Modèle EF Core conforme au MPD, migrations
   HomeOps.Web/                        Application web (ASP.NET Core)
   HomeOps.Worker/                     Worker (sondes, notifications, relevés)
+  HomeOps.Connector/                  Connecteur Docker (API privée mTLS, liste des conteneurs, journal SQLite)
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD, rôles, incidents, modes, épisodes TLS (REC09, REC12, REC14, REC15)
   HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13 (compte, kiosque, inventaire, incidents), santé, en-têtes
   HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11, REC16 (sondes, ordonnancement, SMTP) contre des serveurs locaux
+  HomeOps.Connector.Tests/            Recettes REC17, REC20 (identité mTLS, liste, routes, journal) contre un faux Docker
 deploy/
-  compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, reverse proxy)
+  compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, connecteur, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
   lab/Caddyfile                       Reverse proxy HTTPS du lab
   backup/homeops-backup.sh            Sauvegarde chiffrée et restauration
-  new-lab-secrets.ps1                 Génère les secrets et la clé de sauvegarde du lab (hors dépôt)
+  new-lab-secrets.ps1                 Génère les secrets, la clé de sauvegarde et les certificats du lab (hors dépôt)
   lab-check.sh                        Smoke test et exercice de restauration du lab
 .github/                              CI GitHub Actions et Dependabot
-Dockerfile                            Images web (et commande migrate), worker et backup
+Dockerfile                            Images web (et commande migrate), worker, connector et backup
 HomeOps.slnx                          Solution .NET 10
 global.json, Directory.*.props        SDK, options de compilation et versions de paquets figés
 homeops-sync.ps1                      Script de synchronisation git multi-postes
@@ -66,7 +68,7 @@ Socle visuel d'après le design « HomeOps Organique » : thèmes clair, sombre 
 4,5:1 vérifiés), polices Geist locales (OFL), composants et mise en page bureau et mobile, appliqués
 aux écrans du L1. Les écrans des lots suivants s'en composent.
 
-Lot L2 « Surveillance » en cours : inventaire des services et des sondes (REC05–REC07), exécution des
+Lot L2 « Surveillance » terminé (2 décembre 2026, version 0.2.0) : inventaire des services et des sondes (REC05–REC07), exécution des
 sondes HTTP, TCP et TLS par le worker (REC08, REC10, REC11 : 5 contrôles en parallèle, contrôle immédiat,
 reprise étalée, erreur interne distincte, rétention de 30 jours), incidents et modes (REC12–REC15 : ouverture
 au seuil d'échecs, rétablissement au seuil de réussites, maintenance à échéance, suspension, disponibilité
@@ -85,10 +87,21 @@ toujours vérifié, relais sans TLS admis seulement avec `HomeOps:Environment=la
 règle dans l'interface. Une tentative incertaine (relais coupé après l'envoi des données) est relancée,
 doublon possible (DEC11), et ne finit jamais en échec puisque le message a pu partir.
 
+Lot L3 « Pilotage » en cours. Connecteur Docker (spec §4.2, §14.4), installé sur l'hôte piloté et seul à recevoir le
+socket : API Docker 1.44 figée (moteur 25 et suivants ; inspect, start, stop, restart), aucune route générique.
+`/v1/containers/{id}/state`, `/v1/operations` et `/v1/operations/{id}` en mTLS, sur le port de l'API ;
+`/health/ready` en clair, sur le port d'exploitation. Configuration fixée au déploiement : `Connector:Allowlist`
+(fichier des identifiants complets autorisés), `Connector:ClientCertificates` (certificats PEM de l'instance HomeOps,
+épinglés), `Connector:Journal` (fichier SQLite), `Connector:DockerSocket`, et le certificat serveur par
+`Kestrel:Endpoints`. Un conteneur étiqueté `homeops.component` est refusé même s'il est dans la liste. Chaque
+opération est validée sur disque avant l'appel à Docker, exécutée une seule fois et relue ensuite depuis le journal ;
+une opération interrompue devient UNKNOWN au redémarrage, sans nouvel essai.
+
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
-lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles » et un courriel de test
-reçu par le relais de capture) et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
+lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles », un courriel de test
+reçu par le relais de capture et le redémarrage de la cible sacrificielle par le connecteur, exécuté une seule fois)
+et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 
 ## Développer

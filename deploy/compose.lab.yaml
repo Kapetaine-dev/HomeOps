@@ -1,6 +1,9 @@
 # Lab HomeOps (spec §18.3) : réseaux, volumes et secrets propres au lab, jamais partagés avec le réel.
 #   Base seule (développement) : docker compose -f deploy/compose.lab.yaml up -d --wait
 #   Pile complète (images)     : docker compose -f deploy/compose.lab.yaml --profile app up -d --build --wait
+# Chaque conteneur nécessaire à HomeOps porte l'étiquette homeops.component (posée par les images HomeOps, ici pour les
+# images tierces) : le connecteur Docker le refuse, même inscrit dans sa liste (spec §4.2). Seule la cible sacrificielle
+# « target » peut être pilotée.
 name: homeops-lab
 
 x-web-image: &web-image
@@ -10,6 +13,8 @@ x-web-image: &web-image
 # Réseau du reverse proxy : seule source dont le Web croit les en-têtes X-Forwarded-*.
 x-proxy-subnet: &proxy-subnet 172.30.89.0/24
 x-back-subnet: &back-subnet 172.30.88.0/24
+# Réseau de pilotage : worker et connecteur seulement (spec §3.2).
+x-control-subnet: &control-subnet 172.30.91.0/24
 
 # Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
 # « cibles » du lab, port 443 seul ; les réseaux de HomeOps restent refusés même si une plage plus large est autorisée.
@@ -18,6 +23,7 @@ x-targets: &targets
   HomeOps__Targets__Ports__0: "443"
   HomeOps__Targets__Denied__0: *back-subnet
   HomeOps__Targets__Denied__1: *proxy-subnet
+  HomeOps__Targets__Denied__2: *control-subnet
 
 # Courriels du lab : relais de capture sans TLS, admis seulement avec HomeOps:Environment=lab (spec §9, §18.3).
 x-mail: &mail
@@ -34,6 +40,7 @@ x-app-database: &app-database
 
 services:
   db:
+    labels: { homeops.component: db }
     image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
     environment:
       POSTGRES_DB: homeops
@@ -112,6 +119,7 @@ services:
 
   # Seul point d'entrée des navigateurs : https://localhost:8443.
   proxy:
+    labels: { homeops.component: proxy }
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     profiles: [app]
     volumes:
@@ -129,6 +137,7 @@ services:
   # Image figée par digest ; construite par l'action « Build docker images » de axllent/mailpit (provenance vérifiée) ;
   # santé déclarée par l'image (mailpit readyz).
   mail:
+    labels: { homeops.component: mail }
     image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     profiles: [app]
     environment:
@@ -136,6 +145,48 @@ services:
     ports:
       - "127.0.0.1:58025:8025"
     networks: [back]
+
+  # Connecteur Docker (spec §4.2, §14.4) : seul conteneur qui reçoit le socket, joint en mTLS sur le réseau de pilotage,
+  # jamais publié. Liste des conteneurs autorisés et certificat client du worker fournis au déploiement. Le socket
+  # appartient au groupe DOCKER_GID de l'hôte (0 sous Docker Desktop).
+  connector:
+    image: homeops-connector:lab
+    build: { context: .., target: connector }
+    profiles: [app]
+    environment:
+      Connector__Allowlist: /run/secrets/connector_allowlist
+      Connector__ClientCertificates: /run/secrets/worker_cert
+      Connector__Journal: /var/lib/homeops-connector/journal.db
+      Kestrel__Endpoints__Api__Url: https://*:8443
+      Kestrel__Endpoints__Api__Certificate__Path: /run/secrets/connector_cert
+      Kestrel__Endpoints__Api__Certificate__KeyPath: /run/secrets/connector_key
+      Kestrel__Endpoints__Health__Url: http://*:8080
+    secrets: [connector_allowlist, connector_cert, connector_key, worker_cert]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - connector-data:/var/lib/homeops-connector
+    group_add: ["${DOCKER_GID:-0}"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [control]
+
+  # Cible sacrificielle du pilotage (spec §18.3) : image du proxy, déjà figée, sans étiquette HomeOps.
+  target:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    profiles: [app]
+    networks: [targets]
+
+  # Client mTLS des contrôles du connecteur (lab-check.sh) : curl de l'image du proxy, certificat du worker.
+  connector-check:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    profiles: [ops]
+    labels: { homeops.component: connector-check }
+    entrypoint: [curl, -s, --max-time, "40", --cacert, /run/secrets/connector_cert,
+                 --cert, /run/secrets/worker_cert, --key, /run/secrets/worker_key]
+    secrets: [connector_cert, worker_cert, worker_key]
+    networks: [control]
 
 networks:
   back:
@@ -148,6 +199,9 @@ networks:
   targets:
     ipam:
       config: [{ subnet: 172.30.90.0/24 }]
+  control:
+    ipam:
+      config: [{ subnet: *control-subnet }]
 
 secrets:
   db_admin_password:
@@ -162,8 +216,19 @@ secrets:
     file: ./secrets/kiosk_secret
   backup_recipient:
     file: ./secrets/backup_identity.pub
+  connector_allowlist:
+    file: ./secrets/connector_allowlist
+  connector_cert:
+    file: ./secrets/connector_cert
+  connector_key:
+    file: ./secrets/connector_key
+  worker_cert:
+    file: ./secrets/worker_cert
+  worker_key:
+    file: ./secrets/worker_key
 
 volumes:
   db-data:
   web-keys:
   proxy-data:
+  connector-data:

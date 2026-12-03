@@ -41,9 +41,9 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 | Architecture maintenable, frameworks et paradigmes | P08, P10 | `src/`, spec §3–4 | fait |
 | Présentation d'un prototype | P01, P10 | Design « HomeOps Organique », écrans livrés | fait |
 | Jeu de tests unitaires couvrant une fonctionnalité | P11 | Unitaires : `TargetTests`, `SmtpSettingsTests` ; intégration sur PostgreSQL réel : `ObservationTests` (REC12) | fait ; tests unitaires purs à renforcer |
-| Mesures de sécurité | P12 | Spec §15 ; politique réseau, sessions, CSP, CodeQL, Grype ; fiche ANO-016 | en cours : synthèse OWASP en L5 |
+| Mesures de sécurité | P12 | Spec §15 ; politique réseau, sessions, CSP, CodeQL, Grype ; fiche ANO-016 ; connecteur Docker (mTLS épinglé, liste, conteneurs HomeOps refusés) | en cours : synthèse OWASP en L5 |
 | Accessibilité | P12 | Contrastes, focus, textes d'état ; audit RGAA | en cours : audit RGAA en L4–L5 |
-| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md) ; tags `v0.1.0`, `v0.2.0` | en cours : tags et releases à créer, avec accord |
+| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md) ; tags et releases GitHub `v0.1.0`, `v0.2.0` | fait |
 | Dernière version fonctionnelle | P10 | `main`, version 0.2.0 | en cours |
 | Cahier de recette | P13 | Spec §20.2 et [recette.md](recette.md) | en cours |
 | Plan de correction des bogues | P13 | [anomalies.md](anomalies.md) | en cours |

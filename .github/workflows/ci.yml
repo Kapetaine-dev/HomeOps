@@ -91,8 +91,10 @@ jobs:
             ./grype "docker:$image" --fail-on critical -o table -o "cyclonedx-json=sbom/${image%%[:@]*}.cdx.json" || rc=$?
           done
           exit $rc
+      # Le connecteur lit le socket Docker par le groupe qui le possède sur le runner.
       - name: Lab, smoke test et exercice de restauration
         run: |
+          export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
           pwsh deploy/new-lab-secrets.ps1
           $COMPOSE up -d --wait
           export SMOKE_PASSWORD=$(openssl rand -hex 16)

@@ -2,7 +2,7 @@
 
 Pièces P13 et P20 du dossier de certification (C2.3.2, C4.2.1, C4.2.2). Les anomalies ci-dessous sont **réelles** :
 pour le lot L1, présentes sur `main` (développement direct, avant le processus par pull request) et corrigées par un
-commit suivant ; pour le lot L2, trouvées sur la branche de l'étape et corrigées avant fusion. Les revues
+commit suivant ; à partir du lot L2, trouvées sur la branche de l'étape et corrigées avant fusion. Les revues
 indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le commit de correction cité.
 
 ## Processus de collecte et de consignation
@@ -22,8 +22,8 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 
 ## Registre
 
-« Introduit » : commit qui contenait le défaut sur `main` (L1) ; pour L2, le défaut n'a jamais atteint `main`.
-« Correctif » : commit sur `main` pour L1 ; pull request et commit de correction de sa branche pour L2.
+« Introduit » : commit qui contenait le défaut sur `main` (L1) ; à partir de L2, le défaut n'a jamais atteint `main`.
+« Correctif » : commit sur `main` pour L1 ; pull request et commit de correction de sa branche à partir de L2.
 
 | ID | Version | Source | Impact (priorité) | Anomalie | Introduit | Correctif |
 |---|---|---|---|---|---|---|
@@ -59,6 +59,14 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-030 | 0.2.0 | Navigateur, revue | Défaut mineur (P3) | Barre de navigation débordant entre 721 et 1 180 px | — | #10 (`f7e0be6`) |
 | ANO-031 | 0.2.0 | Revue | Intégrité (P1) | Courriel peut-être parti marqué annulé ou en échec dans trois cas : rétablissement non annoncé | — | #11 (`468e1c1`) |
 | ANO-032 | 0.2.0 | Revue | Dégradation (P2) | Smoke test : faux positifs (demande refusée acceptée, doublon non détecté) | — | #11 (`468e1c1`) |
+| ANO-033 | 0.3.0 | Revue | **Intégrité (P1)** | Connecteur : deux envois simultanés d'une même opération, le second répondu 409 `CONTAINER_BUSY` pendant que le premier exécutait la commande — [fiche](#ano-033) | — | #PR (`COMMIT`) |
+| ANO-034 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : résultat non écrit dans le journal, opération RUNNING et conteneur bloqués jusqu'au redémarrage du connecteur | — | #PR (`COMMIT`) |
+| ANO-035 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : arrêt et redémarrage envoyés avec `t=10`, qui écrasait le délai d'arrêt propre du conteneur | — | #PR (`COMMIT`) |
+| ANO-036 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : délais des inspections et de la commande cumulés au-delà des 30 s du worker | — | #PR (`COMMIT`) |
+| ANO-037 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : erreur imprévue (journal illisible) répondue 500 sans corps ni code | — | #PR (`COMMIT`) |
+| ANO-038 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : identifiant ou empreinte suivis d'un saut de ligne acceptés (`$` au lieu de `\z`) | — | #PR (`COMMIT`) |
+| ANO-039 | 0.3.0 | Revue | Défaut mineur (P3) | Smoke test : contrôles du connecteur trop larges (code 000 pour toute erreur de connexion, 403 sans motif) | — | #PR (`COMMIT`) |
+| ANO-040 | 0.3.0 | Revue | Défaut mineur (P3) | Étiquette `homeops.component` posée par le seul compose du lab : protection des conteneurs HomeOps liée au déploiement | — | #PR (`COMMIT`) |
 
 ## Fiches détaillées
 
@@ -105,4 +113,19 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | L'expéditeur verrouille la ligne pendant toute la tentative et la relit ; le rétablissement lit les ouvertures avec `FOR UPDATE` et attend l'issue de l'envoi |
 | Non-régression | `SmtpTests.A_recovery_during_the_opening_send_waits_for_it_and_still_announces_the_recovery`, vérifié en échec (ouverture annulée, pas de rétablissement) sans le verrou |
 | Livraison | PR #10, commit de correction `f7e0be6`, fusion `64fdd43`, CI verte ; version 0.2.0 |
+| Statut | Corrigée et vérifiée |
+
+### ANO-033
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-03, revue indépendante de la branche `l3/connecteur` |
+| Environnement | Connecteur Docker, journal SQLite (Microsoft.Data.Sqlite 10.0.15), faux moteur Docker des tests |
+| Symptôme | Le second de deux envois simultanés d'une même opération recevait 409 `CONTAINER_BUSY` alors que le premier exécutait la commande |
+| Reproduction | Deux `POST /v1/operations` de même `operation_id`, inspection ralentie de 300 ms : les deux demandes passent la relecture du journal avant l'écriture |
+| Qualification | Intégrité ; P1 : le worker aurait consigné un refus pour une commande exécutée |
+| Cause | L'insertion viole à la fois la clé primaire et l'index des opérations en cours ; SQLite peut signaler l'index d'abord, et seul le code de la clé primaire (1555) menait au rejeu |
+| Correctif | `Journal.TryStart` relit le journal après toute violation de contrainte : identifiant connu, rejeu ; sinon, conteneur occupé |
+| Non-régression | `ConnectorTests.Two_simultaneous_submissions_of_one_operation_execute_it_once`, vérifié en échec avec l'ancien code |
+| Livraison | PR #PR, commit `COMMIT` ; version 0.3.0 |
 | Statut | Corrigée et vérifiée |
