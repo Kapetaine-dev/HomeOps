@@ -28,7 +28,7 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | Clôture de L2 : relais de capture, envois incertains | 2026-12-02 | 2026-12-02 | PR #11 · **version 0.2.0** | REC16 (lab) |
 | Preuves de certification | 2026-12-02 | 2026-12-02 | PR #12, puis tenues à chaque étape | — |
 | L3.1 Connecteur Docker | 2026-12-03 | 2026-12-03 | PR #13 | REC17, REC20 (connecteur) |
-| L3.2 Association d'un conteneur | 2026-12-03 | — | en cours | REC17 |
+| L3.2 Association d'un conteneur ; spec v1.8 et MPD v1.3 | 2026-12-03 | 2026-12-03 | PR #14 | REC17 |
 | L3 Pilotage : interventions, lab | — | — | prévu · version 0.3.0 | REC18–REC20 |
 | L4 Énergie et interfaces | — | — | prévu | REC21–REC25, REC32 |
 | L5 Exploitation | — | — | prévu · version 1.0.0 | REC26–REC36 |

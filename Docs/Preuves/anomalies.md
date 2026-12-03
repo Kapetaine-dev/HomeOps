@@ -67,14 +67,14 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-038 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : identifiant ou empreinte suivis d'un saut de ligne acceptés (`$` au lieu de `\z`) | — | #13 (`d837a30`) |
 | ANO-039 | 0.3.0 | Revue | Défaut mineur (P3) | Smoke test : contrôles du connecteur trop larges (code 000 pour toute erreur de connexion, 403 sans motif) | — | #13 (`d837a30`) |
 | ANO-040 | 0.3.0 | Revue | Défaut mineur (P3) | Étiquette `homeops.component` posée par le seul compose du lab : protection des conteneurs HomeOps liée au déploiement | — | #13 (`d837a30`) |
-| ANO-041 | 0.3.0 | Relecture du rendu | Défaut mineur (P3) | Spécification : en-tête des pages resté à « V1.1 » depuis la version 1.1 | — | #PR |
-| ANO-042 | 0.3.0 | Revue | Dégradation (P2) | Conteneur associé : sans relevé (worker arrêté), le dernier état restait affiché comme actuel, contrairement à la règle de fraîcheur (§7.4) | — | #PR |
-| ANO-043 | 0.3.0 | Revue | Défaut mineur (P3) | Association : un double envoi répondait 409 « changé entre-temps » ou « déjà associé à un autre service », alors que le conteneur était associé | — | #PR |
-| ANO-044 | 0.3.0 | Revue | Défaut mineur (P3) | Association : longueur maximale de 64 caractères tronquant un identifiant collé avec une espace, refusé ensuite | — | #PR |
-| ANO-045 | 0.3.0 | Revue | Défaut mineur (P3) | Client du connecteur sans désactivation du proxy d'environnement ni des redirections, contrairement aux sondes | — | #PR |
-| ANO-046 | 0.3.0 | Revue | Défaut mineur (P3) | Association : vérification expirée annoncée comme un silence du connecteur, au lieu du worker ; code « non configuré » dupliqué | — | #PR |
-| ANO-047 | 0.3.0 | Revue | Défaut mineur (P3) | Tests : refus pour opération bloquante sur le nouveau conteneur, double envoi et changement pendant la vérification non couverts | — | #PR |
-| ANO-048 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : REC17 déclarée verte sur la pull request avant toute exécution de sa CI | — | #PR |
+| ANO-041 | 0.3.0 | Relecture du rendu | Défaut mineur (P3) | Spécification : en-tête des pages resté à « V1.1 » depuis la version 1.1 | — | #14 (`db2a53f`) |
+| ANO-042 | 0.3.0 | Revue | Dégradation (P2) | Conteneur associé : sans relevé (worker arrêté), le dernier état restait affiché comme actuel, contrairement à la règle de fraîcheur (§7.4) | — | #14 (`db2a53f`) |
+| ANO-043 | 0.3.0 | Revue | Défaut mineur (P3) | Association : un double envoi répondait 409 « changé entre-temps » ou « déjà associé à un autre service », alors que le conteneur était associé | — | #14 (`db2a53f`) |
+| ANO-044 | 0.3.0 | Revue | Défaut mineur (P3) | Association : longueur maximale de 64 caractères tronquant un identifiant collé avec une espace, refusé ensuite | — | #14 (`db2a53f`) |
+| ANO-045 | 0.3.0 | Revue | Défaut mineur (P3) | Client du connecteur sans désactivation du proxy d'environnement ni des redirections, contrairement aux sondes | — | #14 (`db2a53f`) |
+| ANO-046 | 0.3.0 | Revue | Défaut mineur (P3) | Association : vérification expirée annoncée comme un silence du connecteur, au lieu du worker ; code « non configuré » dupliqué | — | #14 (`db2a53f`) |
+| ANO-047 | 0.3.0 | Revue | Défaut mineur (P3) | Tests : refus pour opération bloquante sur le nouveau conteneur, double envoi et changement pendant la vérification non couverts | — | #14 (`db2a53f`) |
+| ANO-048 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : REC17 déclarée verte sur la pull request avant toute exécution de sa CI | — | #14 (`db2a53f`) |
 
 ## Fiches détaillées
 
