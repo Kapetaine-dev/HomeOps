@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>§13.3 : résultats et contrôles immédiats terminés purgés après 30 jours, le reste conservé.</summary>
+/// <summary>§13.3 : résultats, contrôles immédiats et vérifications de conteneur terminés purgés après 30 jours, le reste conservé.</summary>
 public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -28,6 +28,11 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         {
             Id = Guid.NewGuid(), ProbeId = probe.Id, IdempotencyKey = Guid.NewGuid(), RequestedAt = now - age, State = state,
         };
+        ContainerCheck Check(TimeSpan age, ContainerCheckState state) => new()
+        {
+            Id = Guid.NewGuid(), ContainerId = new string('a', 64), RequestedAt = now - age, State = state,
+            ResultCode = state == ContainerCheckState.Failed ? "CONNECTOR_UNREACHABLE" : null,
+        };
         Notification Mail(TimeSpan age, NotificationState state) => new()
         {
             Id = Guid.NewGuid(), EventKey = $"test:{Guid.NewGuid()}", Recipient = "admin@example.com", Type = NotificationType.Test, State = state,
@@ -35,6 +40,8 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         };
         db.AddRange(service, probe, Result(TimeSpan.FromDays(31)), Result(TimeSpan.FromDays(30.5)), Result(TimeSpan.FromDays(29)),
             Request(TimeSpan.FromDays(31), CheckRequestState.Done), Request(TimeSpan.FromDays(1), CheckRequestState.Done),
+            Check(TimeSpan.FromDays(31), ContainerCheckState.Failed), Check(TimeSpan.FromDays(31), ContainerCheckState.Pending),
+            Check(TimeSpan.FromDays(1), ContainerCheckState.Failed),
             Mail(TimeSpan.FromDays(31), NotificationState.Sent), Mail(TimeSpan.FromDays(31), NotificationState.Pending), Mail(TimeSpan.FromDays(1), NotificationState.Failed));
         await db.SaveChangesAsync(ct);
 
@@ -42,6 +49,8 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
 
         Assert.Equal(now - TimeSpan.FromDays(29), await db.ProbeResults.Select(r => r.ObservedAt).SingleAsync(ct));
         Assert.Equal(now - TimeSpan.FromDays(1), await db.CheckRequests.Select(r => r.RequestedAt).SingleAsync(ct));
+        Assert.Equal([ContainerCheckState.Pending, ContainerCheckState.Failed],
+            await db.ContainerChecks.OrderBy(c => c.RequestedAt).Select(c => c.State).ToListAsync(ct));
         Assert.Equal([NotificationState.Pending, NotificationState.Failed], await db.Notifications.OrderBy(n => n.CreatedAt).Select(n => n.State).ToListAsync(ct));
     }
 }

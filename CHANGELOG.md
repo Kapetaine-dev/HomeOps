@@ -18,6 +18,12 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   contrôles du connecteur dans le smoke test (REC17, REC20 côté connecteur) ; correctifs avant fusion : ANO-033 à
   ANO-040.
 - Dépendance : Microsoft.Data.Sqlite 10.0.15 (avec SQLitePCLRaw 2.1.13), signatures vérifiées.
+- Association d'un conteneur (L3.2, SRV-03) : identifiant complet saisi dans l'aperçu du service, vérifié par le worker
+  auprès du connecteur par la table technique `container_check` (migration `20261203094847_ContainerCheck`, MPD v1.3,
+  spec v1.8) ; refus du connecteur affichés avec leur motif et audités, révision périmée, conteneur déjà pris et opération
+  bloquante refusés, liaison précédente conservée dans l'historique ; état des conteneurs associés relevé par le worker
+  toutes les 30 s, inconnu sans réponse ou sans relevé récent ; worker relié au connecteur dans le lab, association dans le
+  smoke test (REC17) ; correctifs avant fusion : ANO-041 à ANO-048.
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 

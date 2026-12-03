@@ -14,13 +14,13 @@ maquettes) et le **code** en cours de réalisation (lot L1 « Fondation »).
 ```
 Docs/
   HomeOps-PERIMETRE.docx              Fiche de périmètre MVP (règles métier RM01–RM26)
-  HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.7,
+  HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.8,
                                       111 exigences, 36 recettes, 16 schémas, 17 décisions, MCD, MLD
   HomeOps-DOSSIER-CERTIFICATION.docx  Dossier de certification
   Preuves/                            Registre des preuves : recette, anomalies, décisions, suivi
 Conception/
   BDD/                                MCD v1.4, MLD v1.1 (.md, .svg, .png) ;
-                                      MPD v1.2 PostgreSQL 17 (MPD.sql, MPD.md, MPD-tests.sql)
+                                      MPD v1.3 PostgreSQL 17 (MPD.sql, MPD.md, MPD-tests.sql)
   Cas-utilisation/                    7 vues cas d'usage UML (accès, services, consultation,
                                       incidents, pilotage, réglages/alertes, énergie)
   Maquettes/                          7 captures d'écran de référence (thème clair)
@@ -31,8 +31,8 @@ src/
   HomeOps.Connector/                  Connecteur Docker (API privée mTLS, liste des conteneurs, journal SQLite)
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD, rôles, incidents, modes, épisodes TLS (REC09, REC12, REC14, REC15)
-  HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13 (compte, kiosque, inventaire, incidents), santé, en-têtes
-  HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11, REC16 (sondes, ordonnancement, SMTP) contre des serveurs locaux
+  HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13, REC17 (compte, kiosque, inventaire, incidents, association), santé, en-têtes
+  HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11, REC16, REC17 (sondes, ordonnancement, SMTP, connecteur) contre des serveurs locaux
   HomeOps.Connector.Tests/            Recettes REC17, REC20 (identité mTLS, liste, routes, journal) contre un faux Docker
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, connecteur, reverse proxy)
@@ -54,7 +54,7 @@ CHANGELOG.md                          Journal des versions
 
 ## Statut
 
-Spécification **v1.7 figée** (30 novembre 2026) : fonctionnalités, règles métier, contrats,
+Spécification **v1.8** (3 décembre 2026 ; v1.7 figée le 30 novembre, puis table technique ContainerCheck) : fonctionnalités, règles métier, contrats,
 critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sql`) fait référence
 pour le schéma. Le gel ne vaut pas implémentation.
 
@@ -96,11 +96,17 @@ son image) et seul à recevoir le socket : API Docker 1.44 figée (moteur 25 et 
 `Kestrel:Endpoints`. Un conteneur étiqueté `homeops.component` est refusé même s'il est dans la liste. Chaque
 opération est validée sur disque avant l'appel à Docker, exécutée une seule fois et relue ensuite depuis le journal ;
 une opération interrompue devient UNKNOWN au redémarrage, sans nouvel essai.
+Association d'un conteneur à un service (SRV-03) par son identifiant complet, sans balayage du moteur : le Web demande
+la vérification (`container_check`), le worker, seul client du connecteur, la fait en mTLS ; refus du connecteur affiché
+avec son motif, liaison précédente conservée dans l'historique. Le worker relève l'état des conteneurs associés toutes
+les 30 s, « inconnu » sans réponse exploitable. Configuration du worker (`HomeOps:Connector`) : `Url` (https, à la racine ;
+son autorité identifie le connecteur), `ClientCertificate` et `ClientKey` (PEM du worker), `ServerCertificate` (PEM du
+connecteur, épinglé). Sans `Url`, l'association répond que le connecteur n'est pas configuré.
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
 lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles », un courriel de test
-reçu par le relais de capture et le redémarrage de la cible sacrificielle par le connecteur, exécuté une seule fois)
+reçu par le relais de capture, l'association de la cible depuis le Web et son redémarrage par le connecteur, exécuté une seule fois)
 et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 

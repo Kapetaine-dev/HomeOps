@@ -184,6 +184,22 @@ public class DockerAssociation
     public DateTimeOffset? LastObservedAt { get; set; }
 }
 
+/// <summary>
+/// Vérification d'un conteneur demandée par le Web avant une association (SRV-03) : seul le worker joint le connecteur.
+/// DONE : réponse du connecteur, autorisé (état observé) ou refusé (code) ; FAILED : pas de réponse exploitable.
+/// </summary>
+public class ContainerCheck
+{
+    public Guid Id { get; set; }
+    public required string ContainerId { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public ContainerCheckState State { get; set; }
+    public string? ConnectorId { get; set; }
+    public string? ResultCode { get; set; }
+    public DockerState? ObservedState { get; set; }
+    public DateTimeOffset? ObservedAt { get; set; }
+}
+
 public class Intervention
 {
     public Guid Id { get; set; }

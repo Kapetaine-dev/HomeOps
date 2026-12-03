@@ -7,6 +7,7 @@ public enum ProbeType { Http, Tcp, Tls }
 public enum ProbeOutcome { Pass, Fail, ErrorInternal }
 public enum HealthState { Unknown, Up, Down }
 public enum CheckRequestState { Pending, Running, Done, Failed }
+public enum ContainerCheckState { Pending, Done, Failed }
 public enum IncidentStatus { Open, Acknowledged, Resolved, Closed }
 public enum ClosureReason { ConfigurationReplaced }
 public enum NotificationType { IncidentOpened, IncidentResolved, TlsWarning, Test }

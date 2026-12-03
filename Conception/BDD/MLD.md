@@ -74,4 +74,4 @@ les noms physiques (`Service`, `Probe`…) et les tables techniques (sessions, a
 
 ## Traité dans le MPD
 - Unicités techniques : `eventKey` + destinataire de la file d'envoi (REQ-N01), `executionId` des résultats (REQ-P10).
-- Tables techniques de §13.1 (sessions, CheckRequest, ProbeState, AuditEvent, EnergyInterval, WorkerHeartbeat), types, index de lecture.
+- Tables techniques de §13.1 (sessions, CheckRequest, ContainerCheck, ProbeState, AuditEvent, EnergyInterval, WorkerHeartbeat), types, index de lecture.
