@@ -264,10 +264,11 @@ public sealed class ConnectorTests : IAsyncLifetime
     [InlineData("start", 500, 0, 25, "FAILED", "DOCKER_ERROR")]
     [InlineData("stop", 204, 0, 25, "FAILED", "UNEXPECTED_STATE")] // arrêt accepté mais conteneur toujours en marche
     [InlineData("start", 204, 3000, 1, "UNKNOWN", "DOCKER_NO_RESPONSE")] // échéance dépassée après l'envoi
+    [InlineData("stop", 204, 8000, 6, "UNKNOWN", "DOCKER_NO_RESPONSE")] // arrêt admis (1 + 5 s), Docker muet au-delà
     public async Task Docker_outcomes_are_classified_without_guessing(string action, int status, int delayMs, int deadlineSeconds,
         string state, string code)
     {
-        var container = docker.Add();
+        var container = docker.Add(c => c.StopTimeout = 1); // arrêt propre de 1 s : admis dans chaque échéance testée
         docker.Respond = async (_, _) => { await Task.Delay(delayMs); return status; };
         await using var host = await ConnectorHost.StartAsync(docker, [container.Id], actionTimeoutSeconds: deadlineSeconds);
         using var worker = host.CreateClient(host.Client);

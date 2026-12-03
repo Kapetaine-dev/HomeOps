@@ -23,6 +23,7 @@ cas simulé ARB01 du dossier ; les rôles simulés (RACI, management) restent ce
 | ARB-R13 | 2026-12-03 | Exclure les conteneurs de HomeOps | Liste d'identifiants, ou étiquette | Étiquette `homeops.component` : un identifiant change à chaque recréation, l'étiquette suit le déploiement ; refus même si le conteneur est dans la liste | L3.1, lab |
 | ARB-R14 | 2026-12-03 | Version de l'API Docker | Négociée à chaque appel, ou figée | Figée à 1.44 (moteur 25 et suivants) ; la santé passe en échec si le moteur ne la sert plus | L3.1 |
 | ARB-R15 | 2026-12-03 | Exécution d'une opération | Réponse 202 puis relecture, ou résultat dans la réponse | Résultat dans la réponse, sous le délai du worker ; la commande va à son terme même si le worker raccroche, la relecture du journal reste possible | L3.1 |
+| ARB-R16 | 2026-12-03 | Test de bout en bout d'un certificat client inconnu, rouge sous Windows | Adapter le test, ou le garder intact et le limiter à la plateforme livrée | Test intact, exécuté sous Linux (image du connecteur, CI) : sous Windows, SChannel cherche lui-même l'émetteur annoncé malgré la politique de chaîne de .NET (constaté). La politique est testée sur toutes les plateformes ; le connecteur n'est pas pris en charge hors Linux | L3.1 |
 
 ## Points de validation
 
