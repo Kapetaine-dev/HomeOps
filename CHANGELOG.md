@@ -11,6 +11,13 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 - Registre des preuves de certification, journal des versions, registre des anomalies, cahier de recette, journal des
   décisions et suivi du projet ; modèle de ticket d'anomalie.
 - Test du remplacement de cible pour un incident OPEN, en plus d'ACKNOWLEDGED (REC05).
+- Connecteur Docker (L3.1) : API privée en mTLS (état d'un conteneur, opérations, relecture du journal), certificat
+  client épinglé, liste des identifiants complets autorisés, conteneurs de HomeOps refusés, API Docker 1.44 figée ;
+  journal SQLite validé sur disque avant l'appel à Docker, opération exécutée une seule fois, UNKNOWN après une
+  interruption, conservation de 30 jours ; image `connector`, réseau de pilotage et cible sacrificielle dans le lab,
+  contrôles du connecteur dans le smoke test (REC17, REC20 côté connecteur) ; correctifs avant fusion : ANO-033 à
+  ANO-040.
+- Dépendance : Microsoft.Data.Sqlite 10.0.15 (avec SQLitePCLRaw 2.1.13), signatures vérifiées.
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 

@@ -21,3 +21,29 @@ if (-not (Test-Path $identity -PathType Leaf)) {
     if ($keygen.ExitCode -ne 0) { throw "ssh-keygen a echoue (code $($keygen.ExitCode))" }
     "cle generee : backup_identity (+ .pub)"
 }
+
+# Certificats mTLS du connecteur Docker (spec 4.2) : autosignes, chacun epingle par l'autre partie. OpenSSL est celui
+# du systeme ou, sous Windows, celui de Git. Cles lisibles par l'utilisateur des conteneurs (lab seulement).
+$openssl = (Get-Command openssl -ErrorAction SilentlyContinue).Source
+if (-not $openssl) { $openssl = Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'mingw64\bin\openssl.exe' }
+foreach ($cert in @(
+        @{ Name = 'connector'; Subject = 'connector'; Usage = 'serverAuth'; San = 'DNS:connector,DNS:localhost' },
+        @{ Name = 'worker'; Subject = 'homeops-worker'; Usage = 'clientAuth'; San = 'DNS:homeops-worker' })) {
+    $crt = Join-Path $dir "$($cert.Name)_cert"
+    $key = Join-Path $dir "$($cert.Name)_key"
+    if (-not (Test-Path $crt -PathType Leaf)) {
+        & $openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 -subj "/CN=$($cert.Subject)" `
+            -addext 'basicConstraints=critical,CA:FALSE' -addext "extendedKeyUsage=$($cert.Usage)" `
+            -addext "subjectAltName=$($cert.San)" -keyout $key -out $crt 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "openssl a echoue ($($cert.Name))" }
+        if ($IsLinux) { chmod 644 $key }
+        "certificat genere : $($cert.Name)"
+    }
+}
+
+# Liste des conteneurs pilotables par le connecteur : vide ; lab-check.sh y inscrit la cible sacrificielle.
+$allowlist = Join-Path $dir 'connector_allowlist'
+if (-not (Test-Path $allowlist -PathType Leaf)) {
+    [IO.File]::WriteAllText($allowlist, "# identifiants complets des conteneurs autorises, un par ligne`n")
+    "liste generee : connector_allowlist"
+}

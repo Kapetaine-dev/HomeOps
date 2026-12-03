@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
 #   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
-#            test reçu par le relais de capture.
+#            test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
+#            routes, redémarrage de la cible exécuté une seule fois et journal conservé (REC17, REC20).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
 #            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
 set -euo pipefail
@@ -26,6 +27,12 @@ ready() {
 }
 keys() { compose exec -T web ls /var/lib/homeops/keys; }
 sql() { compose exec -T db psql -U postgres -d homeops -tAc "$1"; }
+container() { docker inspect -f '{{.Id}}' "$(compose ps -q "$1")"; }
+started() { docker inspect -f '{{.State.StartedAt}}' "$1"; }
+# Appels du connecteur depuis le réseau de pilotage, avec le certificat du worker : chemin, puis options de curl.
+connector() { compose run --rm -T connector-check "${@:2}" "https://connector:8443$1"; }
+connector_status() { connector "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
+field() { grep -o "\"$1\":\"[A-Za-z_]*\"" | cut -d'"' -f4; }
 
 health() {
     for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
@@ -66,6 +73,34 @@ smoke)
     check "courriel marqué envoyé" "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" SENT
     check "courriel reçu une fois par le relais" \
         "$(curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -o 'TEST : courriel de test' | wc -l | tr -d ' ')" 1
+
+    # La liste est fournie au déploiement : la cible et, pour prouver l'exclusion, le Web (étiquette HomeOps).
+    target=$(container target)
+    printf '%s\n%s\n' "$target" "$(container web)" > deploy/secrets/connector_allowlist
+    compose up -d --wait --force-recreate --no-deps connector
+    # Matrice de compatibilité (spec §14.4) : version du moteur et version d'API utilisée, lues sur la santé.
+    echo "info   connecteur : $(compose exec -T connector bash -c \
+        'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && tail -n1 <&3')"
+    # Sans certificat client, le connecteur coupe la connexion après la négociation : code 56 de curl, distinct d'un
+    # nom inconnu (6), d'un refus de connexion (7) ou d'un certificat serveur refusé (60).
+    check "connecteur : certificat client exigé" "$(compose run --rm -T --entrypoint curl connector-check -s -o /dev/null \
+        --cacert /run/secrets/connector_cert "https://connector:8443/v1/containers/$target/state"; echo $?)" 56
+    check "connecteur : état de la cible" "$(connector "/v1/containers/$target/state" | field state)" running
+    check "connecteur : conteneur hors liste refusé" "$(connector "/v1/containers/$(container db)/state" | field code)" CONTAINER_NOT_ALLOWED
+    check "connecteur : conteneur de HomeOps refusé" "$(connector "/v1/containers/$(container web)/state" | field code)" CONTAINER_PROTECTED
+    check "connecteur : route non permise" "$(connector_status "/v1/containers/$target/exec" -X POST)" 404
+    before=$(started "$target")
+    operation=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/')
+    restart() { connector /v1/operations -H 'Content-Type: application/json' \
+        -d "{\"operationId\":\"$operation\",\"containerId\":\"$target\",\"action\":\"restart\",\"requestHash\":\"$1\"}"; }
+    check "connecteur : redémarrage journalisé puis exécuté" "$(restart "$(printf %064d 1)" | field state)" SUCCEEDED
+    after=$(started "$target")
+    check "cible redémarrée" "$([ "$after" != "$before" ] && echo oui)" oui
+    check "connecteur : opération rejouée depuis le journal" "$(restart "$(printf %064d 1)" | field state)" SUCCEEDED
+    check "cible non redémarrée une seconde fois" "$(started "$target")" "$after"
+    check "connecteur : même clé, autre contenu" "$(restart "$(printf %064d 2)" | field code)" IDEMPOTENCY_CONFLICT
+    compose up -d --wait --force-recreate --no-deps connector
+    check "connecteur : journal conservé au redémarrage" "$(connector "/v1/operations/$operation" | field state)" SUCCEEDED
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
