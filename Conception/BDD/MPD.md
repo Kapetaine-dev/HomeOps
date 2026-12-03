@@ -1,8 +1,8 @@
-# HomeOps — MPD v1.2 (PostgreSQL 17)
+# HomeOps — MPD v1.3 (PostgreSQL 17)
 
 Dérivé du [MLD v1.1](MLD.md). Le script [`MPD.sql`](MPD.sql) **fait référence** : la configuration EF Core reprend ses
 types et ses noms, et la migration doit produire le même schéma (test de parité sur le catalogue PostgreSQL).
-[`MPD-tests.sql`](MPD-tests.sql) vérifie chaque contrainte : 71 cas, 0 échec sur PostgreSQL 17.11 (4 novembre 2026).
+[`MPD-tests.sql`](MPD-tests.sql) vérifie chaque contrainte : 82 cas, 0 échec sur PostgreSQL 17.11 (3 décembre 2026).
 
 ## Conventions
 
@@ -28,8 +28,8 @@ types et ses noms, et la migration doit produire le même schéma (test de parit
 | INCIDENT | `incident` | RELEVE_ENERGIE | `energy_reading` |
 | NOTE | `incident_note` | NOTIFICATION | `notification_outbox` |
 
-Tables techniques (spec §13.1) : `auth_session`, `check_request`, `probe_state`, `energy_interval`, `audit_event`,
-`worker_heartbeat`. Le journal du connecteur reste en SQLite local au connecteur, hors de ce schéma.
+Tables techniques (spec §13.1) : `auth_session`, `check_request`, `container_check`, `probe_state`, `energy_interval`,
+`audit_event`, `worker_heartbeat`. Le journal du connecteur reste en SQLite local au connecteur, hors de ce schéma.
 
 Valeurs renommées : OUVERTURE → `INCIDENT_OPENED`, RETABLISSEMENT → `INCIDENT_RESOLVED`, TLS → `TLS_WARNING`,
 VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives non authentifiées (connexion, initialisation, kiosque). Attributs : noms anglais du §13.1 en snake_case.
@@ -45,6 +45,9 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
 - `intervention.idempotency_key` : clé fournie par le client, distincte de l'identifiant d'opération (REQ-D08, §10.2).
 - `energy_source.credential_protected` : identifiants chiffrés par Data Protection, jamais renvoyés (§15.1).
 - `probe_state.tls_episode_*` : l'épisode TLS est identifié par l'empreinte du certificat (DEC08) ; séries en `integer`.
+- `container_check` (v1.3, ARB-R17) : vérification d'un conteneur avant association (SRV-03). Le Web l'insère en `PENDING`,
+  le worker, seul client du connecteur, la termine : `DONE` avec l'état observé ou le code de refus du connecteur, `FAILED`
+  avec un code sans réponse exploitable. `connector_id` = autorité de l'URL du connecteur, reprise par la liaison.
 
 ## Notes EF Core (Npgsql)
 
@@ -62,9 +65,12 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
 
 ## Laissé à l'application
 - Limites : ≤ 20 services (verrou `FOR UPDATE` sur `instance_settings`), ≤ 3 sondes non retirées par service (verrou sur `service`).
-- REQ-S07 : la suppression d'un service verrouille ses liaisons (`FOR UPDATE`) avant de vérifier l'absence d'intervention
-  bloquante, comme le fait la création d'intervention (§10.2).
+- REQ-S07 : la suppression d'un service verrouille la ligne du service puis ses liaisons (`FOR UPDATE`) avant de vérifier
+  l'absence d'intervention bloquante ; la création d'intervention verrouille sa liaison (§10.2). L'association d'un
+  conteneur (§10.5) suit le même ordre : service, liaisons, puis révision, conteneur déjà pris et interventions bloquantes
+  revérifiés ; le verrou du service sérialise aussi deux premières associations, quand aucune liaison n'existe encore.
+- Vérification d'un conteneur : une demande en attente plus vieille que 8 s (attente du Web) est close sans appel (`EXPIRED`).
 - Cohérence d'un intervalle d'énergie : ses deux relevés appartiennent à son époque (vérifié par le worker à la création).
 - Cohérence `service.mode` / maintenance active, validité IANA du fuseau, intervalle TLS par défaut (24 h, constante).
 - Purges par lots de 1000 (§13.3), par sonde ou par source pour suivre les index : intervalles puis relevés à 30 j, résultats et
-  contrôles immédiats à 30 j, audit à 90 j, file d'envoi terminée à 30 j, sessions expirées.
+  contrôles immédiats et vérifications de conteneur terminés à 30 j, audit à 90 j, file d'envoi terminée à 30 j, sessions expirées.

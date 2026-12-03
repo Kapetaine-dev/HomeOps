@@ -62,7 +62,12 @@ public sealed class ProbeForm
 /// <summary>Écran Services : liste, recherche et fiche sélectionnée (spec §12.1, §12.4).</summary>
 public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
     Service? Selected, Maintenance? Maintenance, IReadOnlyList<Probe> Probes, string Tab, DateTimeOffset Now, TimeZoneInfo Zone,
-    IReadOnlyDictionary<Guid, ProbeResult> LastResults, string? Error = null, string? Notice = null);
+    IReadOnlyDictionary<Guid, ProbeResult> LastResults, string? Error = null, string? Notice = null)
+{
+    /// <summary>Liaison Docker active du service sélectionné, et saisie à réafficher après un refus.</summary>
+    public DockerAssociation? Association { get; init; }
+    public string? ContainerInput { get; init; }
+}
 
 /// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker et courriels.</summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,

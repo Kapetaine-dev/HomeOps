@@ -102,6 +102,28 @@ public static class Ui
         _ => "erreur",
     };
 
+    /// <summary>État Docker relevé ; sans relevé ou sans réponse du connecteur, il reste inconnu.</summary>
+    public static (string Label, string Css) Docker(DockerState? state) => state switch
+    {
+        DockerState.Running => ("En marche", "badge-up"),
+        DockerState.Exited => ("Arrêté", "badge-down"),
+        DockerState.Dead => ("Hors d'usage", "badge-down"),
+        DockerState.Paused => ("En pause", "badge-paused"),
+        DockerState.Created => ("Créé, jamais démarré", "badge-paused"),
+        DockerState.Restarting => ("Redémarrage", "badge-busy"),
+        DockerState.Removing => ("Suppression en cours", "badge-busy"),
+        _ => ("Inconnu", "badge-unknown"),
+    };
+
+    /// <summary>Refus du connecteur pour un conteneur, d'après son code (REQ-API03).</summary>
+    public static string DockerRefusal(string code) => code switch
+    {
+        "CONTAINER_NOT_ALLOWED" => "Ce conteneur n'est pas dans la liste des conteneurs autorisés du connecteur.",
+        "CONTAINER_PROTECTED" => "Ce conteneur fait partie de HomeOps : il ne peut être ni associé ni piloté.",
+        "CONTAINER_NOT_FOUND" => "Aucun conteneur ne porte cet identifiant sur l'hôte du connecteur.",
+        _ => "Le connecteur refuse ce conteneur.",
+    };
+
     public static string OutcomeCss(ProbeOutcome outcome) => outcome switch
     {
         ProbeOutcome.Pass => "badge-up", ProbeOutcome.Fail => "badge-down", _ => "badge-unknown",

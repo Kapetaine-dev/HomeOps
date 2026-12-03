@@ -2,7 +2,8 @@
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
 #   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
 #            test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
-#            routes, redémarrage de la cible exécuté une seule fois et journal conservé (REC17, REC20).
+#            routes, association depuis le Web vérifiée par le worker, redémarrage de la cible exécuté une seule fois et
+#            journal conservé (REC17, REC20).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
 #            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
 set -euo pipefail
@@ -89,6 +90,15 @@ smoke)
     check "connecteur : conteneur hors liste refusé" "$(connector "/v1/containers/$(container db)/state" | field code)" CONTAINER_NOT_ALLOWED
     check "connecteur : conteneur de HomeOps refusé" "$(connector "/v1/containers/$(container web)/state" | field code)" CONTAINER_PROTECTED
     check "connecteur : route non permise" "$(connector_status "/v1/containers/$target/exec" -X POST)" 404
+    # Association depuis le Web (REC17) : chaque identifiant est vérifié par le worker auprès du connecteur.
+    associate() { status --data-urlencode "containerId=$1" --data-urlencode "associationRevision=0" \
+        --data-urlencode "__RequestVerificationToken=$(token "/services/$service")" "$base/services/$service/docker"; }
+    check "association : conteneur hors liste refusé" "$(associate "$(container db)")" 422
+    check "association : conteneur de HomeOps refusé" "$(associate "$(container web)")" 422
+    check "association : refus vérifiés par le worker" \
+        "$(sql "SELECT string_agg(result_code, ' ' ORDER BY result_code) FROM container_check")" "CONTAINER_NOT_ALLOWED CONTAINER_PROTECTED"
+    check "association : cible associée" "$(associate "$target")" 302
+    check "association : état de la cible relevé" "$(sql 'SELECT last_state FROM docker_association WHERE inactive_at IS NULL')" running
     before=$(started "$target")
     operation=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/')
     restart() { connector /v1/operations -H 'Content-Type: application/json' \

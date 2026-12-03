@@ -1,7 +1,7 @@
 # Cahier de recette : exécution
 
 Pièces P11 et P13 du dossier de certification (C2.3.1). Les 36 scénarios, leurs préconditions et leurs résultats
-attendus sont ceux de la spécification v1.7 (§20.2) ; ce document relie chacun aux tests qui le prouvent et donne son
+attendus sont ceux de la spécification v1.8 (§20.2) ; ce document relie chacun aux tests qui le prouvent et donne son
 état par version.
 
 ## Exécutions de référence
@@ -34,7 +34,7 @@ le smoke test du lab et l'exercice de restauration ; une recette « verte » est
 | REC14 | Panne en maintenance, rétablissement, contrôle en suspension, échéance pendant un arrêt | `ObservationTests`, `IncidentTests` | vert |
 | REC15 | Résultat absent, ancien PASS, FAIL sous seuil, incident périmé | `ObservationTests.The_displayed_availability…` | partiel : « Docker running, HTTP en panne » en L3 |
 | REC16 | SMTP coupé puis repris, coupure après acceptation, maintenance avant envoi, test répété | `SmtpTests`, `SettingsTests`, `ObservationTests`, smoke test du lab | vert |
-| REC17 | Association autorisée, interdite ou de HomeOps ; route non permise ; certificat inconnu | Connecteur : `ConnectorTests` (identité mTLS, liste, conteneurs HomeOps, routes, DTO sans secret), smoke test du lab | partiel : association par le Web en L3.2 |
+| REC17 | Association autorisée, interdite ou de HomeOps ; route non permise ; certificat inconnu | Connecteur : `ConnectorTests` (identité mTLS, liste, conteneurs HomeOps, routes, DTO sans secret) ; Web : `AssociationTests` (15 : autorisé, hors liste, HomeOps, introuvable, identifiant court, worker ou connecteur muet, conflits, courses, double envoi, sérialisation sans liaison, changement pendant la vérification, historique, état périmé) ; worker : `DockerTests` (9, vrai connecteur en mTLS : réponses, certificat non épinglé ou inconnu, délai, relevé) ; smoke test du lab (association depuis le Web) | vert en local (tests, smoke et restauration du lab) ; CI de la PR #14 à constater ; exécution de référence en 0.3.0 |
 | REC18 | Start et restart confirmés, ancienne association, commandes concurrentes | — | à venir (L3) |
 | REC19 | Stop sans ou avec protection, échec Docker puis start | — | à venir (L3) |
 | REC20 | Double clé, contenu différent, crash avant ou après envoi, réponse perdue | Connecteur : `ConnectorTests` (rejeu depuis le journal, envois simultanés, même clé et autre contenu, interruption ou résultat non écrit puis UNKNOWN, délai dépassé), smoke test (redémarrage exécuté une fois, journal conservé au redémarrage du connecteur) | partiel : intervention, worker et verrou PostgreSQL en L3.3 |
@@ -66,3 +66,5 @@ sur le moteur réel.
 | Date | Environnement | Moteur | API | Cas exécutés | Résultat |
 |---|---|---|---|---|---|
 | 2026-12-03 | Poste de développement, Docker Desktop (Windows 11) | 29.4.0 | 1.44 | Smoke test : 11 contrôles du connecteur, puis restauration | PASS |
+| 2026-12-03 | GitHub Actions (Ubuntu 24.04), PR #13, exécution [47069411967](https://github.com/Kapetaine-dev/HomeOps/actions/runs/47069411967) | 28.0.4 | 1.44 | `ConnectorTests` (26, aucun ignoré), smoke test : 11 contrôles du connecteur, puis restauration | PASS |
+| 2026-12-03 | Poste de développement, Docker Desktop (Windows 11), branche L3.2 | 29.4.0 | 1.44 | `DockerTests` (9, worker et vrai connecteur en mTLS), smoke test : 16 contrôles du connecteur et de l'association, puis restauration | PASS |

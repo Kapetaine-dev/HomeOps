@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data;
 
-/// <summary>Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats et courriels terminés conservés 30 jours.</summary>
+/// <summary>
+/// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur et courriels
+/// terminés conservés 30 jours.
+/// </summary>
 public static class Retention
 {
     public static readonly TimeSpan Results = TimeSpan.FromDays(30);
@@ -17,6 +20,10 @@ public static class Retention
         await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM check_request WHERE id IN
                 (SELECT id FROM check_request WHERE requested_at < {cutoff} AND state IN ('DONE', 'FAILED') LIMIT {Batch})
+            """, ct));
+        await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM container_check WHERE id IN
+                (SELECT id FROM container_check WHERE requested_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
             """, ct));
         await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM notification_outbox WHERE id IN

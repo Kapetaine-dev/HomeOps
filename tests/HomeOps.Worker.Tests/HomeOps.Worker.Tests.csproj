@@ -9,11 +9,19 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <ProjectReference Include="..\..\src\HomeOps.Worker\HomeOps.Worker.csproj" />
+    <!-- Connecteur réel et faux Docker de ses tests : le worker est vérifié contre le vrai serveur mTLS. -->
+    <ProjectReference Include="..\..\src\HomeOps.Connector\HomeOps.Connector.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.Extensions.Logging" />
     <Compile Include="..\HomeOps.Data.Tests\PostgresFixture.cs" Link="PostgresFixture.cs" />
+    <Compile Include="..\HomeOps.Connector.Tests\FakeDocker.cs" Link="Connector\FakeDocker.cs" />
+    <Compile Include="..\HomeOps.Connector.Tests\ConnectorHost.cs" Link="Connector\ConnectorHost.cs" />
     <None Include="..\..\deploy\compose.lab.yaml" Link="Sql\compose.lab.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

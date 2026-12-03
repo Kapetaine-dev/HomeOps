@@ -82,6 +82,7 @@
                     @(status.ObservedAt is { } observedAt ? $"Observation la plus ancienne : {observedAt.Local(Model.Zone)} ({Ui.Ago(observedAt, Model.Now)})." : "Aucune observation pour l'instant.")
                 </p>
                 <partial name="_Mode" model="Model" />
+                <partial name="_Docker" model="Model" />
                 <dl class="facts">
                     <div><dt>Adresse</dt><dd class="mono">@selected.Address</dd></div>
                     <div><dt>Sondes actives</dt><dd>@probeCount sur @ProbesController.MaxProbes</dd></div>

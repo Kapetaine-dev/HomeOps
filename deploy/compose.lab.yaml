@@ -88,14 +88,19 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Seul client du connecteur (spec §4.2) : mTLS avec son certificat, celui du connecteur épinglé.
   worker:
     image: homeops-worker:lab
     build: { context: .., target: worker }
     profiles: [app]
     environment:
       <<: [*app-database, *targets, *mail]
-    secrets: [db_app_password]
-    networks: [back, targets]
+      HomeOps__Connector__Url: https://connector:8443
+      HomeOps__Connector__ClientCertificate: /run/secrets/worker_cert
+      HomeOps__Connector__ClientKey: /run/secrets/worker_key
+      HomeOps__Connector__ServerCertificate: /run/secrets/connector_cert
+    secrets: [db_app_password, worker_cert, worker_key, connector_cert]
+    networks: [back, targets, control]
     depends_on:
       migrate: { condition: service_completed_successfully }
 

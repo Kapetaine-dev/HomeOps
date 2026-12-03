@@ -1,4 +1,5 @@
 using HomeOps.Data;
+using HomeOps.Data.Docker;
 using HomeOps.Data.Monitoring;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -24,7 +25,7 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
     public async Task<IActionResult> Index(string? q, CancellationToken ct) => View(await PageAsync(q, null, "overview", ct));
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> Details(Guid id, string? tab, string? q, string? error, string? check, CancellationToken ct)
+    public async Task<IActionResult> Details(Guid id, string? tab, string? q, string? error, string? check, string? docker, CancellationToken ct)
     {
         var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (service is null)
@@ -40,9 +41,14 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             "reason" => "Le motif de maintenance fait 500 caractères au plus.",
             _ => null,
         };
-        var notice = check != "queued" ? null
-            : "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat."
-              + (service.Mode == ServiceMode.Suspended ? " Service suspendu : ce contrôle est enregistré sans effet sur les incidents." : "");
+        var notice = docker switch
+        {
+            "associated" => "Conteneur associé : son état est relevé toutes les 30 secondes.",
+            "unchanged" => "Ce conteneur est déjà associé à ce service.",
+            _ => check != "queued" ? null
+                : "Contrôle demandé : rechargez la page dans quelques secondes pour voir son résultat."
+                  + (service.Mode == ServiceMode.Suspended ? " Service suspendu : ce contrôle est enregistré sans effet sur les incidents." : ""),
+        };
         return View("Index", await PageAsync(q, service, tab == "probes" ? "probes" : "overview", ct) with { Error = message, Notice = notice });
     }
 
@@ -134,11 +140,10 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             ModelState.AddModelError(nameof(confirmationName), "Saisissez exactement le nom du service.");
             return View("Delete", service);
         }
+        // Même ordre que l'association d'un conteneur : ligne du service, puis ses liaisons.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM service WHERE id = {id} FOR UPDATE", ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM docker_association WHERE service_id = {id} FOR UPDATE", ct);
-        var blocking = await db.Interventions.AnyAsync(i => db.DockerAssociations.Any(a => a.Id == i.AssociationId && a.ServiceId == id)
-            && (i.State == InterventionState.Queued || i.State == InterventionState.Running
-                || (i.State == InterventionState.Unknown && i.LockReleasedAt == null)), ct);
-        if (blocking)
+        if (await db.Interventions.Blocking().AnyAsync(i => db.DockerAssociations.Any(a => a.Id == i.AssociationId && a.ServiceId == id), ct))
         {
             ModelState.AddModelError(string.Empty, "Suppression impossible : une opération Docker est en cours ou indéterminée.");
             Response.StatusCode = StatusCodes.Status409Conflict;
@@ -199,6 +204,95 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         return Redirect(back);
     }
 
+    /// <summary>
+    /// Associe un conteneur par son identifiant complet (SRV-03, REQ-D01) : vérifié par le worker auprès du connecteur, puis
+    /// enregistré comme liaison active ; l'ancienne reste dans l'historique (spec §10.5). La révision affichée refuse un
+    /// changement concurrent ; un refus du connecteur est audité.
+    /// </summary>
+    [HttpPost("{id:guid}/docker")]
+    public async Task<IActionResult> Associate(Guid id, string? containerId, int associationRevision, CancellationToken ct)
+    {
+        var input = containerId?.Trim().ToLowerInvariant() ?? "";
+        switch ((await db.RefusalAsync(id, associationRevision, null, ct)).Refusal)
+        {
+            case AssociationOutcome.Missing:
+                return NotFound();
+            case AssociationOutcome.Stale:
+                return await DockerFailureAsync(id, input, StatusCodes.Status409Conflict, null, StaleAssociation, ct);
+        }
+        if (!Associations.FullId().IsMatch(input))
+            return await DockerFailureAsync(id, input, StatusCodes.Status400BadRequest, nameof(containerId),
+                "Saisissez l'identifiant complet du conteneur : 64 caractères hexadécimaux.", ct);
+        if (!await db.IsAliveAsync(clock.GetUtcNow(), ct))
+            return await DockerFailureAsync(id, input, StatusCodes.Status503ServiceUnavailable, null,
+                "Vérification impossible : le worker ne répond pas. Réessayez dans un instant.", ct);
+        var check = await db.CheckAsync(input, clock, ct);
+        if (check.State != ContainerCheckState.Done)
+            return await DockerFailureAsync(id, input, StatusCodes.Status503ServiceUnavailable, null, check.ResultCode switch
+            {
+                Associations.NotConfigured => "Vérification impossible : aucun connecteur Docker n'est configuré pour le worker.",
+                Associations.Expired => "Vérification impossible : le worker n'a pas traité la demande à temps. Réessayez dans un instant.",
+                _ => "Vérification impossible : le connecteur Docker n'a pas répondu. Réessayez dans un instant.",
+            }, ct);
+        if (check.ResultCode is { } refused)
+        {
+            Audit.Add(db, clock, ActorType.Admin, "docker.associate", AuditOutcome.Denied, HttpContext.TraceIdentifier, targetId: id);
+            await db.SaveChangesAsync(ct);
+            return await DockerFailureAsync(id, input, StatusCodes.Status422UnprocessableEntity, nameof(containerId), Ui.DockerRefusal(refused), ct);
+        }
+        var (outcome, holder) = await AssociateAsync(id, associationRevision, check, ct);
+        return outcome switch
+        {
+            AssociationOutcome.Associated => Redirect($"/services/{id}?docker=associated"),
+            AssociationOutcome.Unchanged => Redirect($"/services/{id}?docker=unchanged"),
+            AssociationOutcome.Missing => NotFound(),
+            AssociationOutcome.Taken => await DockerFailureAsync(id, input, StatusCodes.Status409Conflict, nameof(containerId),
+                holder is null ? "Ce conteneur est déjà associé à un autre service." : $"Ce conteneur est déjà associé au service « {holder} ».", ct),
+            AssociationOutcome.Busy => await DockerFailureAsync(id, input, StatusCodes.Status409Conflict, null,
+                "Association impossible : une opération Docker est en cours ou indéterminée sur ce conteneur ou l'ancien.", ct),
+            _ => await DockerFailureAsync(id, input, StatusCodes.Status409Conflict, null, StaleAssociation, ct),
+        };
+    }
+
+    private const string StaleAssociation = "Le conteneur associé a changé entre-temps : vérifiez-le avant de recommencer.";
+
+    /// <summary>
+    /// Transaction de l'association. Une course perdue sur un index unique ou une clé étrangère est requalifiée après coup
+    /// par les mêmes contrôles (inchangé, déjà pris, périmé, service supprimé), jamais d'après le nom de la contrainte.
+    /// </summary>
+    private async Task<(AssociationOutcome Outcome, string? Holder)> AssociateAsync(Guid id, int revision, ContainerCheck check, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var result = await db.AssociateAsync(id, revision, check, clock.GetUtcNow(), ct);
+        if (result.Outcome != AssociationOutcome.Associated)
+            return result;
+        Audit.Add(db, clock, ActorType.Admin, "docker.associate", AuditOutcome.Success, HttpContext.TraceIdentifier, targetId: id);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation })
+        {
+            db.ChangeTracker.Clear();
+            await tx.RollbackAsync(ct);
+            var (refusal, holder) = await db.RefusalAsync(id, revision, check, ct);
+            return (refusal ?? AssociationOutcome.Stale, holder);
+        }
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private async Task<IActionResult> DockerFailureAsync(Guid id, string input, int status, string? field, string message, CancellationToken ct)
+    {
+        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (service is null)
+            return NotFound();
+        ModelState.AddModelError(field ?? string.Empty, message);
+        Response.StatusCode = status;
+        return View("Index", await PageAsync(null, service, "overview", ct) with { ContainerInput = input });
+    }
+
     private async Task<ServicesPage> PageAsync(string? q, Service? selected, string tab, CancellationToken ct)
     {
         var query = db.Services.AsNoTracking();
@@ -222,7 +316,12 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
         var statuses = await db.StatusesAsync(ids, now, ct);
         var maintenance = selected is null ? null
             : await db.Maintenances.AsNoTracking().SingleOrDefaultAsync(m => m.ServiceId == selected.Id && m.EndedAt == null, ct);
-        return new ServicesPage(q, total, services, statuses, selected, maintenance, probes, tab, now, await db.ZoneAsync(ct), last);
+        var association = selected is null ? null
+            : await db.DockerAssociations.AsNoTracking().SingleOrDefaultAsync(a => a.ServiceId == selected.Id && a.InactiveAt == null, ct);
+        return new ServicesPage(q, total, services, statuses, selected, maintenance, probes, tab, now, await db.ZoneAsync(ct), last)
+        {
+            Association = association,
+        };
     }
 
     private (string Name, string Normalized, string Address, string? Description, string? Notes) Validate(ServiceForm form)

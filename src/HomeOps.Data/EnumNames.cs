@@ -15,6 +15,8 @@ public static class EnumNames<T> where T : struct, Enum
     public static string Write(T value) => ToDb[value];
 
     public static T Read(string value) => FromDb[value];
+
+    public static bool TryRead(string value, out T result) => FromDb.TryGetValue(value, out result);
 }
 
 public sealed class EnumNameConverter<T>() : ValueConverter<T, string>(v => EnumNames<T>.Write(v), s => EnumNames<T>.Read(s))

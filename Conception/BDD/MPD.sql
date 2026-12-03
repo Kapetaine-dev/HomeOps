@@ -1,4 +1,4 @@
--- HomeOps — MPD v1.2 — PostgreSQL 17
+-- HomeOps — MPD v1.3 — PostgreSQL 17
 -- Dérivé du MLD v1.1 (MLD.md). Référence du schéma : la configuration EF Core reprend ces types et ces noms
 -- (HasConstraintName, HasDatabaseName) ; la première migration doit produire le même schéma (pg_dump -s).
 -- Conventions : snake_case, uuid applicatifs, timestamptz (UTC), numeric pour les mesures, énumérations en text + CHECK.
@@ -320,6 +320,28 @@ CREATE UNIQUE INDEX ix_intervention_blocking ON intervention (connector_id, cont
     WHERE state IN ('QUEUED', 'RUNNING') OR (state = 'UNKNOWN' AND lock_released_at IS NULL);
 CREATE INDEX ix_intervention_association_id ON intervention (association_id, requested_at DESC);
 CREATE INDEX ix_intervention_queued ON intervention (requested_at) WHERE state = 'QUEUED';
+
+-- Vérification d'un conteneur avant association (SRV-03) : le Web la demande, le worker interroge le connecteur.
+CREATE TABLE container_check (
+    id                        uuid         NOT NULL,
+    container_id              varchar(64)  NOT NULL,
+    requested_at              timestamptz  NOT NULL,
+    state                     text         NOT NULL DEFAULT 'PENDING',
+    connector_id              varchar(100),
+    result_code               varchar(64),
+    observed_state            text,
+    observed_at               timestamptz,
+    CONSTRAINT pk_container_check PRIMARY KEY (id),
+    CONSTRAINT ck_container_check_container_id CHECK (container_id ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_container_check_state CHECK (state IN ('PENDING', 'DONE', 'FAILED')),
+    CONSTRAINT ck_container_check_observed_state CHECK (observed_state IN ('created', 'running', 'paused', 'restarting', 'removing', 'exited', 'dead', 'unknown')),
+    CONSTRAINT ck_container_check_observed CHECK ((observed_state IS NULL) = (observed_at IS NULL)),
+    CONSTRAINT ck_container_check_outcome CHECK (CASE state
+        WHEN 'PENDING' THEN connector_id IS NULL AND result_code IS NULL AND observed_state IS NULL
+        WHEN 'DONE' THEN connector_id IS NOT NULL AND (result_code IS NULL) = (observed_state IS NOT NULL)
+        ELSE result_code IS NOT NULL AND observed_state IS NULL END)
+);
+CREATE INDEX ix_container_check_pending ON container_check (requested_at) WHERE state = 'PENDING';
 
 -- ============================================================ Énergie
 

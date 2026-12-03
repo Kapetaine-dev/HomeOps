@@ -1,0 +1,47 @@
+@model ServicesPage
+@using HomeOps.Data
+@using HomeOps.Data.Docker
+@* Conteneur associé (SRV-03, spec §10) : état relevé toutes les 30 s, jamais présenté comme actuel au-delà (§7.4) ;
+   association par identifiant complet, vérifiée par le connecteur. Sans longueur maximale : le serveur retire les espaces. *@
+@{
+    var service = Model.Selected!;
+    var association = Model.Association;
+    var current = association?.IsCurrent(Model.Now) == true;
+    var (label, css) = Ui.Docker(current ? association!.LastState : null);
+    var field = new Field("containerId", "Identifiant complet du conteneur", Value: Model.ContainerInput,
+        Help: "64 caractères hexadécimaux, donnés par docker inspect --format '{{.Id}}' suivi du nom du conteneur. Seuls les conteneurs autorisés par le connecteur sont acceptés.");
+}
+<section class="stack-sm" aria-labelledby="titre-docker">
+    <h3 id="titre-docker">Conteneur associé</h3>
+    @if (association is null)
+    {
+        <p class="help">Aucun conteneur associé : équipement physique ou service hors Docker.</p>
+    }
+    else
+    {
+        <p class="docker-line">
+            <span class="badge @css">@label</span>
+            <code class="mono" title="@association.ContainerId">@association.ContainerId[..12]</code>
+            <span class="help">@(association.LastObservedAt is not { } observed ? "pas encore relevé"
+                : current || association.LastState is null or DockerState.Unknown ? $"relevé {Ui.Ago(observed, Model.Now)}"
+                : $"dernier état « {Ui.Docker(association.LastState).Label} », relevé {Ui.Ago(observed, Model.Now)}")</span>
+        </p>
+        @if (association.LastObservedAt is not null && !current)
+        {
+            <p class="help">Relevé interrompu : le worker ne relève plus l’état de ce conteneur ; la dernière valeur connue n’est pas actuelle.</p>
+        }
+        else if (current && association.LastState is null or DockerState.Unknown)
+        {
+            <p class="help">État inconnu : le connecteur n’a pas répondu, ou ne lit plus ce conteneur (retiré de sa liste, recréé sous un autre identifiant).</p>
+        }
+    }
+    <details class="docker-form" open="@(!ViewData.ModelState.IsValid)">
+        <summary>@(association is null ? "Associer un conteneur" : "Changer de conteneur")</summary>
+        <form method="post" action="/services/@service.Id/docker" class="stack-sm" asp-antiforgery="true" novalidate>
+            <partial name="_Failure" />
+            <input type="hidden" name="associationRevision" value="@(association?.Revision ?? 0)">
+            <partial name="_Field" model="field" />
+            <button type="submit" class="btn btn-sm">Vérifier et associer</button>
+        </form>
+    </details>
+</section>

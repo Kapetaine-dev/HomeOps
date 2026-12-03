@@ -239,6 +239,69 @@ namespace HomeOps.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HomeOps.Data.ContainerCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConnectorId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("connector_id");
+
+                    b.Property<string>("ContainerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("container_id");
+
+                    b.Property<DateTimeOffset?>("ObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at");
+
+                    b.Property<string>("ObservedState")
+                        .HasColumnType("text")
+                        .HasColumnName("observed_state");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("ResultCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("result_code");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("PENDING")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_container_check");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("ix_container_check_pending")
+                        .HasFilter("state = 'PENDING'");
+
+                    b.ToTable("container_check", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_container_check_container_id", "container_id ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_container_check_observed", "(observed_state IS NULL) = (observed_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_container_check_observed_state", "observed_state IN ('created', 'running', 'paused', 'restarting', 'removing', 'exited', 'dead', 'unknown')");
+
+                            t.HasCheckConstraint("ck_container_check_outcome", "CASE state WHEN 'PENDING' THEN connector_id IS NULL AND result_code IS NULL AND observed_state IS NULL WHEN 'DONE' THEN connector_id IS NOT NULL AND (result_code IS NULL) = (observed_state IS NOT NULL) ELSE result_code IS NOT NULL AND observed_state IS NULL END");
+
+                            t.HasCheckConstraint("ck_container_check_state", "state IN ('PENDING', 'DONE', 'FAILED')");
+                        });
+                });
+
             modelBuilder.Entity("HomeOps.Data.DockerAssociation", b =>
                 {
                     b.Property<Guid>("Id")

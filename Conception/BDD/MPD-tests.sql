@@ -112,6 +112,19 @@ SELECT pg_temp.must_pass('Levée du verrou', $$UPDATE intervention SET lock_rele
 SELECT pg_temp.must_pass('Nouvelle action après levée', $$INSERT INTO intervention (id, association_id, connector_id, container_id, idempotency_key, request_hash, action, requested_at) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000e1', 'host-1', repeat('a', 64), gen_random_uuid(), '\x00', 'START', now())$$);
 SELECT pg_temp.must_fail('CIF-4 deux actions en file', $$INSERT INTO intervention (id, association_id, connector_id, container_id, idempotency_key, request_hash, action, requested_at) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000e1', 'host-1', repeat('a', 64), gen_random_uuid(), '\x00', 'START', now())$$);
 
+-- Vérification d'un conteneur avant association (table technique)
+SELECT pg_temp.must_pass('Vérification demandée', $$INSERT INTO container_check (id, container_id, requested_at) VALUES ('00000000-0000-0000-0000-000000000041', repeat('a', 64), now())$$);
+SELECT pg_temp.must_fail('Vérification identifiant court', $$INSERT INTO container_check (id, container_id, requested_at) VALUES (gen_random_uuid(), 'abc', now())$$);
+SELECT pg_temp.must_fail('Vérification en attente avec code', $$UPDATE container_check SET result_code = 'CONTAINER_NOT_ALLOWED' WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_fail('Vérification sans connecteur', $$UPDATE container_check SET state = 'DONE', observed_state = 'running', observed_at = now() WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_fail('Vérification autorisée et refusée', $$UPDATE container_check SET state = 'DONE', connector_id = 'host-1', result_code = 'CONTAINER_NOT_ALLOWED', observed_state = 'running', observed_at = now() WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_fail('État observé sans date', $$UPDATE container_check SET state = 'DONE', connector_id = 'host-1', observed_state = 'running' WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_fail('État Docker inconnu', $$UPDATE container_check SET state = 'DONE', connector_id = 'host-1', observed_state = 'zombie', observed_at = now() WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_pass('Vérification autorisée', $$UPDATE container_check SET state = 'DONE', connector_id = 'host-1', observed_state = 'running', observed_at = now() WHERE id = '00000000-0000-0000-0000-000000000041'$$);
+SELECT pg_temp.must_pass('Vérification refusée', $$INSERT INTO container_check (id, container_id, requested_at, state, connector_id, result_code) VALUES (gen_random_uuid(), repeat('b', 64), now(), 'DONE', 'host-1', 'CONTAINER_PROTECTED')$$);
+SELECT pg_temp.must_fail('Échec sans code', $$INSERT INTO container_check (id, container_id, requested_at, state) VALUES (gen_random_uuid(), repeat('b', 64), now(), 'FAILED')$$);
+SELECT pg_temp.must_pass('Échec avec code', $$INSERT INTO container_check (id, container_id, requested_at, state, result_code) VALUES (gen_random_uuid(), repeat('b', 64), now(), 'FAILED', 'CONNECTOR_UNREACHABLE')$$);
+
 -- Énergie
 INSERT INTO energy_source (id, device_identity, kind, enabled, configured_at, max_power_w) VALUES
   ('00000000-0000-0000-0000-000000000011', 'shelly-1', 'SIMULATED', true, now(), 3500),

@@ -67,6 +67,15 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-038 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : identifiant ou empreinte suivis d'un saut de ligne acceptés (`$` au lieu de `\z`) | — | #13 (`d837a30`) |
 | ANO-039 | 0.3.0 | Revue | Défaut mineur (P3) | Smoke test : contrôles du connecteur trop larges (code 000 pour toute erreur de connexion, 403 sans motif) | — | #13 (`d837a30`) |
 | ANO-040 | 0.3.0 | Revue | Défaut mineur (P3) | Étiquette `homeops.component` posée par le seul compose du lab : protection des conteneurs HomeOps liée au déploiement | — | #13 (`d837a30`) |
+| ANO-041 | 0.3.0 | Relecture du rendu | Défaut mineur (P3) | Spécification : en-tête des pages resté à « V1.1 » depuis la version 1.1 | — | #14 (`db2a53f`) |
+| ANO-042 | 0.3.0 | Revue | Dégradation (P2) | Conteneur associé : sans relevé (worker arrêté), le dernier état restait affiché comme actuel, contrairement à la règle de fraîcheur (§7.4) | — | #14 (`db2a53f`) |
+| ANO-043 | 0.3.0 | Revue | Défaut mineur (P3) | Association : un double envoi répondait 409 « changé entre-temps » ou « déjà associé à un autre service », alors que le conteneur était associé | — | #14 (`db2a53f`) |
+| ANO-044 | 0.3.0 | Revue | Défaut mineur (P3) | Association : longueur maximale de 64 caractères tronquant un identifiant collé avec une espace, refusé ensuite | — | #14 (`db2a53f`) |
+| ANO-045 | 0.3.0 | Revue | Défaut mineur (P3) | Client du connecteur sans désactivation du proxy d'environnement ni des redirections, contrairement aux sondes | — | #14 (`db2a53f`) |
+| ANO-046 | 0.3.0 | Revue | Défaut mineur (P3) | Association : vérification expirée annoncée comme un silence du connecteur, au lieu du worker ; code « non configuré » dupliqué | — | #14 (`db2a53f`) |
+| ANO-047 | 0.3.0 | Revue | Défaut mineur (P3) | Tests : refus pour opération bloquante sur le nouveau conteneur, double envoi et changement pendant la vérification non couverts | — | #14 (`db2a53f`) |
+| ANO-048 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : REC17 déclarée verte sur la pull request avant toute exécution de sa CI | — | #14 (`db2a53f`) |
+| ANO-049 | 0.3.0 | CI (test) | Intégrité (P1) | Association : pour un service sans liaison, rien n'était verrouillé ; une transaction concurrente pouvait remplacer la liaison créée sans voir sa révision (fiche) | — | #14 (`e5edf37`) |
 
 ## Fiches détaillées
 
@@ -128,4 +137,19 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | `Journal.TryStart` relit le journal après toute violation de contrainte : identifiant connu, rejeu ; sinon, conteneur occupé |
 | Non-régression | `ConnectorTests.Two_simultaneous_submissions_of_one_operation_execute_it_once`, vérifié en échec avec l'ancien code |
 | Livraison | PR #13, commit `d837a30` ; version 0.3.0 |
+| Statut | Corrigée et vérifiée |
+
+### ANO-049
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-03, CI de la PR #14 (GitHub Actions, Ubuntu 24.04) : `AssociationTests.A_double_submit_associates_the_container_once` en échec, les deux envois répondus « associé » |
+| Environnement | Web et PostgreSQL 17.11 (Testcontainers), worker simulé |
+| Symptôme | Deux envois simultanés pour un service encore sans liaison : le second remplaçait la liaison que le premier venait de créer, révision 2, au lieu de répondre « déjà associé » |
+| Reproduction | Première association enregistrée et non validée ; une seconde association du même service ne l'attend pas et lit l'état d'avant. Course rare : non reproduite en local, même avec 15 paires simultanées |
+| Qualification | Intégrité ; P1 : la révision affichée ne protégeait plus d'un changement concurrent, une liaison pouvait être remplacée par un formulaire périmé |
+| Cause | Le verrou `FOR UPDATE` portait sur les liaisons du service : sans liaison, aucune ligne verrouillée, et le contrôle de révision n'était plus atomique avec l'écriture (lecture avant la validation de l'autre transaction, désactivation après) |
+| Correctif | La ligne du service, qui existe toujours, est verrouillée avant ses liaisons, dans l'association comme dans la suppression du service (même ordre, sans interblocage) ; MPD.md mis à jour |
+| Non-régression | `AssociationTests.A_second_association_waits_for_the_first_even_without_a_link_to_lock`, déterministe, vérifié en échec avec l'ancien code ; test du double envoi porté à 5 services simultanés |
+| Livraison | PR #14, commit `e5edf37` ; version 0.3.0 |
 | Statut | Corrigée et vérifiée |

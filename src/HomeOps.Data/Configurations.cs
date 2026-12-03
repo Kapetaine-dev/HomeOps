@@ -316,6 +316,28 @@ internal sealed class DockerAssociationConfig : IEntityTypeConfiguration<DockerA
     }
 }
 
+internal sealed class ContainerCheckConfig : IEntityTypeConfiguration<ContainerCheck>
+{
+    public void Configure(EntityTypeBuilder<ContainerCheck> b)
+    {
+        b.ToTable("container_check", t =>
+        {
+            t.HasCheckConstraint("ck_container_check_container_id", "container_id ~ '^[0-9a-f]{64}$'");
+            t.HasCheckConstraint("ck_container_check_state", "state IN ('PENDING', 'DONE', 'FAILED')");
+            t.HasCheckConstraint("ck_container_check_observed_state", "observed_state IN ('created', 'running', 'paused', 'restarting', 'removing', 'exited', 'dead', 'unknown')");
+            t.HasCheckConstraint("ck_container_check_observed", "(observed_state IS NULL) = (observed_at IS NULL)");
+            t.HasCheckConstraint("ck_container_check_outcome",
+                "CASE state WHEN 'PENDING' THEN connector_id IS NULL AND result_code IS NULL AND observed_state IS NULL WHEN 'DONE' THEN connector_id IS NOT NULL AND (result_code IS NULL) = (observed_state IS NOT NULL) ELSE result_code IS NOT NULL AND observed_state IS NULL END");
+        });
+        b.HasKey(x => x.Id).HasName("pk_container_check");
+        b.Property(x => x.ContainerId).HasMaxLength(64);
+        b.Property(x => x.State).HasDefaultValue(ContainerCheckState.Pending);
+        b.Property(x => x.ConnectorId).HasMaxLength(100);
+        b.Property(x => x.ResultCode).HasMaxLength(64);
+        b.HasIndex(x => x.RequestedAt).HasDatabaseName("ix_container_check_pending").HasFilter("state = 'PENDING'");
+    }
+}
+
 internal sealed class InterventionConfig : IEntityTypeConfiguration<Intervention>
 {
     public void Configure(EntityTypeBuilder<Intervention> b)
