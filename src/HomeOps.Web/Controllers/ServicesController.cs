@@ -140,6 +140,8 @@ public sealed class ServicesController(HomeOpsDbContext db, TimeProvider clock) 
             ModelState.AddModelError(nameof(confirmationName), "Saisissez exactement le nom du service.");
             return View("Delete", service);
         }
+        // Même ordre que l'association d'un conteneur : ligne du service, puis ses liaisons.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM service WHERE id = {id} FOR UPDATE", ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM docker_association WHERE service_id = {id} FOR UPDATE", ct);
         if (await db.Interventions.Blocking().AnyAsync(i => db.DockerAssociations.Any(a => a.Id == i.AssociationId && a.ServiceId == id), ct))
         {

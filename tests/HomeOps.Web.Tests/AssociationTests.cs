@@ -16,10 +16,11 @@ public sealed class AssociationTests(PostgresFixture pg) : IClassFixture<Postgre
     private static readonly string Allowed = new('a', 64), Other = new('e', 64), NotAllowed = new('b', 64), Protected = new('c', 64),
         Missing = new('d', 64), Unreachable = new('f', 64);
 
-    /// <summary>Réponses du connecteur telles que le worker les écrit, par conteneur.</summary>
+    /// <summary>Réponses du connecteur telles que le worker les écrit, par conteneur ; autorisés aussi : 000…, 111…, etc.</summary>
     private static FakeWorker.Reply? Connector(string containerId) => containerId switch
     {
-        _ when containerId == Allowed || containerId == Other => new(ContainerCheckState.Done, Observed: DockerState.Running),
+        _ when containerId == Allowed || containerId == Other || char.IsAsciiDigit(containerId[0]) =>
+            new(ContainerCheckState.Done, Observed: DockerState.Running),
         _ when containerId == NotAllowed => new(ContainerCheckState.Done, "CONTAINER_NOT_ALLOWED"),
         _ when containerId == Protected => new(ContainerCheckState.Done, "CONTAINER_PROTECTED"),
         _ when containerId == Missing => new(ContainerCheckState.Done, "CONTAINER_NOT_FOUND"),
@@ -218,15 +219,53 @@ public sealed class AssociationTests(PostgresFixture pg) : IClassFixture<Postgre
         var (app, admin) = await InventoryTests.AdminAsync(pg);
         await using var _ = app;
         await using var worker = await FakeWorker.StartAsync(app, Connector);
-        var id = await InventoryTests.ServiceAsync(admin, "Plex");
+        var services = new List<(Guid Id, string Container)>();
+        for (var i = 0; i < 5; i++)
+            services.Add((await InventoryTests.ServiceAsync(admin, $"Service {i}"), i.ToString("x2").PadRight(64, '0')));
 
-        // Deux envois du même formulaire, vérifiés ensemble : le second trouve le conteneur déjà associé, sans conflit.
-        var responses = await Task.WhenAll(AssociateAsync(admin, id, Allowed, 0), AssociateAsync(admin, id, Allowed, 0));
+        // Chaque formulaire envoyé deux fois, tous vérifiés ensemble : le second envoi trouve le conteneur déjà associé, sans
+        // conflit, et la première liaison n'est pas remplacée par elle-même, même quand le service n'avait aucune liaison.
+        var responses = await Task.WhenAll(services.SelectMany(s => new[] { s, s }).Select(s => AssociateAsync(admin, s.Id, s.Container, 0)));
 
-        Assert.Equal([$"/services/{id}?docker=associated", $"/services/{id}?docker=unchanged"], responses.Select(r => r.Location()).Order());
         await using var db = app.Db();
-        var link = await db.DockerAssociations.AsNoTracking().SingleAsync(Ct);
-        Assert.Equal((Allowed, 1), (link.ContainerId, link.Revision));
+        foreach (var (id, container) in services)
+        {
+            Assert.Equal([$"/services/{id}?docker=associated", $"/services/{id}?docker=unchanged"],
+                responses.Select(r => r.Location()).Where(l => l?.StartsWith($"/services/{id}?", StringComparison.Ordinal) == true).Order());
+            var link = await db.DockerAssociations.AsNoTracking().SingleAsync(a => a.ServiceId == id, Ct);
+            Assert.Equal((container, 1), (link.ContainerId, link.Revision));
+        }
+    }
+
+    [Fact]
+    public async Task A_second_association_waits_for_the_first_even_without_a_link_to_lock()
+    {
+        var (app, admin) = await InventoryTests.AdminAsync(pg);
+        await using var _ = app;
+        var id = await InventoryTests.ServiceAsync(admin, "Plex");
+        var check = new ContainerCheck
+        {
+            Id = Guid.NewGuid(), ContainerId = Allowed, RequestedAt = DateTimeOffset.UtcNow, State = ContainerCheckState.Done,
+            ConnectorId = FakeWorker.Connector, ObservedState = DockerState.Running, ObservedAt = DateTimeOffset.UtcNow,
+        };
+        await using var first = app.Db();
+        await using var second = app.Db();
+        await using var tx = await first.Database.BeginTransactionAsync(Ct);
+        Assert.Equal(AssociationOutcome.Associated, (await first.AssociateAsync(id, 0, check, DateTimeOffset.UtcNow, Ct)).Outcome);
+        await first.SaveChangesAsync(Ct);
+
+        // Le service n'a encore aucune liaison : sans verrou sur sa ligne, la seconde transaction lirait l'état d'avant la
+        // première et pourrait remplacer sa liaison sans voir la nouvelle révision.
+        var waiting = Task.Run(async () =>
+        {
+            await using var tx2 = await second.Database.BeginTransactionAsync(Ct);
+            return (await second.AssociateAsync(id, 0, check, DateTimeOffset.UtcNow, Ct)).Outcome;
+        }, Ct);
+        await Task.Delay(500, Ct);
+        Assert.False(waiting.IsCompleted);
+
+        await tx.CommitAsync(Ct);
+        Assert.Equal(AssociationOutcome.Unchanged, await waiting);
     }
 
     [Fact]

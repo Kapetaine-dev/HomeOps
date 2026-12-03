@@ -90,13 +90,15 @@ public static partial class Associations
     }
 
     /// <summary>
-    /// Dans la transaction de l'appelant : verrouille les liaisons du service (même ordre que la suppression du service et la
-    /// mise en file d'une intervention), refait les contrôles, désactive l'ancienne liaison et ajoute la nouvelle, avec l'état
-    /// observé par la vérification. L'appelant enregistre (SaveChanges), ce qui fait jouer les index uniques.
+    /// Dans la transaction de l'appelant : verrouille la ligne du service, qui existe toujours et sérialise aussi deux premières
+    /// associations, puis ses liaisons, comme la suppression du service (une intervention ne verrouille que sa liaison) ;
+    /// refait les contrôles, désactive l'ancienne liaison et ajoute la nouvelle, avec l'état observé par la vérification.
+    /// L'appelant enregistre (SaveChanges), ce qui fait jouer les index uniques.
     /// </summary>
     public static async Task<(AssociationOutcome Outcome, string? Holder)> AssociateAsync(this HomeOpsDbContext db, Guid serviceId,
         int revision, ContainerCheck check, DateTimeOffset now, CancellationToken ct)
     {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM service WHERE id = {serviceId} FOR UPDATE", ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM docker_association WHERE service_id = {serviceId} FOR UPDATE", ct);
         var (refusal, holder) = await db.RefusalAsync(serviceId, revision, check, ct);
         if (refusal is { } outcome)

@@ -65,9 +65,10 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
 
 ## Laissé à l'application
 - Limites : ≤ 20 services (verrou `FOR UPDATE` sur `instance_settings`), ≤ 3 sondes non retirées par service (verrou sur `service`).
-- REQ-S07 : la suppression d'un service verrouille ses liaisons (`FOR UPDATE`) avant de vérifier l'absence d'intervention
-  bloquante, comme le fait la création d'intervention (§10.2). L'association d'un conteneur (§10.5) suit le même ordre :
-  liaisons du service verrouillées, puis révision, conteneur déjà pris et interventions bloquantes revérifiés.
+- REQ-S07 : la suppression d'un service verrouille la ligne du service puis ses liaisons (`FOR UPDATE`) avant de vérifier
+  l'absence d'intervention bloquante ; la création d'intervention verrouille sa liaison (§10.2). L'association d'un
+  conteneur (§10.5) suit le même ordre : service, liaisons, puis révision, conteneur déjà pris et interventions bloquantes
+  revérifiés ; le verrou du service sérialise aussi deux premières associations, quand aucune liaison n'existe encore.
 - Vérification d'un conteneur : une demande en attente plus vieille que 8 s (attente du Web) est close sans appel (`EXPIRED`).
 - Cohérence d'un intervalle d'énergie : ses deux relevés appartiennent à son époque (vérifié par le worker à la création).
 - Cohérence `service.mode` / maintenance active, validité IANA du fuseau, intervalle TLS par défaut (24 h, constante).
