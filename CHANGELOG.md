@@ -23,7 +23,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   spec v1.8) ; refus du connecteur affichés avec leur motif et audités, révision périmée, conteneur déjà pris et opération
   bloquante refusés, liaison précédente conservée dans l'historique ; état des conteneurs associés relevé par le worker
   toutes les 30 s, inconnu sans réponse ou sans relevé récent ; worker relié au connecteur dans le lab, association dans le
-  smoke test (REC17) ; correctifs avant fusion : ANO-041 à ANO-048.
+  smoke test (REC17) ; correctifs avant fusion : ANO-041 à ANO-049 (fiche ANO-049 : association concurrente d'un service
+  sans liaison).
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 
