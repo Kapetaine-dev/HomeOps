@@ -59,14 +59,14 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-030 | 0.2.0 | Navigateur, revue | Défaut mineur (P3) | Barre de navigation débordant entre 721 et 1 180 px | — | #10 (`f7e0be6`) |
 | ANO-031 | 0.2.0 | Revue | Intégrité (P1) | Courriel peut-être parti marqué annulé ou en échec dans trois cas : rétablissement non annoncé | — | #11 (`468e1c1`) |
 | ANO-032 | 0.2.0 | Revue | Dégradation (P2) | Smoke test : faux positifs (demande refusée acceptée, doublon non détecté) | — | #11 (`468e1c1`) |
-| ANO-033 | 0.3.0 | Revue | **Intégrité (P1)** | Connecteur : deux envois simultanés d'une même opération, le second répondu 409 `CONTAINER_BUSY` pendant que le premier exécutait la commande — [fiche](#ano-033) | — | #PR (`COMMIT`) |
-| ANO-034 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : résultat non écrit dans le journal, opération RUNNING et conteneur bloqués jusqu'au redémarrage du connecteur | — | #PR (`COMMIT`) |
-| ANO-035 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : arrêt et redémarrage envoyés avec `t=10`, qui écrasait le délai d'arrêt propre du conteneur | — | #PR (`COMMIT`) |
-| ANO-036 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : délais des inspections et de la commande cumulés au-delà des 30 s du worker | — | #PR (`COMMIT`) |
-| ANO-037 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : erreur imprévue (journal illisible) répondue 500 sans corps ni code | — | #PR (`COMMIT`) |
-| ANO-038 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : identifiant ou empreinte suivis d'un saut de ligne acceptés (`$` au lieu de `\z`) | — | #PR (`COMMIT`) |
-| ANO-039 | 0.3.0 | Revue | Défaut mineur (P3) | Smoke test : contrôles du connecteur trop larges (code 000 pour toute erreur de connexion, 403 sans motif) | — | #PR (`COMMIT`) |
-| ANO-040 | 0.3.0 | Revue | Défaut mineur (P3) | Étiquette `homeops.component` posée par le seul compose du lab : protection des conteneurs HomeOps liée au déploiement | — | #PR (`COMMIT`) |
+| ANO-033 | 0.3.0 | Revue | **Intégrité (P1)** | Connecteur : deux envois simultanés d'une même opération, le second répondu 409 `CONTAINER_BUSY` pendant que le premier exécutait la commande — [fiche](#ano-033) | — | #13 (`d837a30`) |
+| ANO-034 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : résultat non écrit dans le journal, opération RUNNING et conteneur bloqués jusqu'au redémarrage du connecteur | — | #13 (`d837a30`) |
+| ANO-035 | 0.3.0 | Revue | Dégradation (P2) | Connecteur : arrêt et redémarrage envoyés avec `t=10`, qui écrasait le délai d'arrêt propre du conteneur | — | #13 (`d837a30`) |
+| ANO-036 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : délais des inspections et de la commande cumulés au-delà des 30 s du worker | — | #13 (`d837a30`) |
+| ANO-037 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : erreur imprévue (journal illisible) répondue 500 sans corps ni code | — | #13 (`d837a30`) |
+| ANO-038 | 0.3.0 | Revue | Défaut mineur (P3) | Connecteur : identifiant ou empreinte suivis d'un saut de ligne acceptés (`$` au lieu de `\z`) | — | #13 (`d837a30`) |
+| ANO-039 | 0.3.0 | Revue | Défaut mineur (P3) | Smoke test : contrôles du connecteur trop larges (code 000 pour toute erreur de connexion, 403 sans motif) | — | #13 (`d837a30`) |
+| ANO-040 | 0.3.0 | Revue | Défaut mineur (P3) | Étiquette `homeops.component` posée par le seul compose du lab : protection des conteneurs HomeOps liée au déploiement | — | #13 (`d837a30`) |
 
 ## Fiches détaillées
 
@@ -127,5 +127,5 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | L'insertion viole à la fois la clé primaire et l'index des opérations en cours ; SQLite peut signaler l'index d'abord, et seul le code de la clé primaire (1555) menait au rejeu |
 | Correctif | `Journal.TryStart` relit le journal après toute violation de contrainte : identifiant connu, rejeu ; sinon, conteneur occupé |
 | Non-régression | `ConnectorTests.Two_simultaneous_submissions_of_one_operation_execute_it_once`, vérifié en échec avec l'ancien code |
-| Livraison | PR #PR, commit `COMMIT` ; version 0.3.0 |
+| Livraison | PR #13, commit `d837a30` ; version 0.3.0 |
 | Statut | Corrigée et vérifiée |
