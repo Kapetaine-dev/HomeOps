@@ -65,6 +65,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-04 | L3.3 Interventions Docker | Accord en séance (« Oui, fusionne ») | PR #15 fusionnée |
 | 2026-12-04 | L3.4 Levée d'un UNKNOWN, rapprochement, guide d'exploitation | Accord en séance, sous condition de CI verte (« Si vert, tu as mon accord ») | PR #16 fusionnée après CI verte |
 | 2026-12-04 | Découpage du lot L4 en cinq étapes : calculs, source et relevés, consultation, kiosque et actualisation, PWA et accessibilité | Accord sur la proposition (« Oui, lance L4.1 ») | L4.1 démarrée |
+| 2026-12-04 | L4.1 Calculs énergétiques | Accord en séance, sous condition de CI verte (« Oui, si CI verte ») | PR #18 fusionnée après CI verte |
 
 ## Écarts à reporter dans la spécification et le dossier
 
