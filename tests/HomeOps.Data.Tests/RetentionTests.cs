@@ -53,4 +53,44 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
             await db.ContainerChecks.OrderBy(c => c.RequestedAt).Select(c => c.State).ToListAsync(ct));
         Assert.Equal([NotificationState.Pending, NotificationState.Failed], await db.Notifications.OrderBy(n => n.CreatedAt).Select(n => n.State).ToListAsync(ct));
     }
+
+    [Fact]
+    public async Task Energy_history_older_than_thirty_days_is_purged_without_breaking_references()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var database = await pg.CreateDatabaseAsync("retention_energy");
+        await PostgresFixture.MigrateAsync(database);
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        await using var db = PostgresFixture.Context(database);
+        var source = new EnergySource
+        {
+            Id = Guid.NewGuid(), DeviceIdentity = "shellypmmini", Kind = EnergySourceKind.Real, Enabled = true, ConfiguredAt = now.AddDays(-60),
+        };
+        var old = new EnergyEpoch
+        {
+            Id = Guid.NewGuid(), SourceId = source.Id, StartedAt = now.AddDays(-40), EndedAt = now.AddDays(-35), Reason = EpochReason.FirstReference,
+        };
+        var current = new EnergyEpoch { Id = Guid.NewGuid(), SourceId = source.Id, StartedAt = now.AddDays(-35), Reason = EpochReason.CounterReset };
+        EnergyReading Reading(EnergyEpoch epoch, int days, decimal? wh) => new()
+        {
+            Id = Guid.NewGuid(), SourceId = source.Id, EpochId = epoch.Id, ObservedAt = now.AddDays(-days), PowerW = wh is null ? null : 10, TotalWh = wh,
+            Quality = wh is null ? ReadingQuality.Error : ReadingQuality.Valid, ErrorCode = wh is null ? "TIMEOUT" : null,
+        };
+        EnergyInterval Interval(EnergyReading start, EnergyReading end) => new()
+        {
+            Id = Guid.NewGuid(), SourceId = source.Id, EpochId = start.EpochId!.Value, StartReadingId = start.Id, EndReadingId = end.Id,
+            StartAt = start.ObservedAt, EndAt = end.ObservedAt, DeltaWh = end.TotalWh!.Value - start.TotalWh!.Value,
+        };
+        var (a, b) = (Reading(old, 40, 100), Reading(old, 36, 200));
+        var (boundary, c, d) = (Reading(current, 35, 5), Reading(current, 29, 50), Reading(current, 1, 80));
+        db.AddRange(source, old, current, a, b, boundary, Reading(current, 32, null), c, d, Interval(a, b), Interval(boundary, c), Interval(c, d));
+        await db.SaveChangesAsync(ct);
+
+        await db.PurgeAsync(now, ct);
+
+        Assert.Equal([boundary.Id, c.Id, d.Id], await db.EnergyReadings.OrderBy(r => r.ObservedAt).Select(r => r.Id).ToListAsync(ct));
+        Assert.Equal(2, await db.EnergyIntervals.CountAsync(ct));
+        Assert.Equal(current.Id, await db.EnergyEpochs.Select(e => e.Id).SingleAsync(ct));
+        Assert.Equal(source.Id, await db.EnergySources.Select(s => s.Id).SingleAsync(ct));
+    }
 }

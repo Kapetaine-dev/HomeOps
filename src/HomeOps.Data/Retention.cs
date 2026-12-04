@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace HomeOps.Data;
 
 /// <summary>
-/// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur et courriels
-/// terminés conservés 30 jours.
+/// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur, courriels
+/// terminés et historique énergétique conservés 30 jours. Côté énergie, un relevé référencé par un intervalle conservé reste
+/// (relevé frontière) et une époque disparaît seulement quand plus rien ne la référence ; les sources restent. Chaque lot
+/// énergétique verrouille d'abord les sources, comme l'ingestion : un relevé en cours d'écriture garde sa référence.
 /// </summary>
 public static class Retention
 {
@@ -29,8 +31,31 @@ public static class Retention
             DELETE FROM notification_outbox WHERE id IN
                 (SELECT id FROM notification_outbox WHERE created_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
             """, ct));
+        await EnergyBatchesAsync(db,
+            $"DELETE FROM energy_interval WHERE id IN (SELECT id FROM energy_interval WHERE end_at < {cutoff} LIMIT {Batch})", ct);
+        await EnergyBatchesAsync(db, $"""
+            DELETE FROM energy_reading WHERE id IN
+                (SELECT r.id FROM energy_reading r WHERE r.observed_at < {cutoff}
+                    AND NOT EXISTS (SELECT 1 FROM energy_interval i WHERE i.start_reading_id = r.id)
+                    AND NOT EXISTS (SELECT 1 FROM energy_interval i WHERE i.end_reading_id = r.id) LIMIT {Batch})
+            """, ct);
+        await EnergyBatchesAsync(db, $"""
+            DELETE FROM energy_epoch WHERE id IN
+                (SELECT e.id FROM energy_epoch e WHERE e.started_at < {cutoff}
+                    AND NOT EXISTS (SELECT 1 FROM energy_reading r WHERE r.epoch_id = e.id)
+                    AND NOT EXISTS (SELECT 1 FROM energy_interval i WHERE i.epoch_id = e.id) LIMIT {Batch})
+            """, ct);
         return results;
     }
+
+    private static Task<int> EnergyBatchesAsync(HomeOpsDbContext db, FormattableString deleteBatch, CancellationToken ct) => BatchesAsync(async () =>
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM energy_source ORDER BY id FOR UPDATE", ct);
+        var deleted = await db.Database.ExecuteSqlInterpolatedAsync(deleteBatch, ct);
+        await tx.CommitAsync(ct);
+        return deleted;
+    });
 
     private static async Task<int> BatchesAsync(Func<Task<int>> deleteBatch)
     {
