@@ -8,9 +8,13 @@
     <h1>Vue d’ensemble</h1>
     <p>@Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @Ui.ActiveIncidents(Model.ActiveIncidents.Count)</p>
 </div>
+@if (Model.Recovery is { } restored)
+{
+    <p class="alert alert-warn" role="status">Instance restaurée le @restored.Local(Model.Zone) : commandes Docker et courriels suspendus jusqu’à ce que l’exploitant rapproche les opérations restaurées et lève le mode de récupération.</p>
+}
 @if (!Model.WorkerAlive)
 {
-    <p class="alert alert-warn" role="status">Collecte en retard : le worker ne s’est pas signalé depuis plus de 90 secondes. Les états affichés peuvent être périmés.</p>
+    <p class="alert alert-warn" role="status">Collecte interrompue : le worker est arrêté ou ne s’est pas signalé depuis plus de 90 secondes. Les états affichés peuvent être périmés.</p>
 }
 @if (Model.MailFailing)
 {

@@ -148,6 +148,8 @@ public static class Ui
         { State: InterventionState.Succeeded } => ("Réussie", "badge-up",
             "Docker a exécuté la commande ; seules les sondes déclarent le service rétabli."),
         { State: InterventionState.Failed } => ("Échouée", "badge-down", InterventionCode(intervention.ResultCode)),
+        { LockReleasedAt: not null } => ("Indéterminée", "badge-unknown",
+            $"Résultat indéterminé ; verrou levé par l'exploitant ({intervention.VerifiedBy}) : {intervention.LockReleaseReason}"),
         _ => ("Indéterminée", "badge-unknown", $"Résultat indéterminé, vérifier avant nouvelle action. {InterventionCode(intervention.ResultCode)}"),
     };
 
@@ -173,6 +175,8 @@ public static class Ui
         "CONNECTOR_INTERRUPTED" => "Le connecteur a été interrompu pendant l'opération.",
         "RESULT_UNVERIFIED" => "Le journal du connecteur est resté illisible : l'issue n'a pas pu être vérifiée.",
         "JOURNAL_MISMATCH" => "Le journal du connecteur désigne un autre conteneur.",
+        Interventions.JournalReset => "Le journal du connecteur a été recréé depuis la demande : l'issue n'a pas pu être vérifiée.",
+        Interventions.RestoredNotSent => "En file dans la sauvegarde restaurée et absente du journal du connecteur : close sans envoi.",
         _ => "Le connecteur signale une erreur.",
     };
 

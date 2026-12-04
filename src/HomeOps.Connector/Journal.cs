@@ -14,6 +14,8 @@ public enum StartResult { Started, Duplicate, Busy }
 /// Journal durable des opérations (spec §10.2, DEC05) : l'identifiant est validé sur disque avant tout appel à Docker,
 /// une répétition relit le journal, et une opération interrompue devient UNKNOWN : au redémarrage, ou passé son budget
 /// si son résultat n'a pas pu être écrit. Les opérations terminées sont gardées 30 jours ; UNKNOWN ne sont jamais purgées.
+/// Sa date de création accompagne une opération absente : un journal recréé (volume perdu) ne prouve rien d'une demande
+/// antérieure.
 /// </summary>
 public sealed class Journal(ConnectorOptions options)
 {
@@ -46,8 +48,19 @@ public sealed class Journal(ConnectorOptions options)
                 finished_at     TEXT
             ) STRICT;
             CREATE UNIQUE INDEX IF NOT EXISTS ux_operation_running ON operation (container_id) WHERE state = 'RUNNING';
-            """);
+            CREATE TABLE IF NOT EXISTS journal (created_at TEXT NOT NULL) STRICT;
+            INSERT INTO journal (created_at) SELECT $now WHERE NOT EXISTS (SELECT 1 FROM journal);
+            """, ("$now", Text(DateTime.UtcNow)));
         Interrupt(connection, DateTime.MaxValue);
+    }
+
+    /// <summary>Date de création du journal.</summary>
+    public DateTime Since()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT created_at FROM journal";
+        return Date((string)command.ExecuteScalar()!);
     }
 
     public Operation? Find(Guid id)

@@ -3,10 +3,14 @@
 #   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
 #            test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
 #            routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
-#            exécutés par le worker, protection conservée, redémarrage de la cible exécuté une seule fois et journal conservé
-#            (REC17 à REC20).
-#   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
-#            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
+#            exécutés par le worker, protection conservée, levée du verrou d'une issue rendue indéterminée en base (simulée)
+#            par la procédure locale, worker arrêté, saisie incomplète refusée sans démarrer de worker ; redémarrage de la
+#            cible exécuté une seule fois et journal conservé (REC17 à REC20).
+#   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
+#            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
+#            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
+#            toujours fermée, connexion ; mode de récupération : rien d'envoyé ni de nouvelle commande, puis rapprochement
+#            et levée par la procédure locale, commande close sans envoi, cible jamais redémarrée (REC29, en partie).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,6 +40,13 @@ connector() { compose run --rm -T connector-check "${@:2}" "https://connector:84
 connector_status() { connector "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
 field() { grep -o "\"$1\":\"[A-Za-z_]*\"" | cut -d'"' -f4; }
 uuid() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/'; }
+# Commande confirmée depuis le Web sur le service $service (liaison en révision 1) : action, clé, protection éventuelle.
+intervene() { status --data-urlencode "action=$1" --data-urlencode "associationRevision=1" --data-urlencode "key=$2" \
+    --data-urlencode "confirmed=true" --data-urlencode "durationMinutes=60" ${3:+--data-urlencode "protection=$3"} \
+    --data-urlencode "__RequestVerificationToken=$(token "/services/$service")" "$base/services/$service/interventions"; }
+# Procédures de l'exploitant, dans l'image du worker (seul client du connecteur), entrée éventuelle sur stdin.
+operator() { compose run --rm --no-deps -T worker "$@"; }
+mails() { curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -o 'TEST : courriel de test' | wc -l | tr -d ' '; }
 
 health() {
     for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
@@ -74,8 +85,7 @@ smoke)
     # SENT n'est écrit qu'après l'accusé du relais : le message est alors déjà capturé.
     for _ in $(seq 30); do [ "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" = SENT ] && break; sleep 1; done
     check "courriel marqué envoyé" "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" SENT
-    check "courriel reçu une fois par le relais" \
-        "$(curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -o 'TEST : courriel de test' | wc -l | tr -d ' ')" 1
+    check "courriel reçu une fois par le relais" "$(mails)" 1
 
     # La liste est fournie au déploiement : la cible et, pour prouver l'exclusion, le Web (étiquette HomeOps).
     target=$(container target)
@@ -102,9 +112,6 @@ smoke)
     check "association : cible associée" "$(associate "$target")" 302
     check "association : état de la cible relevé" "$(sql 'SELECT last_state FROM docker_association WHERE inactive_at IS NULL')" running
     # Commandes confirmées depuis le Web (REC18, REC19) : protection persistée avec la mise en file, envoi par le worker.
-    intervene() { status --data-urlencode "action=$1" --data-urlencode "associationRevision=1" --data-urlencode "key=$2" \
-        --data-urlencode "confirmed=true" --data-urlencode "durationMinutes=60" ${3:+--data-urlencode "protection=$3"} \
-        --data-urlencode "__RequestVerificationToken=$(token "/services/$service")" "$base/services/$service/interventions"; }
     succeeded() {
         for _ in $(seq 30); do [ "$(sql "SELECT count(*) FROM intervention WHERE state = 'SUCCEEDED'")" = "$1" ] && break; sleep 1; done
         sql "SELECT string_agg(action || ' ' || state, ', ' ORDER BY requested_at) FROM intervention"
@@ -120,6 +127,24 @@ smoke)
     check "intervention : démarrage exécuté" "$(succeeded 2)" "STOP SUCCEEDED, START SUCCEEDED"
     check "intervention : cible relancée, protection conservée" \
         "$(docker inspect -f '{{.State.Status}}' "$target") $(sql "SELECT mode FROM service WHERE id = '$service'")" "running SUSPENDED"
+    # Levée contrôlée d'un verrou (REC20, spec §10.2) : issue du démarrage rendue indéterminée en base (simulé), worker arrêté
+    # proprement, journal du connecteur relu par la procédure locale, opérateur et motif enregistrés, historique conservé.
+    last=$(sql "SELECT id FROM intervention WHERE action = 'START'")
+    sql "UPDATE intervention SET state = 'UNKNOWN', completed_at = NULL, result_code = 'RESULT_UNVERIFIED' WHERE id = '$last'" > /dev/null
+    check "verrou : commande refusée tant que l'issue est indéterminée" "$(intervene Restart "$(uuid)")" 409
+    compose stop worker
+    # Saisie incomplète : usage, jamais un worker complet qui reprendrait les commandes pendant la levée.
+    usage=$(timeout 60 docker compose -f deploy/compose.lab.yaml --profile app run --rm --no-deps -T worker release-intervention 2>&1) \
+        && code=0 || code=$?
+    check "verrou : référence manquante refusée, worker non démarré" "$code $(grep -c '^usage : ' <<< "$usage")" "2 1"
+    release=$(printf 'Smoke\nissue relue dans le journal du connecteur\n' | operator release-intervention "$last") || true
+    check "verrou : journal du connecteur relu" "$(grep -o 'Journal du connecteur : SUCCEEDED' <<< "$release")" "Journal du connecteur : SUCCEEDED"
+    check "verrou : levée enregistrée, historique indéterminé" \
+        "$(sql "SELECT state || ' ' || verified_by || ' ' || (lock_released_at IS NOT NULL) FROM intervention WHERE id = '$last'")" "UNKNOWN Smoke true"
+    compose start worker
+    for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
+    check "verrou : commande de nouveau acceptée" "$(intervene Restart "$(uuid)")" 302
+    check "verrou : redémarrage exécuté" "$(succeeded 2)" "STOP SUCCEEDED, START UNKNOWN, RESTART SUCCEEDED"
     before=$(started "$target")
     operation=$(uuid)
     restart() { connector /v1/operations -H 'Content-Type: application/json' \
@@ -136,10 +161,27 @@ smoke)
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
     keys_before=$(keys)
+    service=$(sql 'SELECT id FROM service LIMIT 1')
+    target=$(container target)
+    target_started=$(started "$target")
+    access
+    # En attente dans la sauvegarde (REC29) : worker figé, heartbeat encore récent ; commande confirmée et courriel de test
+    # demandés depuis le Web, après l'espacement d'une minute entre deux courriels de test.
+    compose pause worker
+    sleep "$(sql "SELECT ceil(greatest(0, 61 - extract(epoch FROM now() - max(created_at)))) FROM notification_outbox WHERE type = 'TEST'")"
+    check "commande en file lors de la sauvegarde" "$(intervene Restart "$(uuid)")" 302
+    check "courriel en attente lors de la sauvegarde" "$(web -o /dev/null -w '%{redirect_url}' \
+        --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" "$base/settings?notice=test-queued"
     archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
     check "sauvegarde chiffrée" "${archive:+créée}" créée
+    refused=$(compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive" 2>&1) || true
+    check "restauration refusée, application connectée" "$(grep -o 'Web ou worker encore connecté' <<< "$refused")" "Web ou worker encore connecté"
+    # Perte de l'hôte HomeOps : worker tué figé (rien ne part), conteneurs et volumes supprimés. Le connecteur et la cible
+    # forment l'hôte piloté : journal et conteneur intacts, comme en réel.
     started=$(date +%s)
-    compose down -v
+    compose kill worker
+    compose rm -fsv web worker proxy db mail migrate
+    docker volume rm homeops-lab_db-data homeops-lab_web-keys homeops-lab_proxy-data > /dev/null
     compose up -d --wait db
     compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
@@ -149,6 +191,21 @@ restore)
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
     health
     access
+    # Mode de récupération (REQ-OPS04) : plus d'un cycle du dispatcher (1 s) et de l'outbox (5 s), rien n'est parti.
+    sleep 6
+    pending="SELECT state || coalesce(' ' || result_code, '') FROM intervention ORDER BY requested_at DESC LIMIT 1"
+    check "récupération : commande restaurée non envoyée" "$(sql "$pending")" QUEUED
+    check "récupération : courriel restauré non envoyé" "$(sql "SELECT state FROM notification_outbox ORDER BY created_at DESC LIMIT 1") $(mails)" "PENDING 0"
+    check "récupération : nouvelle commande refusée" "$(intervene Start "$(uuid)")" 503
+    reconciled=$(printf 'Smoke\n' | operator end-recovery) || true
+    echo "$reconciled" | sed 's/^/info   /'
+    check "rapprochement : commande restaurée close sans envoi" "$(sql "$pending")" "FAILED RESTORED_NOT_SENT"
+    check "rapprochement : mode levé et tracé" \
+        "$(sql "SELECT count(*) FROM instance_settings WHERE recovery_since IS NULL") $(sql "SELECT actor_id FROM audit_event WHERE action = 'recovery.end'")" "1 Smoke"
+    # Courriels réactivés : le courriel restauré repasse par les règles de l'outbox (contexte revérifié, abandon à 15 min).
+    for _ in $(seq 15); do [ "$(mails)" = 1 ] && break; sleep 1; done
+    check "levée : courriel restauré revérifié puis envoyé" "$(mails)" 1
+    check "rapprochement : cible jamais redémarrée" "$(started "$target")" "$target_started"
     ;;
 *)
     echo "usage : deploy/lab-check.sh smoke | restore" >&2

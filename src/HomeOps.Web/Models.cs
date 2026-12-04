@@ -72,14 +72,21 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
     public Intervention? LastIntervention { get; init; }
     public bool Blocked { get; init; }
 
+    /// <summary>Mode de récupération posé par une restauration : commandes suspendues jusqu'à sa levée (REQ-OPS04).</summary>
+    public DateTimeOffset? Recovery { get; init; }
+
     /// <summary>Commande à confirmer et sa clé d'idempotence, créée à l'affichage : un double envoi ne la rejoue pas (REQ-D08).</summary>
     public InterventionAction? Confirm { get; init; }
     public Guid ConfirmKey { get; init; }
 }
 
-/// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker et courriels.</summary>
+/// <summary>
+/// Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker, courriels et mode de
+/// récupération.
+/// </summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
-    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone);
+    IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone,
+    DateTimeOffset? Recovery);
 
 /// <summary>Réglages de l'instance modifiables dans l'interface (spec §12.1, REG-01 à REG-03) ; le relais SMTP reste au déploiement.</summary>
 public sealed class SettingsForm

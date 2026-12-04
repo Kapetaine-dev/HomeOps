@@ -54,9 +54,17 @@
                     <span>@Ui.Noun(last.Action) demandé @Ui.Ago(last.RequestedAt, Model.Now)</span>
                 </p>
                 <p class="help">@detail</p>
+                @if (last is { State: InterventionState.Unknown, LockReleasedAt: null })
+                {
+                    <p class="help">Référence pour l’exploitant : <code class="mono">@last.Id</code> (levée du verrou, guide d’exploitation).</p>
+                }
             </div>
         }
-        @if (Model.Confirm is { } action)
+        @if (Model.Recovery is { } restored)
+        {
+            <p class="help">Commandes suspendues depuis la restauration du @restored.Local(Model.Zone) : l’exploitant rapproche les opérations restaurées avant de les réactiver.</p>
+        }
+        else if (Model.Confirm is { } action)
         {
             <form method="post" action="/services/@service.Id/interventions" class="confirm-panel stack-sm" asp-antiforgery="true" novalidate>
                 <input type="hidden" name="action" value="@action">

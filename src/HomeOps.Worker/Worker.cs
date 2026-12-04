@@ -19,6 +19,24 @@ public sealed class Worker(IServiceScopeFactory scopes, TimeProvider clock, ILog
         }
     }
 
+    /// <summary>
+    /// Appelé après l'arrêt des autres traitements (ordre inverse d'enregistrement, Worker en premier) : le worker se déclare
+    /// arrêté, ce que vérifie la levée d'un verrou (spec §10.2 : « arrêter le dispatcher »).
+    /// </summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>().MarkStoppingAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Arrêt non signalé : le worker sera réputé arrêté 90 s après son dernier signal.");
+        }
+    }
+
     private async Task BeatAsync(TimeSpan lag, CancellationToken ct)
     {
         try

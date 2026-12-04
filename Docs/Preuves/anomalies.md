@@ -86,6 +86,17 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-057 | 0.3.0 | Revue | Défaut mineur (P3) | Attente en file (60 s) plus courte que l'âge maximal du heartbeat (90 s) : une commande acceptée par un worker réputé vivant pouvait expirer sans envoi | — | #15 (`2764679`) |
 | ANO-058 | 0.3.0 | Revue (contrôle des exigences) | Sécurité (P1) | Audit des interventions incomplet : refus non audités, changement de mode fait par un arrêt protégé absent du journal d'audit (fiche) | — | #15 (`2764679`) |
 | ANO-059 | 0.3.0 | Navigateur | Défaut mineur (P3) | Boutons de commande du conteneur empilés à droite, un par ligne : la règle `main form` (colonne) l'emportait sur la rangée de `.mode-actions` posée sur un formulaire | — | #15 (`2764679`) |
+| ANO-060 | 0.3.0 | Revue | Intégrité (P1) | Absente d'un journal du connecteur recréé (volume perdu), une commande était déclarée non reçue ou close sans envoi, conteneur débloqué, alors qu'elle avait pu être exécutée ; la restauration du lab effaçait ce journal à chaque exercice (fiche) | `c9cdbe0` (limite connue, ARB-R21) | #16 (`2fbcbb2`) |
+| ANO-061 | 0.3.0 | Revue | Dégradation (P2) | Procédure de l'exploitant : un argument manquant ou inconnu (`release-intervention` sans référence) démarrait un worker complet, qui reprenait les commandes pendant une levée de verrou | — | #16 (`2fbcbb2`) |
+| ANO-062 | 0.3.0 | Revue | Dégradation (P2) | Guide d'exploitation : restaurer « sans connecteur joignable » jusqu'au rapprochement rendait le journal illisible ; toutes les interventions restaurées devenaient UNKNOWN, conteneurs bloqués | — | #16 (`2fbcbb2`) |
+| ANO-063 | 0.3.0 | Revue | Dégradation (P2) | `end-recovery` levait le mode même connecteur injoignable : une panne passagère rendait UNKNOWN des interventions rapprochables, sans nouvelle tentative possible | — | #16 (`2fbcbb2`) |
+| ANO-064 | 0.3.0 | Revue | Défaut mineur (P3) | Rapprochement : l'état du conteneur lu dans le journal, peut-être vieux de plusieurs jours, était écrit comme relevé à l'instant (§7.4) | — | #16 (`2fbcbb2`) |
+| ANO-065 | 0.3.0 | Revue | Dégradation (P2) | Restauration acceptée Web ou worker encore connecté : un worker actif pouvait envoyer, avant de lire le mode de récupération, une commande ou un courriel restauré | — | #16 (`2fbcbb2`) |
+| ANO-066 | 0.3.0 | Revue | Défaut mineur (P3) | Fin de restauration : commande `end-recovery` sans `--no-deps` et sans l'étape de vérification, contrairement au guide | — | #16 (`2fbcbb2`) |
+| ANO-067 | 0.3.0 | Revue | Défaut mineur (P3) | Restauration : message de refus ambigu (« version 0.3.0 »), et même message pour une archive illisible | — | #16 (`2fbcbb2`) |
+| ANO-068 | 0.3.0 | Revue | Sécurité (P1) | Fin du mode de récupération auditée sans opérateur : on ne savait pas qui l'avait levé (fiche) | — | #16 (`2fbcbb2`) |
+| ANO-069 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : l'exercice de restauration ne prouvait pas « close sans envoi » : journal du connecteur effacé, worker réveillé par l'arrêt de la pile, aucune comparaison du démarrage de la cible | — | #16 (`2fbcbb2`) |
+| ANO-070 | 0.3.0 | Revue | Défaut mineur (P3) | Messages et preuves inexacts : journal d'un autre connecteur dit « injoignable » ; règle des 30 jours mal bornée dans le guide ; ARB-R26 justifiait la conservation des courriels restaurés par un cas propre au lab | — | #16 (`2fbcbb2`) |
 
 ## Fiches détaillées
 
@@ -177,4 +188,34 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | Chaque refus audité `DENIED` sur le service ; `service.mode` audité dans la transaction de la mise en file quand l'arrêt change le mode, pas quand la protection en place est conservée ; succès rattaché à l'intervention |
 | Non-régression | `InterventionTests` (Web) : refus comptés par service, changements de mode comptés, succès rattaché à l'intervention ; vérifiés en échec (5 tests sur 9) sans le correctif |
 | Livraison | PR #15, commit `2764679` ; version 0.3.0 |
+| Statut | Corrigée et vérifiée sur la branche |
+
+### ANO-060
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-04, revue indépendante de la branche `l3/recuperation` |
+| Environnement | Worker, connecteur et PostgreSQL 17.11 (tests) ; lab Compose |
+| Symptôme | Le journal du connecteur supprimé ou recréé (volume perdu, `down -v` du lab), une opération absente était lue comme jamais reçue : `FAILED OPERATION_NOT_RECEIVED` pour une commande en cours, `FAILED RESTORED_NOT_SENT` au rapprochement après restauration, conteneur débloqué, alors que la commande avait pu être exécutée avant la perte. La spec demande l'issue UNKNOWN quand le rapprochement est impossible (§19.1) |
+| Reproduction | Commande en cours, journal du connecteur recréé, puis relecture par le worker ou `end-recovery` : FAILED au lieu d'UNKNOWN |
+| Qualification | Intégrité (historique des commandes faux, verrou du conteneur levé à tort) ; P1. Limite connue depuis L3.3 (ARB-R21), rendue systématique par l'exercice de restauration |
+| Cause | La réponse « absente » du connecteur ne disait pas depuis quand le journal existait : rien ne distinguait un journal intact d'un journal recréé |
+| Correctif | Le journal du connecteur garde sa date de création, renvoyée avec une opération absente (`journalSince`) ; le worker ne conclut à la non-réception que si le journal est antérieur à la demande, sinon UNKNOWN `JOURNAL_RESET`. L'exercice du lab conserve le journal de l'hôte piloté |
+| Non-régression | `ConnectorTests.A_missing_operation_comes_with_the_creation_date…` ; worker : `InterventionTests.After_a_worker_stop_the_journal_decides…` (relecture) et `Ending_recovery_needs_an_operator…` (rapprochement), vérifiés en échec (2 tests sur 9) sans le correctif |
+| Livraison | PR #16, commit `2fbcbb2` ; version 0.3.0 |
+| Statut | Corrigée et vérifiée sur la branche |
+
+### ANO-068
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-04, revue indépendante de la branche `l3/recuperation` |
+| Environnement | Worker (procédure `end-recovery`) et PostgreSQL 17.11 (tests) |
+| Symptôme | L'événement `recovery.end` n'avait pas d'`actor_id`, contrairement à `docker.lock_release` : la levée explicite exigée par REQ-OPS04 n'était attribuée à personne |
+| Reproduction | `end-recovery`, puis lire `audit_event` : `actor_id` nul |
+| Qualification | Sécurité (traçabilité, REQ-OPS04 et REQ-SEC06) ; P1, fusion suspendue |
+| Cause | Seule la levée d'un verrou demandait l'opérateur |
+| Correctif | `end-recovery` affiche le rapprochement, demande l'opérateur et n'écrit rien sans lui ; rapprochement, levée et audit avec l'opérateur dans une même transaction |
+| Non-régression | `InterventionTests.During_recovery_nothing_is_sent…` (audit attribué à l'opérateur) et `Ending_recovery_needs_an_operator…` (rien d'écrit sans opérateur) ; smoke test du lab (`recovery.end` attribué) |
+| Livraison | PR #16, commit `2fbcbb2` ; version 0.3.0 |
 | Statut | Corrigée et vérifiée sur la branche |

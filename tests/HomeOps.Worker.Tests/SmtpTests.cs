@@ -347,4 +347,23 @@ public sealed class SmtpTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         await unconfigured.Sender(new SmtpSettings(null, 587, SmtpMode.StartTls, null, null, null, null, "HomeOps"), now).SendDueAsync(Ct);
         Assert.Equal((NotificationState.Failed, "SMTP_NOT_CONFIGURED"), ((await ReloadAsync(unconfigured)).State, (await ReloadAsync(unconfigured)).LastError));
     }
+
+    [Fact]
+    public async Task No_mail_leaves_in_recovery_mode_until_it_is_lifted()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (lab, _) = await LabAsync(now);
+        await using var _ = lab;
+        var smtp = new FakeSmtp();
+        await using var server = new LocalServer(smtp.HandleAsync);
+        await using var db = lab.Db();
+        await db.InstanceSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RecoverySince, now.AddMinutes(-1)), Ct);
+
+        await lab.Sender(Relay(server.Port), now).SendDueAsync(Ct);
+        Assert.Equal((NotificationState.Pending, 0), ((await ReloadAsync(lab)).State, server.Connections)); // REQ-OPS04
+
+        await db.InstanceSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RecoverySince, (DateTimeOffset?)null), Ct);
+        await lab.Sender(Relay(server.Port), now).SendDueAsync(Ct);
+        Assert.Equal(NotificationState.Sent, (await ReloadAsync(lab)).State);
+    }
 }

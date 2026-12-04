@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.Data.Sqlite;
 
 namespace HomeOps.Connector.Tests;
 
@@ -72,6 +73,17 @@ sealed class ConnectorHost : IAsyncDisposable
         var urls = app.Urls.Select(u => new Uri(u)).ToList();
         (host.App, host.Api, host.Health) = (app, urls.Single(u => u.Scheme == "https"), urls.Single(u => u.Scheme == "http"));
         return host;
+    }
+
+    /// <summary>Journal réputé créé à cette date : volume recréé, ou journal antérieur aux demandes d'un test.</summary>
+    public void JournalCreated(DateTime utc)
+    {
+        using var connection = new SqliteConnection($"Data Source={JournalPath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE journal SET created_at = $at";
+        command.Parameters.AddWithValue("$at", utc.ToUniversalTime().ToString("O"));
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Client HTTPS qui épingle le certificat du connecteur et présente, ou non, un certificat client.</summary>

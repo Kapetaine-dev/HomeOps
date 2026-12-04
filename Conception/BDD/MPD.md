@@ -1,4 +1,4 @@
-# HomeOps — MPD v1.3 (PostgreSQL 17)
+# HomeOps — MPD v1.4 (PostgreSQL 17)
 
 Dérivé du [MLD v1.1](MLD.md). Le script [`MPD.sql`](MPD.sql) **fait référence** : la configuration EF Core reprend ses
 types et ses noms, et la migration doit produire le même schéma (test de parité sur le catalogue PostgreSQL).
@@ -40,7 +40,8 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
   (`failed_login_count`, `lockout_until`, REQ-A04) et sessions (`auth_session`) sont gérés par HomeOps. Pas de `security_stamp` :
   changer le mot de passe révoque les sessions dans `auth_session` (REQ-A06).
 - `instance_settings` : pas de `schema_version`, déjà tenue par l'historique des migrations EF Core ; `tls_warning_days` = seuil
-  d'alerte TLS (30 j, de 1 à 90, §7.2).
+  d'alerte TLS (30 j, de 1 à 90, §7.2) ; `recovery_since` (v1.4, ARB-R23) : mode de récupération posé par la restauration
+  (§19.2, REQ-OPS04), ni commande ni courriel jusqu'à sa levée explicite par l'exploitant. Attribut technique, hors MCD.
 - `auth_session.credential_version` : version du secret kiosque, comparée à chaque requête (§5.1).
 - `intervention.idempotency_key` : clé fournie par le client, distincte de l'identifiant d'opération (REQ-D08, §10.2).
 - `energy_source.credential_protected` : identifiants chiffrés par Data Protection, jamais renvoyés (§15.1).

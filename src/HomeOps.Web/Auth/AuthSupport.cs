@@ -13,21 +13,6 @@ public static class RateLimits
     public const string Auth = "auth";
 }
 
-public static class Audit
-{
-    public static void Add(HomeOpsDbContext db, TimeProvider clock, ActorType actor, string action, AuditOutcome outcome,
-        string? correlationId = null, DateTimeOffset? at = null, Guid? targetId = null) =>
-        db.AuditEvents.Add(new AuditEvent
-        {
-            OccurredAt = at ?? clock.GetUtcNow(),
-            ActorType = actor,
-            Action = action,
-            TargetId = targetId,
-            Outcome = outcome,
-            CorrelationId = correlationId,
-        });
-}
-
 /// <summary>Compteur d'échecs et verrouillage atomiques (REQ-A04), partagés par la connexion et le changement de mot de passe.</summary>
 public sealed class LoginGuard(HomeOpsDbContext db, TimeProvider clock)
 {

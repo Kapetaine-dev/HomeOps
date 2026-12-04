@@ -385,6 +385,46 @@ public sealed partial class InterventionTests(PostgresFixture pg) : IClassFixtur
         var unknown = await ShowAsync(InterventionState.Unknown, "CONNECTOR_INTERRUPTED", DateTimeOffset.UtcNow);
         Assert.Contains("Résultat indéterminé, vérifier avant nouvelle action. Le connecteur a été interrompu pendant l'opération.", unknown);
         Assert.Contains("Nouvelle commande impossible", unknown);
+        Assert.Contains($"Référence pour l’exploitant : <code class=\"mono\">{tracked.Id}</code>", unknown);
         Assert.Equal(HttpStatusCode.Conflict, (await InterveneAsync(admin, id, "Start", Guid.NewGuid())).StatusCode);
+
+        // Verrou levé par l'exploitant (procédure locale) : résultat toujours indéterminé, levée affichée, conteneur libre.
+        await db.Interventions.ExecuteUpdateAsync(u => u.SetProperty(i => i.LockReleasedAt, DateTimeOffset.UtcNow)
+            .SetProperty(i => i.LockReleaseReason, "Conteneur vérifié dans Docker").SetProperty(i => i.VerifiedBy, "Alice"), Ct);
+        var released = await (await admin.GetAsync($"/services/{id}", Ct)).TextAsync();
+        Assert.Contains("Indéterminée", released);
+        Assert.Contains("Résultat indéterminé ; verrou levé par l'exploitant (Alice) : Conteneur vérifié dans Docker", released);
+        Assert.DoesNotContain("Référence pour l’exploitant", released);
+        Assert.Contains("Chaque commande nécessite une confirmation.", released);
+        Assert.Equal($"/services/{id}?docker=queued", (await InterveneAsync(admin, id, "Start", Guid.NewGuid())).Location());
+    }
+
+    [Fact]
+    public async Task After_a_restore_commands_wait_for_the_end_of_recovery()
+    {
+        var (app, admin, worker, id) = await SetupAsync(pg);
+        await using var _ = app;
+        await using var __ = worker;
+        await using var db = app.Db();
+        var restored = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await db.InstanceSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RecoverySince, restored), Ct);
+
+        // Mode de récupération (REQ-OPS04) : refus audité, sans file ni protection, et raison affichée.
+        var refused = await InterveneAsync(admin, id, "Stop", Guid.NewGuid(), protection: "Suspended");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Contains("Commande impossible : instance restaurée, commandes suspendues jusqu'au rapprochement par l'exploitant.", await refused.TextAsync());
+        Assert.False(await db.Interventions.AnyAsync(Ct));
+        Assert.Equal(ServiceMode.Normal, await db.Services.Where(s => s.Id == id).Select(s => s.Mode).SingleAsync(Ct));
+        Assert.Equal(1, await Denied(db, id));
+        var page = await (await admin.GetAsync($"/services/{id}?confirm=stop", Ct)).TextAsync();
+        Assert.Contains("Commandes suspendues depuis la restauration du", page);
+        Assert.DoesNotContain("Confirmer</button>", page);
+        Assert.DoesNotContain("Chaque commande nécessite une confirmation.", page);
+        Assert.Contains("Instance restaurée le", await (await admin.GetAsync("/", Ct)).TextAsync());
+
+        // Mode levé par l'exploitant : la commande est de nouveau acceptée.
+        await db.InstanceSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RecoverySince, (DateTimeOffset?)null), Ct);
+        Assert.Equal($"/services/{id}?docker=queued", (await InterveneAsync(admin, id, "Restart", Guid.NewGuid())).Location());
+        Assert.DoesNotContain("Instance restaurée le", await (await admin.GetAsync("/", Ct)).TextAsync());
     }
 }

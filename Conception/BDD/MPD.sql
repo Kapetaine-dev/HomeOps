@@ -1,4 +1,4 @@
--- HomeOps — MPD v1.3 — PostgreSQL 17
+-- HomeOps — MPD v1.4 — PostgreSQL 17
 -- Dérivé du MLD v1.1 (MLD.md). Référence du schéma : la configuration EF Core reprend ces types et ces noms
 -- (HasConstraintName, HasDatabaseName) ; la première migration doit produire le même schéma (pg_dump -s).
 -- Conventions : snake_case, uuid applicatifs, timestamptz (UTC), numeric pour les mesures, énumérations en text + CHECK.
@@ -20,6 +20,7 @@ CREATE TABLE instance_settings (
     default_fail_threshold    smallint     NOT NULL DEFAULT 3,
     default_success_threshold smallint     NOT NULL DEFAULT 2,
     tls_warning_days          smallint     NOT NULL DEFAULT 30,
+    recovery_since            timestamptz, -- mode de récupération posé par la restauration (REQ-OPS04, v1.4)
     CONSTRAINT pk_instance_settings PRIMARY KEY (id),
     CONSTRAINT ck_instance_settings_singleton CHECK (id = 1),
     CONSTRAINT ck_instance_settings_email CHECK (notification_email !~ '[\r\n]'),

@@ -207,6 +207,34 @@ public sealed class ConnectorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_missing_operation_comes_with_the_creation_date_of_the_journal_kept_across_restarts()
+    {
+        var container = docker.Add();
+        static async Task<DateTimeOffset> JournalSince(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Assert.Equal("OPERATION_NOT_FOUND", json.GetProperty("code").GetString());
+            return json.GetProperty("journalSince").GetDateTimeOffset();
+        }
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        DateTimeOffset since;
+        string directory;
+        await using (var first = await ConnectorHost.StartAsync(docker, [container.Id]))
+        {
+            directory = first.Directory;
+            using var worker = first.CreateClient(first.Client);
+            since = await JournalSince(await worker.GetAsync($"/v1/operations/{Guid.NewGuid()}", Ct));
+        }
+        Assert.InRange(since, before, DateTimeOffset.UtcNow);
+
+        // Journal conservé au redémarrage : même date ; seul un journal recréé en change.
+        await using var host = await ConnectorHost.StartAsync(docker, [container.Id], directory);
+        using var client = host.CreateClient(host.Client);
+        Assert.Equal(since, await JournalSince(await client.GetAsync($"/v1/operations/{Guid.NewGuid()}", Ct)));
+    }
+
+    [Fact]
     public async Task A_container_runs_one_operation_at_a_time()
     {
         var container = docker.Add();

@@ -771,6 +771,10 @@ namespace HomeOps.Data.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("notification_email");
 
+                    b.Property<DateTimeOffset?>("RecoverySince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recovery_since");
+
                     b.Property<bool>("ReduceMotion")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

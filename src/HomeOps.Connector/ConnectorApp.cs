@@ -63,8 +63,10 @@ public static class ConnectorApp
         app.MapGet("/health/ready", Ready);
         app.MapGet("/v1/containers/{id}/state", State);
         app.MapPost("/v1/operations", Submit);
+        // Absente : avec la date de création du journal, seule preuve qu'une demande antérieure n'a pas été reçue.
         app.MapGet("/v1/operations/{id:guid}", (Guid id, Journal journal) =>
-            journal.Find(id) is { } operation ? Results.Ok(operation) : Problem(404, "OPERATION_NOT_FOUND"));
+            journal.Find(id) is { } operation ? Results.Ok(operation) : Results.Problem(statusCode: 404,
+                extensions: new Dictionary<string, object?> { ["code"] = "OPERATION_NOT_FOUND", ["journalSince"] = journal.Since() }));
         return app;
     }
 

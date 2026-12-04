@@ -36,6 +36,13 @@ public sealed class HealthTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             Assert.True(await db.TryBeatAsync(clock.Now, TimeSpan.Zero, Ct));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/health/ready", Ct)).StatusCode);
 
+        // Arrêt propre du worker : readiness en défaut aussitôt.
+        await using (var db = app.Db())
+            await db.MarkStoppingAsync(Ct);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await browser.GetAsync("/health/ready", Ct)).StatusCode);
+        await using (var db = app.Db())
+            Assert.True(await db.TryBeatAsync(clock.Now, TimeSpan.Zero, Ct));
+
         clock.Now += WorkerHealth.MaxAge + TimeSpan.FromSeconds(1);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await browser.GetAsync("/health/ready", Ct)).StatusCode);
     }
