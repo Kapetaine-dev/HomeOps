@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data;
 
-/// <summary>Heartbeat interne du worker (spec §19.1) : écrit toutes les 30 s, readiness en défaut au-delà de 90 s.</summary>
+/// <summary>
+/// Heartbeat interne du worker (spec §19.1) : écrit toutes les 30 s, readiness en défaut au-delà de 90 s ou dès un arrêt
+/// propre.
+/// </summary>
 public static class WorkerHealth
 {
     public const string WorkerId = "worker";
@@ -24,6 +27,10 @@ public static class WorkerHealth
         await db.SaveChangesAsync(ct);
         return true;
     }
+
+    /// <summary>Arrêt propre, une fois les autres traitements arrêtés : le worker est réputé arrêté sans attendre 90 s.</summary>
+    public static Task MarkStoppingAsync(this HomeOpsDbContext db, CancellationToken ct) =>
+        db.WorkerHeartbeats.Where(b => b.WorkerId == WorkerId).ExecuteUpdateAsync(u => u.SetProperty(b => b.Status, WorkerStatus.Stopping), ct);
 
     public static Task<bool> IsAliveAsync(this HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
     {

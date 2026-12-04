@@ -2,9 +2,11 @@
 # Sauvegarde et restauration HomeOps (spec §19.2, REQ-B04), avec le compte propriétaire du schéma.
 #   backup             archive chiffrée pour la clé publique /run/secrets/backup_recipient : base (pg_dump),
 #                      clés Data Protection et manifeste ; 7 générations conservées dans /backups.
-#   restore <archive>  déchiffre avec la clé privée montée sur /identity, restaure base et clés en une transaction,
-#                      révoque les sessions et trace l'opération. Sur une base neuve, Web et worker arrêtés.
-# Le journal du connecteur s'ajoutera au lot L3.
+#   restore <archive>  déchiffre avec la clé privée montée sur /identity ; en une transaction, restaure la base,
+#                      révoque les sessions, pose le mode de récupération (ni commande ni courriel jusqu'à sa levée par
+#                      end-recovery, REQ-OPS04) et trace l'opération ; puis restaure les clés. Sur une base neuve ; refusée,
+#                      avant toute écriture, si le Web ou le worker est connecté ou si l'archive est antérieure à 0.3.0.
+# Le journal du connecteur, propre à l'hôte piloté, s'ajoutera au lot L5 (ARB-R25).
 set -euo pipefail
 PGPASSWORD=$(cat /run/secrets/db_migrator_password)
 export PGPASSWORD
@@ -31,19 +33,33 @@ backup)
     ;;
 restore)
     archive=$(basename "${2:?archive à restaurer}")
+    # Un worker encore actif pourrait envoyer, avant de lire le mode de récupération, ce que la base restaurée met en attente.
+    if [ "$(psql -tAc "SELECT count(*) FROM pg_stat_activity WHERE usename = 'homeops_app'")" != 0 ]; then
+        echo "Web ou worker encore connecté à la base : les arrêter avant de restaurer." >&2
+        exit 1
+    fi
     age -d -i /identity "/backups/$archive" | tar -C "$work" -xf -
     cat "$work/manifest"
+    pg_restore --schema-only --file="$work/schema.sql" "$work/homeops.dump"
+    if ! grep -q 'recovery_since' "$work/schema.sql"; then
+        echo "Archive antérieure à la version 0.3.0, sans mode de récupération : restauration refusée." >&2
+        exit 1
+    fi
     # Le schéma migrations appartient au déploiement (init-roles.sh) : seul son contenu est restauré.
     pg_restore --list "$work/homeops.dump" | grep -v ' SCHEMA - migrations ' > "$work/toc"
-    pg_restore --clean --if-exists --single-transaction --use-list="$work/toc" --dbname="$PGDATABASE" "$work/homeops.dump"
-    find "$keys" -mindepth 1 -delete
-    cp -a "$work/keys/." "$keys/"
-    psql -v ON_ERROR_STOP=1 -v archive="$archive" --single-transaction -q <<'SQL'
+    pg_restore --clean --if-exists --use-list="$work/toc" --file="$work/restore.sql" "$work/homeops.dump"
+    # Script de restauration et suites dans la même transaction : jamais de base restaurée hors mode de récupération.
+    psql -v ON_ERROR_STOP=1 -v archive="$archive" --single-transaction -q -f "$work/restore.sql" -f - <<'SQL'
+RESET search_path; -- vidé par le script de pg_restore
 UPDATE auth_session SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE instance_settings SET recovery_since = now();
 INSERT INTO audit_event (id, occurred_at, actor_type, action, outcome, correlation_id)
 VALUES (gen_random_uuid(), now(), 'OPERATOR', 'backup.restore', 'SUCCESS', :'archive');
 SQL
-    echo "Restauration terminée : sessions révoquées, relancer migrate, web et worker."
+    find "$keys" -mindepth 1 -delete
+    cp -a "$work/keys/." "$keys/"
+    echo "Restauration terminée : sessions révoquées, mode de récupération posé. Relancer la pile, vérifier, puis rapprocher"
+    echo "et lever le mode : docker compose run --rm --no-deps worker end-recovery (guide d'exploitation, Restaurer)."
     ;;
 *)
     echo "usage : homeops-backup backup | restore <archive>" >&2

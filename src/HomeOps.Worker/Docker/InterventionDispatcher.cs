@@ -10,7 +10,9 @@ namespace HomeOps.Worker.Docker;
 /// reste RUNNING et son issue est relue dans le journal, jamais renvoyée (REQ-D09) : absente du journal passé le délai de
 /// journalisation, elle n'a pas été reçue ; journal illisible trop longtemps, elle devient UNKNOWN. Une commande restée en
 /// file au-delà de 2 min (worker arrêté) est close sans envoi. Le résultat d'une
-/// commande ne touche jamais aux incidents (REQ-D11) : seul l'état relevé du conteneur est mis à jour.
+/// commande ne touche jamais aux incidents (REQ-D11) : seul l'état relevé du conteneur est mis à jour. En mode de
+/// récupération, rien n'est envoyé ni rapproché : l'exploitant rapproche les interventions restaurées puis lève le mode
+/// (spec §10.2, REQ-OPS04).
 /// </summary>
 public sealed class InterventionDispatcher(IServiceScopeFactory scopes, ConnectorClient connector, TimeProvider clock,
     ILogger<InterventionDispatcher> logger)
@@ -29,6 +31,8 @@ public sealed class InterventionDispatcher(IServiceScopeFactory scopes, Connecto
 
     internal override async Task RunAsync(HomeOpsDbContext db, CancellationToken ct)
     {
+        if (await db.RecoverySinceAsync(ct) is not null)
+            return;
         await ReconcileAsync(db, ct);
         await DispatchAsync(db, ct);
     }
@@ -85,24 +89,32 @@ public sealed class InterventionDispatcher(IServiceScopeFactory scopes, Connecto
         }
     }
 
-    /// <summary>Résultat final d'une intervention encore RUNNING ; l'état du conteneur observé par le connecteur est repris.</summary>
     private async Task ApplyAsync(HomeOpsDbContext db, Intervention intervention, CommandResult result, CancellationToken ct)
     {
-        if (result is not { Status: CommandStatus.Done, State: { } state })
+        if (result is not { Status: CommandStatus.Done, State: { } state }
+            || !await SettleAsync(db, intervention, InterventionState.Running, result, Clock.GetUtcNow(), ct))
             return;
-        var now = Clock.GetUtcNow();
-        var applied = await db.Interventions.Where(i => i.Id == intervention.Id && i.State == InterventionState.Running).ExecuteUpdateAsync(u => u
-            .SetProperty(i => i.State, state)
-            .SetProperty(i => i.CompletedAt, state.IsTerminal() ? now : null)
-            .SetProperty(i => i.ResultCode, result.Code), ct);
-        if (applied == 0)
-            return;
-        if (result.Container is { } observed)
-            await db.DockerAssociations.Where(a => a.Id == intervention.AssociationId && a.InactiveAt == null).ExecuteUpdateAsync(u => u
-                .SetProperty(a => a.LastState, observed).SetProperty(a => a.LastObservedAt, now), ct);
         if (state == InterventionState.Unknown)
             Logger.LogWarning("Intervention {Id} : résultat indéterminé ({Code}), conteneur bloqué jusqu'à vérification.", intervention.Id, result.Code);
         else
             Logger.LogInformation("Intervention {Id} : {Action} {State} {Code}.", intervention.Id, intervention.Action, state, result.Code);
+    }
+
+    /// <summary>
+    /// Résultat final d'une intervention encore dans l'état <paramref name="from"/>, écrit une seule fois ; l'état du
+    /// conteneur observé par le connecteur est repris. Faux si l'intervention a changé entre-temps.
+    /// </summary>
+    internal static async Task<bool> SettleAsync(HomeOpsDbContext db, Intervention intervention, InterventionState from,
+        CommandResult result, DateTimeOffset now, CancellationToken ct)
+    {
+        var state = result.State!.Value;
+        var applied = await db.Interventions.Where(i => i.Id == intervention.Id && i.State == from).ExecuteUpdateAsync(u => u
+            .SetProperty(i => i.State, state)
+            .SetProperty(i => i.CompletedAt, state.IsTerminal() ? now : null)
+            .SetProperty(i => i.ResultCode, result.Code), ct);
+        if (applied == 1 && result.Container is { } observed)
+            await db.DockerAssociations.Where(a => a.Id == intervention.AssociationId && a.InactiveAt == null).ExecuteUpdateAsync(u => u
+                .SetProperty(a => a.LastState, observed).SetProperty(a => a.LastObservedAt, now), ct);
+        return applied == 1;
     }
 }

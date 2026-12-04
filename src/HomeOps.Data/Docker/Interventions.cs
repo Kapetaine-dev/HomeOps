@@ -27,6 +27,12 @@ public static class Interventions
     /// </summary>
     public static readonly TimeSpan QueueTimeout = TimeSpan.FromMinutes(2);
 
+    /// <summary>En file dans la sauvegarde restaurée et absente du journal du connecteur : close sans envoi (spec §19.2).</summary>
+    public const string RestoredNotSent = "RESTORED_NOT_SENT";
+
+    /// <summary>Absente d'un journal du connecteur recréé depuis la demande (volume perdu) : issue invérifiable.</summary>
+    public const string JournalReset = "JOURNAL_RESET";
+
     public static bool IsTerminal(this InterventionState state) => state is InterventionState.Succeeded or InterventionState.Failed;
 
     /// <summary>Interventions qui bloquent leur conteneur : en file, en cours, ou indéterminées sans levée du verrou (REQ-D04, REQ-D10).</summary>

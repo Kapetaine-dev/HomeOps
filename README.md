@@ -17,10 +17,11 @@ Docs/
   HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.8,
                                       111 exigences, 36 recettes, 16 schémas, 17 décisions, MCD, MLD
   HomeOps-DOSSIER-CERTIFICATION.docx  Dossier de certification
+  Guide-exploitation.md               Réseau, secrets, sauvegarde, restauration, opérations UNKNOWN, mises à jour
   Preuves/                            Registre des preuves : recette, anomalies, décisions, suivi
 Conception/
   BDD/                                MCD v1.4, MLD v1.1 (.md, .svg, .png) ;
-                                      MPD v1.3 PostgreSQL 17 (MPD.sql, MPD.md, MPD-tests.sql)
+                                      MPD v1.4 PostgreSQL 17 (MPD.sql, MPD.md, MPD-tests.sql)
   Cas-utilisation/                    7 vues cas d'usage UML (accès, services, consultation,
                                       incidents, pilotage, réglages/alertes, énergie)
   Maquettes/                          7 captures d'écran de référence (thème clair)
@@ -108,16 +109,20 @@ avec la commande et conservée quel que soit le résultat, et un démarrage ne l
 intervention bloque un conteneur ; une même confirmation envoyée deux fois ne crée qu'une commande. Le worker l'envoie au
 connecteur (délai de 30 s) ; sans réponse, il relit le journal du connecteur sans jamais renvoyer la commande : absente du
 journal après 3 min, elle n'a pas été reçue (FAILED) ; journal illisible pendant 5 min, elle devient UNKNOWN et bloque le
-conteneur jusqu'à sa vérification, dont la procédure de levée arrive avec L3.4. Une commande restée plus de 2 min en file
+conteneur jusqu'à la levée contrôlée de son verrou par l'exploitant, procédure locale décrite dans le
+[guide d'exploitation](Docs/Guide-exploitation.md). Une commande restée plus de 2 min en file
 (worker arrêté) est close sans envoi ; chaque commande et chaque refus sont audités. Le résultat d'une commande ne
 clôt jamais un incident : seules les sondes déclarent le service rétabli.
+Après une restauration, le mode de récupération retient commandes et courriels jusqu'à ce que l'exploitant rapproche les
+interventions restaurées du journal du connecteur et le lève (`end-recovery`) : une commande restaurée n'est jamais
+renvoyée.
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
 lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles », un courriel de test
 reçu par le relais de capture, l'association de la cible depuis le Web, son arrêt protégé puis son démarrage confirmés depuis
-le Web et exécutés par le worker, son redémarrage par le connecteur, exécuté une seule fois)
-et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
+le Web et exécutés par le worker, la levée d'un verrou par la procédure locale, son redémarrage par le connecteur, exécuté
+une seule fois) et exercice de restauration avec une commande et un courriel en attente (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 
 ## Développer
@@ -165,7 +170,8 @@ ou `dotnet run --project src/HomeOps.Web -- reset-admin-password` depuis le post
 
 ## Sauvegarder et restaurer
 
-Sauvegarder, puis restaurer sur une base neuve (ici, le lab effacé) :
+Sauvegarder, puis restaurer sur une base neuve (ici, le lab entièrement effacé, journal du connecteur compris : une
+intervention restaurée devient alors `UNKNOWN JOURNAL_RESET`) :
 
 ```powershell
 docker compose -f deploy/compose.lab.yaml run --rm backup backup
@@ -173,13 +179,15 @@ docker compose -f deploy/compose.lab.yaml --profile app down -v
 docker compose -f deploy/compose.lab.yaml up -d --wait db
 docker compose -f deploy/compose.lab.yaml run --rm -v "${PWD}/deploy/secrets/backup_identity:/identity:ro" backup restore homeops-AAAAMMJJTHHMMSSZ.tar.age
 docker compose -f deploy/compose.lab.yaml --profile app up -d --wait
+docker compose -f deploy/compose.lab.yaml --profile app run --rm --no-deps worker end-recovery
 ```
 
 L'archive (base, clés Data Protection, manifeste de versions) est chiffrée avec age pour la clé
 publique `backup_identity.pub` : sauvegarder ne demande pas la clé privée. Sept archives sont
 conservées dans `HOMEOPS_BACKUP_DIR` (par défaut `deploy/backups`). La restauration se fait en une
-transaction, révoque les sessions, trace l'opération et ne rouvre pas l'initialisation. Exercice
-complet sur le lab (sauvegarde, perte des volumes, restauration, vérifications), avec le mot de
+transaction, révoque les sessions, pose le mode de récupération (ni commande ni courriel jusqu'à `end-recovery`), trace
+l'opération et ne rouvre pas l'initialisation ; procédure complète dans le [guide d'exploitation](Docs/Guide-exploitation.md). Exercice
+complet sur le lab (sauvegarde, perte de l'hôte HomeOps, restauration, rapprochement), avec le mot de
 passe du compte créé par le smoke test :
 
 ```bash

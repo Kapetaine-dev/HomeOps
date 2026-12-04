@@ -33,6 +33,17 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   close sans envoi ; suivi à l'écran (`/api/interventions/{id}`) ; résultat sans effet sur les incidents ; arrêt et
   démarrage depuis le Web dans le smoke test (REC18 à REC20) ; commandes et refus audités ; correctifs avant fusion :
   ANO-050 à ANO-059 (fiche ANO-058 : audit des interventions).
+- Exploitation du pilotage (L3.4) : mode de récupération posé par la restauration dans la même transaction que la base
+  (migration `20261204091203_RecoveryMode`, MPD v1.4) : ni commande ni courriel, commandes refusées et signalées dans le
+  Web ; procédure locale `end-recovery` (image du worker) qui rapproche les interventions restaurées du journal du
+  connecteur sans jamais les renvoyer, puis lève le mode ; levée contrôlée du verrou d'une intervention UNKNOWN
+  (`release-intervention`) : worker arrêté, journal relu, opérateur et motif enregistrés et audités, historique
+  conservé ; worker déclaré arrêté dès un arrêt propre ; référence d'une intervention indéterminée affichée ; guide
+  d'exploitation ; levée d'un verrou et restauration avec commande et courriel en attente dans le lab (REC20, REC29 en
+  partie). Le journal du connecteur garde sa date de création : absente d'un journal recréé depuis la demande, une
+  opération est UNKNOWN `JOURNAL_RESET`, jamais « non reçue ». Restauration refusée Web ou worker connecté ; une archive
+  antérieure à 0.3.0 n'est plus restaurable. Correctifs avant fusion : ANO-060 à ANO-070 (fiches ANO-060 : journal
+  recréé, ANO-068 : fin de récupération attribuée).
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 

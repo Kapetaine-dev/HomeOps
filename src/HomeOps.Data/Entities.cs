@@ -15,6 +15,8 @@ public class InstanceSettings
     public short DefaultFailThreshold { get; set; }
     public short DefaultSuccessThreshold { get; set; }
     public short TlsWarningDays { get; set; }
+    /// <summary>Mode de récupération posé par la restauration (REQ-OPS04) : ni commande ni courriel jusqu'à sa levée.</summary>
+    public DateTimeOffset? RecoverySince { get; set; }
     public uint Version { get; set; }
 }
 

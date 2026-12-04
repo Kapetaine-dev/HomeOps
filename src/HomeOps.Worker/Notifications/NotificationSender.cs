@@ -36,12 +36,12 @@ public sealed class NotificationSender(IServiceScopeFactory scopes, SmtpMailer m
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    /// <summary>Traite les courriels dus, les plus anciens d'abord.</summary>
+    /// <summary>Traite les courriels dus, les plus anciens d'abord ; aucun en mode de récupération (REQ-OPS04).</summary>
     internal async Task SendDueAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HomeOpsDbContext>();
-        if (!await db.SchemaIsCurrentAsync(ct))
+        if (!await db.SchemaIsCurrentAsync(ct) || await db.RecoverySinceAsync(ct) is not null)
             return;
         var now = clock.GetUtcNow();
         var due = await db.Notifications.Where(n => n.State == NotificationState.Pending && n.NextAttemptAt <= now)

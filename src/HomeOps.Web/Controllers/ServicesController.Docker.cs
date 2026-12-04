@@ -128,7 +128,10 @@ public sealed partial class ServicesController
             }
             guard = chosen;
         }
-        // Worker arrêté : la commande ne serait jamais envoyée, et la protection appliquée pour rien.
+        // Restauration non rapprochée (REQ-OPS04) ou worker arrêté : la commande ne serait pas envoyée, la protection appliquée pour rien.
+        if (await db.RecoverySinceAsync(ct) is not null)
+            return await InterventionFailureAsync(id, StatusCodes.Status503ServiceUnavailable,
+                "Commande impossible : instance restaurée, commandes suspendues jusqu'au rapprochement par l'exploitant.", verb, ct);
         if (!await db.IsAliveAsync(clock.GetUtcNow(), ct))
             return await InterventionFailureAsync(id, StatusCodes.Status503ServiceUnavailable,
                 "Commande impossible : le worker ne répond pas. Réessayez dans un instant.", verb, ct);

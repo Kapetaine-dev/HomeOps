@@ -173,7 +173,11 @@ public sealed partial class ConnectorClient : IDisposable
         }
     }
 
-    /// <summary>Relit une opération dans le journal du connecteur (GET /v1/operations/{id}), sans jamais la rejouer.</summary>
+    /// <summary>
+    /// Relit une opération dans le journal du connecteur (GET /v1/operations/{id}), sans jamais la rejouer. Absente d'un
+    /// journal créé avant la demande, elle n'a pas été reçue ; d'un journal recréé depuis (volume perdu), l'absence ne prouve
+    /// rien : issue invérifiable (spec §19.1 : « UNKNOWN si impossible »).
+    /// </summary>
     public async Task<CommandResult> FindAsync(Intervention intervention, CancellationToken stopping)
     {
         if (http is null)
@@ -184,9 +188,11 @@ public sealed partial class ConnectorClient : IDisposable
             using var response = await http.GetAsync($"v1/operations/{intervention.Id}", timeout.Token);
             if (response.StatusCode == HttpStatusCode.OK)
                 return Result(await response.Content.ReadFromJsonAsync<OperationView>(timeout.Token), intervention.ContainerId);
-            return response.StatusCode == HttpStatusCode.NotFound && await CodeAsync(response, timeout.Token) == "OPERATION_NOT_FOUND"
+            if (response.StatusCode != HttpStatusCode.NotFound || await ProblemAsync(response, timeout.Token) is not ("OPERATION_NOT_FOUND", var since))
+                return new CommandResult(CommandStatus.Unreachable);
+            return since <= intervention.RequestedAt
                 ? new CommandResult(CommandStatus.Missing)
-                : new CommandResult(CommandStatus.Unreachable);
+                : new CommandResult(CommandStatus.Done, InterventionState.Unknown, Interventions.JournalReset);
         }
         catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException or NotSupportedException
             && !stopping.IsCancellationRequested)
@@ -218,18 +224,29 @@ public sealed partial class ConnectorClient : IDisposable
         return timeout;
     }
 
-    /// <summary>Code du Problem Details, seulement s'il a la forme d'un code : jamais un texte libre du connecteur.</summary>
-    private static async Task<string?> CodeAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<string?> CodeAsync(HttpResponseMessage response, CancellationToken ct) => (await ProblemAsync(response, ct)).Code;
+
+    /// <summary>
+    /// Code du Problem Details, seulement s'il a la forme d'un code : jamais un texte libre du connecteur ; date de création
+    /// du journal pour une opération absente.
+    /// </summary>
+    private static async Task<(string? Code, DateTimeOffset? JournalSince)> ProblemAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
         {
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("code", out var code)
-                && code.ValueKind == JsonValueKind.String && CodeFormat().IsMatch(code.GetString()!) ? code.GetString() : null;
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return default;
+            var code = root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String && CodeFormat().IsMatch(c.GetString()!)
+                ? c.GetString() : null;
+            var since = root.TryGetProperty("journalSince", out var s) && s.ValueKind == JsonValueKind.String && s.TryGetDateTimeOffset(out var d)
+                ? d : (DateTimeOffset?)null;
+            return (code, since);
         }
         catch (JsonException)
         {
-            return null;
+            return default;
         }
     }
 

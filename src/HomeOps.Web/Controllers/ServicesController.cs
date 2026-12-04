@@ -241,6 +241,7 @@ public sealed partial class ServicesController(HomeOpsDbContext db, TimeProvider
                     .OrderByDescending(i => i.RequestedAt).FirstOrDefaultAsync(ct),
             Blocked = association is not null && await db.Interventions.Blocking()
                 .AnyAsync(i => i.ConnectorId == association.ConnectorId && i.ContainerId == association.ContainerId, ct),
+            Recovery = await db.RecoverySinceAsync(ct),
         };
     }
 

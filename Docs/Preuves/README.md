@@ -47,7 +47,7 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 | Dernière version fonctionnelle | P10 | `main`, version 0.2.0 | en cours |
 | Cahier de recette | P13 | Spec §20.2 et [recette.md](recette.md) | en cours |
 | Plan de correction des bogues | P13 | [anomalies.md](anomalies.md) | en cours |
-| Manuels de déploiement, d'utilisation, de mise à jour | P14 | README (développement, sauvegarde) | à produire au fil des lots, complets en L5 |
+| Manuels de déploiement, d'utilisation, de mise à jour | P14 | README (développement, sauvegarde) ; [guide d'exploitation](../Guide-exploitation.md) (réseau, secrets, sauvegarde, restauration, opérations UNKNOWN, mises à jour) | en cours : guide utilisateur et installation sur le matériel réel en L5 |
 
 ## BC03 — Coordonner et piloter (oral, 45 min, démonstration)
 

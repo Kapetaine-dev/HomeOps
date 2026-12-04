@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>REQ-DEP02 et §19.1 : le worker ne se signale vivant que sur un schéma correspondant à sa version.</summary>
+/// <summary>
+/// REQ-DEP02 et §19.1 : le worker ne se signale vivant que sur un schéma correspondant à sa version, et plus du tout après
+/// un arrêt propre.
+/// </summary>
 public sealed class WorkerHealthTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -17,6 +20,14 @@ public sealed class WorkerHealthTests(PostgresFixture pg) : IClassFixture<Postgr
         Assert.True(await db.TryBeatAsync(now, TimeSpan.FromMilliseconds(12), ct));
         Assert.True(await db.IsAliveAsync(now + WorkerHealth.MaxAge, ct));
         Assert.False(await db.IsAliveAsync(now + WorkerHealth.MaxAge + TimeSpan.FromSeconds(1), ct));
+
+        // Arrêt propre : réputé arrêté aussitôt, sans attendre 90 s ; le battement suivant, dans son propre contexte comme
+        // chaque battement du worker, le déclare de nouveau vivant.
+        await db.MarkStoppingAsync(ct);
+        Assert.False(await db.IsAliveAsync(now, ct));
+        await using (var restarted = PostgresFixture.Context(database))
+            Assert.True(await restarted.TryBeatAsync(now, TimeSpan.Zero, ct));
+        Assert.True(await db.IsAliveAsync(now, ct));
 
         await db.Database.ExecuteSqlRawAsync("""
             DELETE FROM migrations."__EFMigrationsHistory"

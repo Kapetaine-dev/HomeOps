@@ -17,7 +17,7 @@ namespace HomeOps.Worker.Tests;
 /// connecteur redémarré. Le temps écoulé depuis l'envoi est simulé en reculant sa date. Un résultat Docker ne touche jamais
 /// aux incidents (REQ-D11).
 /// </summary>
-public sealed class InterventionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>, IAsyncLifetime
+public sealed partial class InterventionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -277,6 +277,15 @@ public sealed class InterventionTests(PostgresFixture pg) : IClassFixture<Postgr
         await RunAsync(client);
         var unverified = await ReloadAsync(moved.Id);
         Assert.Equal((InterventionState.Unknown, "RESULT_UNVERIFIED"), (unverified.State, unverified.ResultCode));
+
+        // Journal du connecteur recréé depuis la demande (volume perdu) : l'absence ne prouve plus la non-réception (§19.1),
+        // issue invérifiable sans attendre.
+        var lost = await EnqueueAsync(await ServiceAsync(client, docker.Add()), InterventionAction.Restart);
+        await SentAsync(lost.Id, InterventionDispatcher.NotReceivedAfter + TimeSpan.FromSeconds(1));
+        connector.JournalCreated(DateTime.UtcNow);
+        await RunAsync(client);
+        var reset = await ReloadAsync(lost.Id);
+        Assert.Equal((InterventionState.Unknown, Interventions.JournalReset), (reset.State, reset.ResultCode));
 
         Assert.StartsWith($"stop {web.Id}", Assert.Single(docker.Actions));
     }
