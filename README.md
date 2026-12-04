@@ -7,7 +7,7 @@ suivi de consommation électrique via une prise compatible. Une instance par dé
 un seul compte administrateur.
 
 Ce dépôt contient la **conception** du projet (périmètre, spécification, schémas,
-maquettes) et le **code** en cours de réalisation (lot L1 « Fondation »).
+maquettes) et le **code** en cours de réalisation (lots L1 à L3 livrés, version 0.3.0).
 
 ## Structure
 
@@ -88,7 +88,7 @@ toujours vérifié, relais sans TLS admis seulement avec `HomeOps:Environment=la
 règle dans l'interface. Une tentative incertaine (relais coupé après l'envoi des données) est relancée,
 doublon possible (DEC11), et ne finit jamais en échec puisque le message a pu partir.
 
-Lot L3 « Pilotage » en cours. Connecteur Docker (spec §4.2, §14.4), installé sur l'hôte piloté (Linux seulement, par
+Lot L3 « Pilotage » terminé (4 décembre 2026, version 0.3.0). Connecteur Docker (spec §4.2, §14.4), installé sur l'hôte piloté (Linux seulement, par
 son image) et seul à recevoir le socket : API Docker 1.44 figée (moteur 25 et suivants ; inspect, start, stop, restart), aucune route générique.
 `/v1/containers/{id}/state`, `/v1/operations` et `/v1/operations/{id}` en mTLS, sur le port de l'API ;
 `/health/ready` en clair, sur le port d'exploitation. Configuration fixée au déploiement : `Connector:Allowlist`
