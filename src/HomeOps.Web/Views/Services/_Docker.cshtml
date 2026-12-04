@@ -1,13 +1,18 @@
 @model ServicesPage
 @using HomeOps.Data
 @using HomeOps.Data.Docker
+@using HomeOps.Web.Controllers
 @* Conteneur associé (SRV-03, spec §10) : état relevé toutes les 30 s, jamais présenté comme actuel au-delà (§7.4) ;
-   association par identifiant complet, vérifiée par le connecteur. Sans longueur maximale : le serveur retire les espaces. *@
+   association par identifiant complet, vérifiée par le connecteur. Sans longueur maximale : le serveur retire les espaces.
+   Commandes (PIL-01 à PIL-03) : chacune passe par une confirmation de l'action et de la cible ; l'arrêt y ajoute la
+   protection du service. Les boutons suivent l'état relevé s'il est actuel ; le serveur et le connecteur décident. *@
 @{
     var service = Model.Selected!;
     var association = Model.Association;
     var current = association?.IsCurrent(Model.Now) == true;
-    var (label, css) = Ui.Docker(current ? association!.LastState : null);
+    var observed = current ? association!.LastState : null;
+    var (label, css) = Ui.Docker(observed);
+    var last = Model.LastIntervention;
     var field = new Field("containerId", "Identifiant complet du conteneur", Value: Model.ContainerInput,
         Help: "64 caractères hexadécimaux, donnés par docker inspect --format '{{.Id}}' suivi du nom du conteneur. Seuls les conteneurs autorisés par le connecteur sont acceptés.");
 }
@@ -22,17 +27,90 @@
         <p class="docker-line">
             <span class="badge @css">@label</span>
             <code class="mono" title="@association.ContainerId">@association.ContainerId[..12]</code>
-            <span class="help">@(association.LastObservedAt is not { } observed ? "pas encore relevé"
-                : current || association.LastState is null or DockerState.Unknown ? $"relevé {Ui.Ago(observed, Model.Now)}"
-                : $"dernier état « {Ui.Docker(association.LastState).Label} », relevé {Ui.Ago(observed, Model.Now)}")</span>
+            <span class="help">@(association.LastObservedAt is not { } at ? "pas encore relevé"
+                : current || association.LastState is null or DockerState.Unknown ? $"relevé {Ui.Ago(at, Model.Now)}"
+                : $"dernier état « {Ui.Docker(association.LastState).Label} », relevé {Ui.Ago(at, Model.Now)}")</span>
         </p>
         @if (association.LastObservedAt is not null && !current)
         {
             <p class="help">Relevé interrompu : le worker ne relève plus l’état de ce conteneur ; la dernière valeur connue n’est pas actuelle.</p>
         }
-        else if (current && association.LastState is null or DockerState.Unknown)
+        else if (current && observed is null or DockerState.Unknown)
         {
             <p class="help">État inconnu : le connecteur n’a pas répondu, ou ne lit plus ce conteneur (retiré de sa liste, recréé sous un autre identifiant).</p>
+        }
+        @if (last is not null)
+        {
+            var (state, tone, detail) = Ui.Intervention(last, Model.Now);
+            var tracked = last.State is InterventionState.Queued or InterventionState.Running;
+            <div class="intervention" role="status">
+                @* Repère du suivi (site.js), absent une fois l'issue connue : Razor garde un attribut data-* nul. *@
+                @if (tracked)
+                {
+                    <span hidden data-intervention="/api/interventions/@last.Id" data-label="@state"></span>
+                }
+                <p class="docker-line">
+                    <span class="badge @tone">@state</span>
+                    <span>@Ui.Noun(last.Action) demandé @Ui.Ago(last.RequestedAt, Model.Now)</span>
+                </p>
+                <p class="help">@detail</p>
+            </div>
+        }
+        @if (Model.Confirm is { } action)
+        {
+            <form method="post" action="/services/@service.Id/interventions" class="confirm-panel stack-sm" asp-antiforgery="true" novalidate>
+                <input type="hidden" name="action" value="@action">
+                <input type="hidden" name="associationRevision" value="@association.Revision">
+                <input type="hidden" name="key" value="@Model.ConfirmKey">
+                <p class="confirm-text">@Ui.Verb(action) le conteneur <code class="mono">@association.ContainerId[..12]</code> du service « @service.Name » ?</p>
+                @if (action == InterventionAction.Stop)
+                {
+                    <fieldset class="protection stack-sm">
+                        <legend>Protection du service, appliquée avant l’envoi et conservée quel que soit le résultat</legend>
+                        <label class="choice"><input type="radio" name="protection" value="Maintenance"> Maintenance pendant
+                            <select name="durationMinutes" aria-label="Durée de la maintenance">
+                                @foreach (var (minutes, duration) in ServicesController.MaintenanceDurations)
+                                {
+                                    <option value="@minutes" selected="@(minutes == 60)">@duration</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="choice"><input type="radio" name="protection" value="Suspended"> Suspension de la surveillance</label>
+                        @if (service.Mode == ServiceMode.Maintenance && Model.Maintenance is { } current)
+                        {
+                            <p class="help">Maintenance en cours jusqu’au @current.EndsAt.Local(Model.Zone) : prolongée si la durée choisie va au-delà, jamais abrégée.</p>
+                        }
+                        else if (service.Mode == ServiceMode.Suspended)
+                        {
+                            <p class="help">Surveillance suspendue : choisir la maintenance la remplace par une maintenance bornée.</p>
+                        }
+                    </fieldset>
+                }
+                else if (service.Mode != ServiceMode.Normal)
+                {
+                    <p class="help">La @(service.Mode == ServiceMode.Maintenance ? "maintenance" : "suspension") en cours reste en place.</p>
+                }
+                <div class="mode-actions">
+                    <a class="btn btn-quiet btn-sm" href="/services/@service.Id">Annuler</a>
+                    <button type="submit" name="confirmed" value="true" class="btn btn-primary btn-sm">Confirmer</button>
+                </div>
+            </form>
+        }
+        else if (Model.Blocked)
+        {
+            <p class="help">Nouvelle commande impossible tant qu’une opération Docker est en cours ou indéterminée sur ce conteneur.</p>
+        }
+        else
+        {
+            <form method="get" action="/services/@service.Id" class="mode-actions">
+                <button type="submit" name="confirm" value="start" class="btn btn-quiet btn-sm"
+                        disabled="@(observed is DockerState.Running or DockerState.Restarting or DockerState.Removing)">Démarrer</button>
+                <button type="submit" name="confirm" value="stop" class="btn btn-quiet btn-sm"
+                        disabled="@(observed is DockerState.Exited or DockerState.Created or DockerState.Dead or DockerState.Removing)">Arrêter…</button>
+                <button type="submit" name="confirm" value="restart" class="btn btn-quiet btn-sm"
+                        disabled="@(observed is DockerState.Exited or DockerState.Created or DockerState.Dead or DockerState.Removing)">Redémarrer…</button>
+            </form>
+            <p class="help">Chaque commande nécessite une confirmation.</p>
         }
     }
     <details class="docker-form" open="@(!ViewData.ModelState.IsValid)">

@@ -154,6 +154,7 @@ main form > .btn { margin-top: 4px; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-quiet { background: var(--surface-2); color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn-danger-soft { height: 44px; font-size: 14.5px; background: var(--down-soft); color: var(--down-text); }
 .btn-block { align-self: stretch; }
 
@@ -293,9 +294,16 @@ main form > .btn { margin-top: 4px; }
 .filters .btn { justify-self: start; }
 .filters label, .mode-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
 .filters select, .filters input { width: 100%; }
-.filters select, .filters input, .mode-form select, .mode-form input { height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14px "Geist", sans-serif; }
-.mode-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.filters select, .filters input, .mode-form select, .mode-form input, .choice select { height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14px "Geist", sans-serif; }
+.mode-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; } /* aussi sur un formulaire (main form : colonne) */
 .docker-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
+.intervention p { margin: 0; }
+.intervention .help { margin-top: 4px; }
+.confirm-panel { padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.confirm-text { margin: 0; font-weight: 600; font-size: 14px; }
+.protection { margin: 0; padding: 0; border: 0; }
+.protection legend { margin-bottom: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .docker-form summary { cursor: pointer; color: var(--accent-text); font-weight: 600; font-size: 14px; }
 .docker-form[open] summary { margin-bottom: 12px; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }

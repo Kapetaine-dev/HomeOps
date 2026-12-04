@@ -22,5 +22,6 @@ builder.Services.AddHostedService<ProbeScheduler>();
 builder.Services.AddHostedService<NotificationSender>();
 builder.Services.AddHostedService<ContainerChecker>();
 builder.Services.AddHostedService<DockerReader>();
+builder.Services.AddHostedService<InterventionDispatcher>();
 
 builder.Build().Run();

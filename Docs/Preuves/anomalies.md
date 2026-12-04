@@ -76,6 +76,16 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-047 | 0.3.0 | Revue | Défaut mineur (P3) | Tests : refus pour opération bloquante sur le nouveau conteneur, double envoi et changement pendant la vérification non couverts | — | #14 (`db2a53f`) |
 | ANO-048 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : REC17 déclarée verte sur la pull request avant toute exécution de sa CI | — | #14 (`db2a53f`) |
 | ANO-049 | 0.3.0 | CI (test) | Intégrité (P1) | Association : pour un service sans liaison, rien n'était verrouillé ; une transaction concurrente pouvait remplacer la liaison créée sans voir sa révision (fiche) | — | #14 (`e5edf37`) |
+| ANO-050 | 0.3.0 | Test | Défaut mineur (P3) | Suivi d'une intervention : une fois l'issue connue, la fiche gardait un attribut `data-intervention` vide (Razor conserve un attribut `data-*` nul) et le script interrogeait la fiche elle-même toutes les 2 s pendant 10 min | — | à venir |
+| ANO-051 | 0.3.0 | Revue | Dégradation (P2) | Arrêt avec maintenance : une maintenance en cours plus courte que la durée choisie, ou échue sans être close, était conservée ; le service repassait en surveillance normale, conteneur arrêté, avec de fausses alertes | — | à venir |
+| ANO-052 | 0.3.0 | Revue | Dégradation (P2) | Commande refusée par le connecteur avant journalisation (503, Docker ou journal illisible) lue comme une issue inconnue : conteneur bloqué jusqu'au délai de non-réception ; classement des réponses sans test (mutants survivants) | — | à venir |
+| ANO-053 | 0.3.0 | Revue | Défaut mineur (P3) | Clé d'idempotence déjà servie sur un autre service, même action et même révision : reconnue comme un double envoi, « commande enregistrée » annoncée sans rien mettre en file pour ce service | — | à venir |
+| ANO-054 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : REC19 « échec Docker puis start » déclarée sans test qui enchaîne les deux ; libellé du smoke test affirmant un ordre (« suspendu avant l'envoi ») non vérifié | — | à venir |
+| ANO-055 | 0.3.0 | Revue | Défaut mineur (P3) | Suivi : « Sans réponse » jamais affiché sans recharger la fiche, le script ne comparant que l'état, resté RUNNING | — | à venir |
+| ANO-056 | 0.3.0 | Revue | Défaut mineur (P3) | Refus `STOP_TIMEOUT_TOO_LONG`, `REQUEST_INVALID` et `IDEMPOTENCY_CONFLICT` affichés avec le message générique du connecteur | — | à venir |
+| ANO-057 | 0.3.0 | Revue | Défaut mineur (P3) | Attente en file (60 s) plus courte que l'âge maximal du heartbeat (90 s) : une commande acceptée par un worker réputé vivant pouvait expirer sans envoi | — | à venir |
+| ANO-058 | 0.3.0 | Revue (contrôle des exigences) | Sécurité (P1) | Audit des interventions incomplet : refus non audités, changement de mode fait par un arrêt protégé absent du journal d'audit (fiche) | — | à venir |
+| ANO-059 | 0.3.0 | Navigateur | Défaut mineur (P3) | Boutons de commande du conteneur empilés à droite, un par ligne : la règle `main form` (colonne) l'emportait sur la rangée de `.mode-actions` posée sur un formulaire | — | à venir |
 
 ## Fiches détaillées
 
@@ -153,3 +163,18 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Non-régression | `AssociationTests.A_second_association_waits_for_the_first_even_without_a_link_to_lock`, déterministe, vérifié en échec avec l'ancien code ; test du double envoi porté à 5 services simultanés |
 | Livraison | PR #14, commit `e5edf37` ; version 0.3.0 |
 | Statut | Corrigée et vérifiée |
+
+### ANO-058
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-03, contrôle des exigences de la spec mené avec la revue indépendante de la branche `l3/interventions` |
+| Environnement | Web et PostgreSQL 17.11 (Testcontainers), worker simulé |
+| Symptôme | Une commande refusée (non confirmée, sans protection, durée hors bornes, worker arrêté, liaison périmée, conteneur occupé, clé déjà servie) ne laissait aucun événement d'audit ; le passage en maintenance ou en suspension fait par un arrêt protégé n'apparaissait pas, alors qu'un changement manuel est audité ; le succès était rattaché au service, pas à l'intervention |
+| Reproduction | Envoyer une commande refusée, puis lire `audit_event` : aucune ligne `docker.intervention` |
+| Qualification | Sécurité (traçabilité, REQ-SEC06 : commandes et refus audités ; RM17) ; P1, fusion suspendue |
+| Cause | Seule la mise en file réussie était auditée ; le changement de mode passait par `ServiceModes.ChangeAsync` sans l'audit que le contrôleur des modes ajoute |
+| Correctif | Chaque refus audité `DENIED` sur le service ; `service.mode` audité dans la transaction de la mise en file quand l'arrêt change le mode, pas quand la protection en place est conservée ; succès rattaché à l'intervention |
+| Non-régression | `InterventionTests` (Web) : refus comptés par service, changements de mode comptés, succès rattaché à l'intervention ; vérifiés en échec (5 tests sur 9) sans le correctif |
+| Livraison | à venir ; version 0.3.0 |
+| Statut | Corrigée et vérifiée sur la branche |

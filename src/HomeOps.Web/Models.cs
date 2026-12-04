@@ -67,6 +67,14 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
     /// <summary>Liaison Docker active du service sélectionné, et saisie à réafficher après un refus.</summary>
     public DockerAssociation? Association { get; init; }
     public string? ContainerInput { get; init; }
+
+    /// <summary>Dernière intervention de la liaison, conteneur bloqué par une intervention (REQ-D04, REQ-D10).</summary>
+    public Intervention? LastIntervention { get; init; }
+    public bool Blocked { get; init; }
+
+    /// <summary>Commande à confirmer et sa clé d'idempotence, créée à l'affichage : un double envoi ne la rejoue pas (REQ-D08).</summary>
+    public InterventionAction? Confirm { get; init; }
+    public Guid ConfirmKey { get; init; }
 }
 
 /// <summary>Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker et courriels.</summary>

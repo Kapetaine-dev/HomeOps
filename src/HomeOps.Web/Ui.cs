@@ -1,5 +1,6 @@
 using System.Globalization;
 using HomeOps.Data;
+using HomeOps.Data.Docker;
 using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Html;
 using Microsoft.EntityFrameworkCore;
@@ -122,6 +123,57 @@ public static class Ui
         "CONTAINER_PROTECTED" => "Ce conteneur fait partie de HomeOps : il ne peut être ni associé ni piloté.",
         "CONTAINER_NOT_FOUND" => "Aucun conteneur ne porte cet identifiant sur l'hôte du connecteur.",
         _ => "Le connecteur refuse ce conteneur.",
+    };
+
+    public static string Verb(InterventionAction action) => action switch
+    {
+        InterventionAction.Start => "Démarrer", InterventionAction.Stop => "Arrêter", _ => "Redémarrer",
+    };
+
+    public static string Noun(InterventionAction action) => action switch
+    {
+        InterventionAction.Start => "Démarrage", InterventionAction.Stop => "Arrêt", _ => "Redémarrage",
+    };
+
+    /// <summary>
+    /// Suivi d'une intervention (spec §10.4) : la réussite de Docker ne vaut pas rétablissement (REQ-D11) ; sans réponse,
+    /// l'issue est relue dans le journal du connecteur, puis reste indéterminée tant qu'elle n'est pas vérifiée (REQ-D10).
+    /// </summary>
+    public static (string Label, string Css, string Detail) Intervention(Intervention intervention, DateTimeOffset now) => intervention switch
+    {
+        { State: InterventionState.Queued } => ("En file", "badge-busy", "En attente du worker, qui l'envoie au connecteur."),
+        { State: InterventionState.Running, DispatchedAt: { } sent } when now - sent > Interventions.CommandTimeout =>
+            ("Sans réponse", "badge-busy", "Pas de réponse dans le délai : son issue est relue dans le journal du connecteur, sans nouvel envoi."),
+        { State: InterventionState.Running } => ("En cours", "badge-busy", "Envoyée au connecteur."),
+        { State: InterventionState.Succeeded } => ("Réussie", "badge-up",
+            "Docker a exécuté la commande ; seules les sondes déclarent le service rétabli."),
+        { State: InterventionState.Failed } => ("Échouée", "badge-down", InterventionCode(intervention.ResultCode)),
+        _ => ("Indéterminée", "badge-unknown", $"Résultat indéterminé, vérifier avant nouvelle action. {InterventionCode(intervention.ResultCode)}"),
+    };
+
+    /// <summary>Motif d'un échec ou d'un doute, d'après le code nettoyé du worker ou du connecteur.</summary>
+    public static string InterventionCode(string? code) => code switch
+    {
+        "CONTAINER_NOT_ALLOWED" or "CONTAINER_PROTECTED" or "CONTAINER_NOT_FOUND" => DockerRefusal(code),
+        "CONTAINER_BUSY" => "Le connecteur exécute déjà une commande sur ce conteneur.",
+        "UNEXPECTED_STATE" => "Docker a répondu, mais le conteneur n'est pas dans l'état attendu.",
+        "DOCKER_ERROR" => "Docker a refusé la commande.",
+        "DOCKER_UNREACHABLE" or "DOCKER_UNAVAILABLE" => "Docker ne répond pas sur l'hôte du connecteur : commande non exécutée.",
+        "JOURNAL_UNAVAILABLE" => "Le journal du connecteur est illisible : commande refusée avant toute exécution.",
+        "CONNECTOR_UNREACHABLE" => "Connecteur injoignable : commande non envoyée.",
+        Associations.NotConfigured => "Aucun connecteur Docker n'est configuré pour le worker : commande non envoyée.",
+        "CONNECTOR_MISMATCH" => "Le worker est relié à un autre connecteur que celui de cette liaison : commande non envoyée.",
+        Associations.Expired => "Le worker ne l'a pas prise en charge dans les 2 minutes : commande non envoyée.",
+        "STOP_TIMEOUT_TOO_LONG" => "Le délai d'arrêt propre du conteneur dépasse l'échéance du connecteur : arrêt refusé avant toute commande.",
+        "IDEMPOTENCY_CONFLICT" => "Le connecteur connaît déjà cette opération avec un autre contenu : commande non exécutée.",
+        "REQUEST_INVALID" => "Le connecteur a refusé la requête comme invalide : commande non exécutée.",
+        "OPERATION_NOT_RECEIVED" => "Le connecteur n'a jamais reçu la commande.",
+        "DOCKER_NO_RESPONSE" => "Docker n'a pas répondu après l'envoi.",
+        "STATE_UNVERIFIED" => "L'état du conteneur n'a pas pu être relu après la commande.",
+        "CONNECTOR_INTERRUPTED" => "Le connecteur a été interrompu pendant l'opération.",
+        "RESULT_UNVERIFIED" => "Le journal du connecteur est resté illisible : l'issue n'a pas pu être vérifiée.",
+        "JOURNAL_MISMATCH" => "Le journal du connecteur désigne un autre conteneur.",
+        _ => "Le connecteur signale une erreur.",
     };
 
     public static string OutcomeCss(ProbeOutcome outcome) => outcome switch

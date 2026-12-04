@@ -25,6 +25,14 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   toutes les 30 s, inconnu sans réponse ou sans relevé récent ; worker relié au connecteur dans le lab, association dans le
   smoke test (REC17) ; correctifs avant fusion : ANO-041 à ANO-049 (fiche ANO-049 : association concurrente d'un service
   sans liaison).
+- Interventions Docker (L3.3, PIL-01 à PIL-03) : démarrer, arrêter ou redémarrer le conteneur associé après une
+  confirmation de l'action et de la cible ; arrêt protégé par une maintenance ou une suspension enregistrée avec la mise en
+  file, protection jamais levée par un démarrage ; une intervention bloquante par conteneur, clé d'idempotence créée à
+  l'affichage, révision de la liaison contrôlée ; envoi par le worker au connecteur, réponse perdue relue dans le journal
+  sans second envoi, non reçue après 3 min, UNKNOWN après 5 min sans journal lisible, commande en file plus de 2 min
+  close sans envoi ; suivi à l'écran (`/api/interventions/{id}`) ; résultat sans effet sur les incidents ; arrêt et
+  démarrage depuis le Web dans le smoke test (REC18 à REC20) ; commandes et refus audités ; correctifs avant fusion :
+  ANO-050 à ANO-059 (fiche ANO-058 : audit des interventions).
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 

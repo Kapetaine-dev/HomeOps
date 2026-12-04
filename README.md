@@ -27,12 +27,12 @@ Conception/
 src/
   HomeOps.Data/                       Modèle EF Core conforme au MPD, migrations
   HomeOps.Web/                        Application web (ASP.NET Core)
-  HomeOps.Worker/                     Worker (sondes, notifications, relevés)
+  HomeOps.Worker/                     Worker (sondes, notifications, relevés, interventions Docker)
   HomeOps.Connector/                  Connecteur Docker (API privée mTLS, liste des conteneurs, journal SQLite)
 tests/
   HomeOps.Data.Tests/                 Parité migration/MPD, règles du MPD, rôles, incidents, modes, épisodes TLS (REC09, REC12, REC14, REC15)
-  HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13, REC17 (compte, kiosque, inventaire, incidents, association), santé, en-têtes
-  HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11, REC16, REC17 (sondes, ordonnancement, SMTP, connecteur) contre des serveurs locaux
+  HomeOps.Web.Tests/                  Recettes REC01–REC07, REC13, REC17–REC20 (compte, kiosque, inventaire, incidents, association, interventions), santé, en-têtes
+  HomeOps.Worker.Tests/               Recettes REC08, REC10, REC11, REC16–REC20 (sondes, ordonnancement, SMTP, connecteur, interventions) contre des serveurs locaux
   HomeOps.Connector.Tests/            Recettes REC17, REC20 (identité mTLS, liste, routes, journal) contre un faux Docker
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, connecteur, reverse proxy)
@@ -102,11 +102,21 @@ avec son motif, liaison précédente conservée dans l'historique. Le worker rel
 les 30 s, « inconnu » sans réponse exploitable. Configuration du worker (`HomeOps:Connector`) : `Url` (https, à la racine ;
 son autorité identifie le connecteur), `ClientCertificate` et `ClientKey` (PEM du worker), `ServerCertificate` (PEM du
 connecteur, épinglé). Sans `Url`, l'association répond que le connecteur n'est pas configuré.
+Interventions (PIL-01 à PIL-03) : démarrer, arrêter ou redémarrer le conteneur associé depuis l'aperçu du service, après
+une confirmation qui rappelle l'action et la cible ; l'arrêt exige une protection (maintenance ou suspension), enregistrée
+avec la commande et conservée quel que soit le résultat, et un démarrage ne lève jamais une protection. Une seule
+intervention bloque un conteneur ; une même confirmation envoyée deux fois ne crée qu'une commande. Le worker l'envoie au
+connecteur (délai de 30 s) ; sans réponse, il relit le journal du connecteur sans jamais renvoyer la commande : absente du
+journal après 3 min, elle n'a pas été reçue (FAILED) ; journal illisible pendant 5 min, elle devient UNKNOWN et bloque le
+conteneur jusqu'à sa vérification, dont la procédure de levée arrive avec L3.4. Une commande restée plus de 2 min en file
+(worker arrêté) est close sans envoi ; chaque commande et chaque refus sont audités. Le résultat d'une commande ne
+clôt jamais un incident : seules les sondes déclarent le service rétabli.
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
 lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles », un courriel de test
-reçu par le relais de capture, l'association de la cible depuis le Web et son redémarrage par le connecteur, exécuté une seule fois)
+reçu par le relais de capture, l'association de la cible depuis le Web, son arrêt protégé puis son démarrage confirmés depuis
+le Web et exécutés par le worker, son redémarrage par le connecteur, exécuté une seule fois)
 et exercice de restauration (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 

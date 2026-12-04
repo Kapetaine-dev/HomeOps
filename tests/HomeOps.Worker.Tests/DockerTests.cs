@@ -18,7 +18,7 @@ namespace HomeOps.Worker.Tests;
 public sealed class DockerTests(PostgresFixture pg) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly IServiceScopeFactory NoScopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+    internal static readonly IServiceScopeFactory NoScopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
     private FakeDocker docker = null!;
     private ConnectorHost connector = null!;
@@ -44,17 +44,21 @@ public sealed class DockerTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await docker.DisposeAsync();
     }
 
+    private ConnectorSettings Settings(X509Certificate2? client = null, string? pinned = null) => Settings(connector, client, pinned);
+
     /// <summary>Configuration du worker : URL du connecteur (nom du certificat), certificat client et certificat épinglé.</summary>
-    private ConnectorSettings Settings(X509Certificate2? client = null, string? pinned = null)
+    internal static ConnectorSettings Settings(ConnectorHost connector, X509Certificate2? client = null, string? pinned = null) =>
+        Settings(connector.Api.Port, client ?? connector.Client, pinned ?? connector.Server.ExportCertificatePem());
+
+    internal static ConnectorSettings Settings(int port, X509Certificate2 client, string pinned)
     {
-        client ??= connector.Client;
         var directory = Directory.CreateTempSubdirectory("homeops-worker-").FullName;
         File.WriteAllText(Path.Combine(directory, "worker.crt"), client.ExportCertificatePem());
         File.WriteAllText(Path.Combine(directory, "worker.key"), client.GetECDsaPrivateKey()!.ExportPkcs8PrivateKeyPem());
-        File.WriteAllText(Path.Combine(directory, "connector.crt"), pinned ?? connector.Server.ExportCertificatePem());
+        File.WriteAllText(Path.Combine(directory, "connector.crt"), pinned);
         return ConnectorSettings.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["HomeOps:Connector:Url"] = $"https://localhost:{connector.Api.Port}",
+            ["HomeOps:Connector:Url"] = $"https://localhost:{port}",
             ["HomeOps:Connector:ClientCertificate"] = Path.Combine(directory, "worker.crt"),
             ["HomeOps:Connector:ClientKey"] = Path.Combine(directory, "worker.key"),
             ["HomeOps:Connector:ServerCertificate"] = Path.Combine(directory, "connector.crt"),

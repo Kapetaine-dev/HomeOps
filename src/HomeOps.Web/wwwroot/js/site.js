@@ -32,3 +32,22 @@ if (typeSelect) {
     typeSelect.addEventListener('change', sync);
     sync();
 }
+
+// Suivi d'une intervention Docker en file ou en cours (spec §10.4) : la fiche se recharge dès que son libellé change. Bornée
+// à 10 minutes ; une commande déjà envoyée continue sans la page.
+const tracked = document.querySelector('[data-intervention]');
+if (tracked) {
+    const started = Date.now();
+    const poll = async () => {
+        try {
+            const response = await fetch(tracked.dataset.intervention, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+            if (response.ok && (await response.json()).label !== tracked.dataset.label) {
+                location.replace(location.pathname);
+                return;
+            }
+        } catch { /* nouvel essai au prochain tour */ }
+        if (Date.now() - started < 600_000)
+            setTimeout(poll, 2000);
+    };
+    setTimeout(poll, 2000);
+}

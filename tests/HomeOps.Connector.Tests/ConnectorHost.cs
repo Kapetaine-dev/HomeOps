@@ -34,8 +34,8 @@ static class Certificates
 /// <summary>Connecteur réel sur Kestrel (mTLS sur un port, santé en clair sur l'autre), branché sur un faux Docker.</summary>
 sealed class ConnectorHost : IAsyncDisposable
 {
-    public X509Certificate2 Server { get; } = Certificates.Create("connector", Certificates.ServerAuth);
-    public X509Certificate2 Client { get; } = Certificates.Create("homeops-worker", Certificates.ClientAuth);
+    public X509Certificate2 Server { get; private init; } = Certificates.Create("connector", Certificates.ServerAuth);
+    public X509Certificate2 Client { get; private init; } = Certificates.Create("homeops-worker", Certificates.ClientAuth);
     public WebApplication App { get; private set; } = null!;
     public string Directory { get; private set; } = null!;
     public Uri Api { get; private set; } = null!;
@@ -44,11 +44,14 @@ sealed class ConnectorHost : IAsyncDisposable
 
     ConnectorHost() { }
 
+    /// <param name="restarted">Connecteur arrêté à relancer à l'identique : même journal, mêmes certificats, même port.</param>
     public static async Task<ConnectorHost> StartAsync(FakeDocker docker, IEnumerable<string> allowlist, string? directory = null,
-        int actionTimeoutSeconds = 25)
+        int actionTimeoutSeconds = 25, ConnectorHost? restarted = null)
     {
-        directory ??= System.IO.Directory.CreateTempSubdirectory("homeops-connector-").FullName;
-        var host = new ConnectorHost { Directory = directory };
+        directory ??= restarted?.Directory ?? System.IO.Directory.CreateTempSubdirectory("homeops-connector-").FullName;
+        var host = restarted is null
+            ? new ConnectorHost { Directory = directory }
+            : new ConnectorHost { Directory = directory, Server = restarted.Server, Client = restarted.Client };
         File.WriteAllText(Path.Combine(directory, "server.crt"), host.Server.ExportCertificatePem());
         File.WriteAllText(Path.Combine(directory, "server.key"), host.Server.GetECDsaPrivateKey()!.ExportPkcs8PrivateKeyPem());
         File.WriteAllText(Path.Combine(directory, "clients.crt"), host.Client.ExportCertificatePem());
@@ -59,7 +62,7 @@ sealed class ConnectorHost : IAsyncDisposable
             "--Connector:Journal=" + host.JournalPath,
             "--Connector:DockerSocket=" + docker.Socket,
             "--Connector:ActionTimeoutSeconds=" + actionTimeoutSeconds,
-            "--Kestrel:Endpoints:Api:Url=https://127.0.0.1:0",
+            $"--Kestrel:Endpoints:Api:Url=https://127.0.0.1:{restarted?.Api.Port ?? 0}",
             "--Kestrel:Endpoints:Api:Certificate:Path=" + Path.Combine(directory, "server.crt"),
             "--Kestrel:Endpoints:Api:Certificate:KeyPath=" + Path.Combine(directory, "server.key"),
             "--Kestrel:Endpoints:Health:Url=http://127.0.0.1:0",
