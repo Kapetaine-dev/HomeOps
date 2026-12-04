@@ -8,42 +8,50 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 
 ## [Non publié]
 
+## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
+
+Commit `4e32385` · migrations `20261203094847_ContainerCheck` et `20261204091203_RecoveryMode` (MPD v1.4) · recettes
+REC17 à REC20, REC29 partielle · 168 méthodes de test (236 cas), CI verte.
+
+**Ajouts**
+- Connecteur Docker : API privée en mTLS (état d'un conteneur, opérations, relecture du journal), certificat client
+  épinglé, liste des identifiants complets autorisés, conteneurs de HomeOps refusés, API Docker 1.44 figée ; journal
+  SQLite validé sur disque avant l'appel à Docker, opération exécutée une seule fois, UNKNOWN après une interruption,
+  conservation de 30 jours ; image `connector`, réseau de pilotage et cible sacrificielle dans le lab (#13).
+- Association d'un conteneur à un service, vérifiée par le worker auprès du connecteur (table technique
+  `container_check`, spec v1.8) ; refus affichés avec leur motif et audités ; état des conteneurs associés relevé toutes
+  les 30 s (#14).
+- Interventions Docker : démarrer, arrêter ou redémarrer après confirmation de l'action et de la cible ; arrêt protégé
+  par une maintenance ou une suspension enregistrée avec la mise en file ; une intervention bloquante par conteneur, clé
+  d'idempotence ; envoi par le worker, réponse perdue relue dans le journal sans second envoi, UNKNOWN bloquant si
+  l'issue est invérifiable ; suivi à l'écran ; commandes et refus audités ; résultat sans effet sur les incidents (#15).
+- Exploitation du pilotage : mode de récupération posé par la restauration, rien n'est envoyé avant le rapprochement
+  des interventions restaurées avec le journal du connecteur (`end-recovery`) ; levée contrôlée du verrou d'une
+  intervention UNKNOWN (`release-intervention`) ; journal du connecteur daté, un journal recréé ne prouvant jamais la
+  non-réception ; worker déclaré arrêté dès un arrêt propre ; guide d'exploitation (#16).
 - Registre des preuves de certification, journal des versions, registre des anomalies, cahier de recette, journal des
-  décisions et suivi du projet ; modèle de ticket d'anomalie.
-- Test du remplacement de cible pour un incident OPEN, en plus d'ACKNOWLEDGED (REC05).
-- Connecteur Docker (L3.1) : API privée en mTLS (état d'un conteneur, opérations, relecture du journal), certificat
-  client épinglé, liste des identifiants complets autorisés, conteneurs de HomeOps refusés, API Docker 1.44 figée ;
-  journal SQLite validé sur disque avant l'appel à Docker, opération exécutée une seule fois, UNKNOWN après une
-  interruption, conservation de 30 jours ; image `connector`, réseau de pilotage et cible sacrificielle dans le lab,
-  contrôles du connecteur dans le smoke test (REC17, REC20 côté connecteur) ; correctifs avant fusion : ANO-033 à
-  ANO-040.
-- Dépendance : Microsoft.Data.Sqlite 10.0.15 (avec SQLitePCLRaw 2.1.13), signatures vérifiées.
-- Association d'un conteneur (L3.2, SRV-03) : identifiant complet saisi dans l'aperçu du service, vérifié par le worker
-  auprès du connecteur par la table technique `container_check` (migration `20261203094847_ContainerCheck`, MPD v1.3,
-  spec v1.8) ; refus du connecteur affichés avec leur motif et audités, révision périmée, conteneur déjà pris et opération
-  bloquante refusés, liaison précédente conservée dans l'historique ; état des conteneurs associés relevé par le worker
-  toutes les 30 s, inconnu sans réponse ou sans relevé récent ; worker relié au connecteur dans le lab, association dans le
-  smoke test (REC17) ; correctifs avant fusion : ANO-041 à ANO-049 (fiche ANO-049 : association concurrente d'un service
-  sans liaison).
-- Interventions Docker (L3.3, PIL-01 à PIL-03) : démarrer, arrêter ou redémarrer le conteneur associé après une
-  confirmation de l'action et de la cible ; arrêt protégé par une maintenance ou une suspension enregistrée avec la mise en
-  file, protection jamais levée par un démarrage ; une intervention bloquante par conteneur, clé d'idempotence créée à
-  l'affichage, révision de la liaison contrôlée ; envoi par le worker au connecteur, réponse perdue relue dans le journal
-  sans second envoi, non reçue après 3 min, UNKNOWN après 5 min sans journal lisible, commande en file plus de 2 min
-  close sans envoi ; suivi à l'écran (`/api/interventions/{id}`) ; résultat sans effet sur les incidents ; arrêt et
-  démarrage depuis le Web dans le smoke test (REC18 à REC20) ; commandes et refus audités ; correctifs avant fusion :
-  ANO-050 à ANO-059 (fiche ANO-058 : audit des interventions).
-- Exploitation du pilotage (L3.4) : mode de récupération posé par la restauration dans la même transaction que la base
-  (migration `20261204091203_RecoveryMode`, MPD v1.4) : ni commande ni courriel, commandes refusées et signalées dans le
-  Web ; procédure locale `end-recovery` (image du worker) qui rapproche les interventions restaurées du journal du
-  connecteur sans jamais les renvoyer, puis lève le mode ; levée contrôlée du verrou d'une intervention UNKNOWN
-  (`release-intervention`) : worker arrêté, journal relu, opérateur et motif enregistrés et audités, historique
-  conservé ; worker déclaré arrêté dès un arrêt propre ; référence d'une intervention indéterminée affichée ; guide
-  d'exploitation ; levée d'un verrou et restauration avec commande et courriel en attente dans le lab (REC20, REC29 en
-  partie). Le journal du connecteur garde sa date de création : absente d'un journal recréé depuis la demande, une
-  opération est UNKNOWN `JOURNAL_RESET`, jamais « non reçue ». Restauration refusée Web ou worker connecté ; une archive
-  antérieure à 0.3.0 n'est plus restaurable. Correctifs avant fusion : ANO-060 à ANO-070 (fiches ANO-060 : journal
-  recréé, ANO-068 : fin de récupération attribuée).
+  décisions, suivi du projet ; modèle de ticket d'anomalie (#12).
+
+**Changements**
+- Dépendance Microsoft.Data.Sqlite 10.0.15 (avec SQLitePCLRaw 2.1.13), signatures vérifiées (#13).
+- Test du remplacement de cible pour un incident OPEN, en plus d'ACKNOWLEDGED (REC05, #12).
+- Restauration refusée tant que le Web ou le worker est connecté à la base (#16).
+
+**Correctifs** (trouvés par les revues indépendantes, les tests et les essais, avant fusion) : ANO-033 à ANO-070
+(fiches ANO-049 : association concurrente, ANO-058 : audit des interventions, ANO-060 : journal du connecteur recréé,
+ANO-068 : fin de récupération attribuée).
+
+**Compatibilité** : nouveau service `connector` sur l'hôte piloté (socket Docker, secrets `connector_cert`,
+`connector_key`, `connector_allowlist`, configuration `Connector:*`) ; configuration `HomeOps:Connector` du worker et
+secrets `worker_cert`, `worker_key` ; deux migrations additives. Une archive antérieure à 0.3.0 n'est plus restaurable
+(ARB-R23) : sauvegarder de nouveau après la mise à jour.
+
+**Limites** : journal du connecteur hors de la sauvegarde (L5, ARB-R25) ; REC29 partielle (réseau isolé, RPO et RTO sur
+le matériel de référence) ; autorité privée du homelab à ajouter au magasin de confiance du worker (REQ-P02) ; pas
+encore d'énergie, de kiosque complet ni de mobile.
+
+**Retour arrière** : le Web et le worker 0.2.0 refusent le schéma 0.3.0 (REQ-DEP02) ; revenir à 0.2.0 en restaurant,
+avec ses images, la sauvegarde prise avant la mise à jour (guide d'exploitation, §6).
 
 ## [0.2.0] — 2026-12-02 — Lot L2 « Surveillance »
 

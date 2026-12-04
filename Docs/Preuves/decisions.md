@@ -58,6 +58,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-03 | Vérification par table technique (ARB-R17), documentation et figures alignées partout | Accord sur la recommandation d'un agent neutre | Spec v1.8, MPD v1.3 |
 | 2026-12-03 | L3.2 Association d'un conteneur | Accord en séance (« Fusionne quand la CI est verte ») | PR #14 fusionnée |
 | 2026-12-04 | L3.3 Interventions Docker | Accord en séance (« Oui, fusionne ») | PR #15 fusionnée |
+| 2026-12-04 | L3.4 Levée d'un UNKNOWN, rapprochement, guide d'exploitation | Accord en séance, sous condition de CI verte (« Si vert, tu as mon accord ») | PR #16 fusionnée après CI verte |
 
 ## Écarts à reporter dans la spécification et le dossier
 
