@@ -27,6 +27,9 @@ cas simulé ARB01 du dossier ; les rôles simulés (RACI, management) restent ce
 | ARB-R17 | 2026-12-03 | Vérifier un conteneur avant de l'associer, alors que seul le worker joint le connecteur (§4.2) | Web client du connecteur ; association enregistrée puis vérifiée ; LISTEN/NOTIFY ; table technique lue par le worker | Table technique `container_check` : le Web l'insère et attend 8 s au plus hors transaction, le worker répond en 1 s environ. Le Web client du connecteur affaiblissait la frontière, l'association différée laissait une faute de frappe remplacer une liaison valide, LISTEN/NOTIFY ajoutait une connexion fragile. Recommandée par un agent neutre consulté, validée par le commanditaire. La vérification valide la saisie ; la sécurité reste au connecteur, qui revérifie à chaque lecture et à chaque commande (§10.3 : autorisations au Web, liste au connecteur). Web et worker partagent l'horloge de leur hôte : l'expiration compare l'heure de la demande à celle du worker, à revoir si le worker est déporté | MPD v1.3, spec v1.8, L3.2 |
 | ARB-R18 | 2026-12-03 | Identité du connecteur et état sans réponse | Identifiant déclaré par le connecteur, ou autorité de son URL ; dernier état conservé, ou inconnu | `connector_id` = autorité de l'URL configurée au worker, sans changement d'API : un connecteur déplacé rend ses liaisons inconnues jusqu'à leur réassociation. Sans réponse exploitable, l'état relevé devient `unknown` à la date du relevé ; sans relevé depuis plus de 2 × 30 s + 5 s (worker arrêté), il s'affiche inconnu avec le dernier état et son âge (§7.4) : jamais un ancien état présenté comme actuel | L3.2 |
 | ARB-R19 | 2026-12-03 | Codes de réponse de l'association | 422 pour tout refus, ou distinction syntaxe et métier | Identifiant mal formé 400 (syntaxe, §13, comme les autres formulaires), refus du connecteur 422 (validation métier), révision périmée, conteneur pris ou opération bloquante 409, vérification impossible 503 ; un double envoi n'est pas un conflit | L3.2 |
+| ARB-R20 | 2026-12-03 | Empreinte d'une intervention (§14.3 : instance, cible, révision, action, protection) | Identifiant d'instance à créer ; liaison comme désignation | SHA-256 de la liaison, du connecteur, du conteneur, de la révision, de l'action et de la protection : la liaison, unique et propre à l'instance, tient lieu d'instance. La durée de maintenance n'en fait pas partie : un double envoi avec une autre durée reste la même intervention. La clé d'idempotence est créée à l'affichage de la confirmation | L3.3 |
+| ARB-R21 | 2026-12-03 | Issue d'une commande sans réponse (§10.2 : « un dépassement produit UNKNOWN si l'exécution a pu commencer ») | UNKNOWN dès le délai de 30 s ; relecture du journal d'abord | L'intervention reste RUNNING et son issue est relue dans le journal du connecteur (GET seul, jamais de second POST) : résultat du journal repris tel quel, y compris UNKNOWN ; absente du journal après 3 min, elle n'a pas été reçue (FAILED `OPERATION_NOT_RECEIVED`), le connecteur journalisant avant Docker et en 25 s au plus ; journal illisible pendant 5 min, UNKNOWN `RESULT_UNVERIFIED`. UNKNOWN dès 30 s aurait bloqué jusqu'à une levée manuelle des commandes dont le journal donne l'issue certaine. Une intervention envoyée à un autre connecteur que celui configuré n'est jamais déclarée non reçue. Limites : un journal du connecteur perdu (volume supprimé), ou un connecteur figé plus de 3 min après réception d'une requête pas encore journalisée, ferait conclure « non reçue » à tort | L3.3 ; écart §10.2 |
+| ARB-R22 | 2026-12-03 | Commande en file sans worker, et découpage du pilotage | Attente illimitée ; refus si le worker est arrêté ; expiration | Le Web refuse la commande (503) si le heartbeat du worker a plus de 90 s, avant toute protection ; une commande restée plus de 2 min en file, délai supérieur à cet âge, est close sans envoi (FAILED `EXPIRED`), jamais exécutée à retardement : la protection déjà appliquée reste. L3.3 livre la commande, la protection, l'envoi et le rapprochement ; L3.4 la levée contrôlée d'un UNKNOWN (§10.2), le rapprochement après restauration (dispatcher bloqué) et le guide d'exploitation | L3.3, L3.4 |
 
 ## Points de validation
 
@@ -49,6 +52,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-02 | Tags et releases `v0.1.0`, `v0.2.0` | Accord en séance | Releases GitHub publiées |
 | 2026-12-03 | L3.1 Connecteur Docker | Accord en séance (« Oui, fusionne ») | PR #13 fusionnée |
 | 2026-12-03 | Vérification par table technique (ARB-R17), documentation et figures alignées partout | Accord sur la recommandation d'un agent neutre | Spec v1.8, MPD v1.3 |
+| 2026-12-03 | L3.2 Association d'un conteneur | Accord en séance (« Fusionne quand la CI est verte ») | PR #14 fusionnée |
 
 ## Écarts à reporter dans la spécification et le dossier
 
@@ -69,5 +73,12 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
   `JOURNAL_UNAVAILABLE`, puis UNKNOWN passé 2 min.
 - §13.1 `ConnectorJournal` : état du conteneur observé après l'opération en plus ; dans le connecteur, seule une
   opération RUNNING bloque le conteneur, le blocage d'une opération UNKNOWN étant tenu par PostgreSQL (§10.5).
+- §10.2 : une commande sans réponse dans les 30 s reste RUNNING le temps de relire le journal du connecteur, au plus
+  5 min, avant UNKNOWN (ARB-R21) ; codes de résultat du worker `CONNECTOR_UNREACHABLE`, `CONNECTOR_NOT_CONFIGURED`,
+  `CONNECTOR_MISMATCH`, `OPERATION_NOT_RECEIVED`, `RESULT_UNVERIFIED`, `JOURNAL_MISMATCH`, `EXPIRED` (en file plus
+  de 2 min) ; commande refusée (503) si le worker ne répond pas (ARB-R22). Un arrêt protégé par une maintenance
+  prolonge une maintenance plus courte, sans jamais l'abréger.
+- §14.1 : seule route JSON de l'administration, `GET /api/interventions/{id}` sert l'état d'une intervention au suivi
+  à l'écran (401 sans session) ; la commande passe par le formulaire `POST /services/{id}/interventions`.
 - Dossier de certification : la référence produit [R3] et la pièce P01 citent la spec v1.7, à porter à la v1.8
   (table technique ContainerCheck, ARB-R17).

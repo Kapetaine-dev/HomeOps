@@ -66,7 +66,8 @@ VALIDE → `VALID`, EXPLOITANT → `OPERATOR` ; `ANONYMOUS` trace les tentatives
 ## Laissé à l'application
 - Limites : ≤ 20 services (verrou `FOR UPDATE` sur `instance_settings`), ≤ 3 sondes non retirées par service (verrou sur `service`).
 - REQ-S07 : la suppression d'un service verrouille la ligne du service puis ses liaisons (`FOR UPDATE`) avant de vérifier
-  l'absence d'intervention bloquante ; la création d'intervention verrouille sa liaison (§10.2). L'association d'un
+  l'absence d'intervention bloquante ; la création d'intervention suit le même ordre, ligne du service puis liaisons
+  (§10.2), avant la protection et l'insertion QUEUED. L'association d'un
   conteneur (§10.5) suit le même ordre : service, liaisons, puis révision, conteneur déjà pris et interventions bloquantes
   revérifiés ; le verrou du service sérialise aussi deux premières associations, quand aucune liaison n'existe encore.
 - Vérification d'un conteneur : une demande en attente plus vieille que 8 s (attente du Web) est close sans appel (`EXPIRED`).

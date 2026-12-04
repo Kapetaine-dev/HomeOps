@@ -32,11 +32,6 @@ public static partial class Associations
     public static bool IsCurrent(this DockerAssociation association, DateTimeOffset now) =>
         association.LastObservedAt is { } at && !ServiceStatuses.IsStale(at, ReadingSeconds, TimeoutSeconds, now);
 
-    /// <summary>Interventions qui bloquent leur conteneur : en file, en cours, ou indéterminées sans levée du verrou (REQ-D04, REQ-D10).</summary>
-    public static IQueryable<Intervention> Blocking(this IQueryable<Intervention> interventions) =>
-        interventions.Where(i => i.State == InterventionState.Queued || i.State == InterventionState.Running
-            || (i.State == InterventionState.Unknown && i.LockReleasedAt == null));
-
     /// <summary>
     /// Refus éventuel, avec le service qui détient déjà le conteneur. Sans vérification (avant d'interroger le connecteur),
     /// seuls le service et la révision sont contrôlés : le reste porte sur le couple connecteur/conteneur vérifié. Un
@@ -91,7 +86,7 @@ public static partial class Associations
 
     /// <summary>
     /// Dans la transaction de l'appelant : verrouille la ligne du service, qui existe toujours et sérialise aussi deux premières
-    /// associations, puis ses liaisons, comme la suppression du service (une intervention ne verrouille que sa liaison) ;
+    /// associations, puis ses liaisons, comme la suppression du service et la mise en file d'une intervention ;
     /// refait les contrôles, désactive l'ancienne liaison et ajoute la nouvelle, avec l'état observé par la vérification.
     /// L'appelant enregistre (SaveChanges), ce qui fait jouer les index uniques.
     /// </summary>

@@ -2,8 +2,9 @@
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
 #   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
 #            test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
-#            routes, association depuis le Web vérifiée par le worker, redémarrage de la cible exécuté une seule fois et
-#            journal conservé (REC17, REC20).
+#            routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
+#            exécutés par le worker, protection conservée, redémarrage de la cible exécuté une seule fois et journal conservé
+#            (REC17 à REC20).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : sauvegarde, perte totale des volumes, restauration,
 #            puis clés, sessions, trace d'audit, initialisation toujours fermée et connexion du compte (prépare REC29).
 set -euo pipefail
@@ -34,6 +35,7 @@ started() { docker inspect -f '{{.State.StartedAt}}' "$1"; }
 connector() { compose run --rm -T connector-check "${@:2}" "https://connector:8443$1"; }
 connector_status() { connector "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
 field() { grep -o "\"$1\":\"[A-Za-z_]*\"" | cut -d'"' -f4; }
+uuid() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/'; }
 
 health() {
     for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
@@ -99,8 +101,27 @@ smoke)
         "$(sql "SELECT string_agg(result_code, ' ' ORDER BY result_code) FROM container_check")" "CONTAINER_NOT_ALLOWED CONTAINER_PROTECTED"
     check "association : cible associée" "$(associate "$target")" 302
     check "association : état de la cible relevé" "$(sql 'SELECT last_state FROM docker_association WHERE inactive_at IS NULL')" running
+    # Commandes confirmées depuis le Web (REC18, REC19) : protection persistée avec la mise en file, envoi par le worker.
+    intervene() { status --data-urlencode "action=$1" --data-urlencode "associationRevision=1" --data-urlencode "key=$2" \
+        --data-urlencode "confirmed=true" --data-urlencode "durationMinutes=60" ${3:+--data-urlencode "protection=$3"} \
+        --data-urlencode "__RequestVerificationToken=$(token "/services/$service")" "$base/services/$service/interventions"; }
+    succeeded() {
+        for _ in $(seq 30); do [ "$(sql "SELECT count(*) FROM intervention WHERE state = 'SUCCEEDED'")" = "$1" ] && break; sleep 1; done
+        sql "SELECT string_agg(action || ' ' || state, ', ' ORDER BY requested_at) FROM intervention"
+    }
+    key=$(uuid)
+    check "intervention : arrêt sans protection refusé" "$(intervene Stop "$key")" 422
+    check "intervention : arrêt confirmé mis en file" "$(intervene Stop "$key" Suspended)" 302
+    check "intervention : protection enregistrée avec la commande" "$(sql "SELECT mode FROM service WHERE id = '$service'")" SUSPENDED
+    check "intervention : double envoi reconnu" "$(intervene Stop "$key" Suspended)" 302
+    check "intervention : arrêt exécuté une fois par le worker" "$(succeeded 1)" "STOP SUCCEEDED"
+    check "intervention : cible arrêtée" "$(docker inspect -f '{{.State.Status}}' "$target")" exited
+    check "intervention : démarrage confirmé" "$(intervene Start "$(uuid)")" 302
+    check "intervention : démarrage exécuté" "$(succeeded 2)" "STOP SUCCEEDED, START SUCCEEDED"
+    check "intervention : cible relancée, protection conservée" \
+        "$(docker inspect -f '{{.State.Status}}' "$target") $(sql "SELECT mode FROM service WHERE id = '$service'")" "running SUSPENDED"
     before=$(started "$target")
-    operation=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/')
+    operation=$(uuid)
     restart() { connector /v1/operations -H 'Content-Type: application/json' \
         -d "{\"operationId\":\"$operation\",\"containerId\":\"$target\",\"action\":\"restart\",\"requestHash\":\"$1\"}"; }
     check "connecteur : redémarrage journalisé puis exécuté" "$(restart "$(printf %064d 1)" | field state)" SUCCEEDED
