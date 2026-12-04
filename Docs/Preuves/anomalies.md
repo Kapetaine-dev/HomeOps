@@ -97,6 +97,14 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-068 | 0.3.0 | Revue | Sécurité (P1) | Fin du mode de récupération auditée sans opérateur : on ne savait pas qui l'avait levé (fiche) | — | #16 (`2fbcbb2`) |
 | ANO-069 | 0.3.0 | Revue | Défaut mineur (P3) | Recette : l'exercice de restauration ne prouvait pas « close sans envoi » : journal du connecteur effacé, worker réveillé par l'arrêt de la pile, aucune comparaison du démarrage de la cible | — | #16 (`2fbcbb2`) |
 | ANO-070 | 0.3.0 | Revue | Défaut mineur (P3) | Messages et preuves inexacts : journal d'un autre connecteur dit « injoignable » ; règle des 30 jours mal bornée dans le guide ; ARB-R26 justifiait la conservation des courriels restaurés par un cas propre au lab | — | #16 (`2fbcbb2`) |
+| ANO-071 | 0.4.0 | Test | Défaut mineur (P3) | Relevé ou instant de calcul daté avec un décalage non nul refusé à l'écriture (Npgsql n'écrit en timestamptz que l'UTC) : ingestion et calculs normalisent en UTC | — | #18 (`9b8b5de`) |
+| ANO-072 | 0.4.0 | Revue | Dégradation (P2) | Total de 7 ou 30 jours calculé comme la somme des jours : période couverte dite incomplète dès qu'un trou est à cheval sur minuit, part estimée gonflée par les minuits intérieurs. Deux assertions figeaient ce défaut ; corrigées selon le §11.3 (un intervalle contenu dans la période lui appartient en entier), non pour verdir le test | — | #18 (`9b8b5de`) |
+| ANO-073 | 0.4.0 | Revue | Défaut mineur (P3) | Relevé de référence cherché sans filtre sur la source : parcours séquentiel des relevés à chaque ingestion (EXPLAIN : 43 200 lignes, 7,3 ms, contre 0,026 ms par l'index source et date) | — | #18 (`9b8b5de`) |
+| ANO-074 | 0.4.0 | Revue | Dégradation (P2) | Purge concurrente d'une ingestion après 30 jours de silence : la référence lue était supprimée avant l'écriture de l'intervalle, relevé perdu sur une violation de clé étrangère ; chaque lot énergétique verrouille désormais les sources, comme l'ingestion | — | #18 (`9b8b5de`) |
+| ANO-075 | 0.4.0 | Revue | Défaut mineur (P3) | Courbe de 24 h : un trou commencé avant la limite de chargement ne vidait pas la tranche de reprise, moyenne affichée sur une collecte interrompue | — | #18 (`9b8b5de`) |
+| ANO-076 | 0.4.0 | Revue | Défaut mineur (P3) | Doublon à moins d'une microseconde (précision de timestamptz) : violation d'unicité au lieu d'un relevé ignoré | — | #18 (`9b8b5de`) |
+| ANO-077 | 0.4.0 | Revue | Défaut mineur (P3) | Code d'erreur de la prise non borné : au-delà de 64 caractères, relevé en erreur perdu sur une erreur d'écriture ; tronqué désormais | — | #18 (`9b8b5de`) |
+| ANO-078 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà de leur titre : fuseau de l'instance jamais autre que Paris, bornes de plausibilité (+10 %) et de continuité (125 s) non figées, aucune période couverte avec un trou à cheval sur minuit, concurrence non testée | — | #18 (`9b8b5de`) |
 
 ## Fiches détaillées
 

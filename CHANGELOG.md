@@ -8,6 +8,16 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 
 ## [Non publié]
 
+**Ajouts**
+- Calculs énergétiques, domaine partagé sans interface (`HomeOps.Data.Energy`, ARB-R27 à ARB-R31) :
+  - relevés validés : première référence, remise à zéro du compteur sans delta, relevés invalides ou en erreur sans delta, intervalles impossibles écartés ;
+  - énergie des 24 h glissantes et de 7 ou 30 jours dans le fuseau de l'instance : répartition estimée à minuit sans trou, jours de 23 ou 25 h, complétude ;
+  - courbe de puissance par tranches de 5 min, avec trous ;
+  - coût estimatif au tarif actuel ;
+  - purge à 30 jours de l'historique énergétique (#18).
+
+**Correctifs** (trouvés par la revue indépendante et les tests, avant fusion) : ANO-071 à ANO-078.
+
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 
 Commit `4e32385` · migrations `20261203094847_ContainerCheck` et `20261204091203_RecoveryMode` (MPD v1.4) · recettes
@@ -103,6 +113,7 @@ Commit `c6fe242` · migrations `20261130143948_Initial`, `20261130183328_AuditAn
 
 **Retour arrière** : première version ; reprise par restauration d'une sauvegarde.
 
-[Non publié]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.2.0...HEAD
+[Non publié]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Kapetaine-dev/HomeOps/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Kapetaine-dev/HomeOps/releases/tag/v0.1.0
