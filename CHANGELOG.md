@@ -15,8 +15,22 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   - courbe de puissance par tranches de 5 min, avec trous ;
   - coût estimatif au tarif actuel ;
   - purge à 30 jours de l'historique énergétique (#18).
+- Source et relevés énergétiques (ARB-R32 à ARB-R36, migration `20261205191523_EnergyCheck`, MPD v1.5, spec v1.9) :
+  - Réglages « Énergie » : prise testée par le worker à l'activation ou au changement d'adresse ou de mot de passe (table
+    technique `energy_check`, 8 s au plus), son identité désignant la source ; une autre prise ou un autre mode ouvre une
+    nouvelle source, le retour à une prise connue reprend son historique ; puissance maximale exigée à l'activation (contrainte
+    `ck_energy_source_enabled`) ; tarif, puissance et désactivation sans test ;
+  - mot de passe de la prise en écriture seule, chiffré par Data Protection du Web, lu par le worker sur les clés en
+    lecture seule (image du worker sur aspnet) ; jamais envoyé à une autre adresse ni à une autre prise (Digest seulement
+    si le realm est l'identité attendue) ;
+  - lecture toutes les 60 s par le worker : deux GET, Digest SHA-256 seulement, corps de 64 Kio au plus, politique réseau
+    des sondes (port 80) ; aucune commande envoyée à la prise ; une autre prise à l'adresse donne un relevé en erreur
+    `IDENTITY_CHANGED` ;
+  - purge des tests de prise et des sources désactivées depuis 30 jours sans historique ;
+  - prise Shelly PM1 simulée dans le lab (image `pm1-sim`) : REC21 à REC24 recettées sur simulateur, recette sur une
+    vraie prise à faire (#19).
 
-**Correctifs** (trouvés par la revue indépendante et les tests, avant fusion) : ANO-071 à ANO-078.
+**Correctifs** (trouvés par la revue indépendante et les tests, avant fusion) : ANO-071 à ANO-088.
 
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 

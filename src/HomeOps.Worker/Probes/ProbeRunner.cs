@@ -40,7 +40,7 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
         {
             return Fail(ProbeErrors.Timeout);
         }
-        catch (Exception e) when (Classify(e) is { } code)
+        catch (Exception e) when (TargetConnection.Classify(e) is { } code)
         {
             // Refus de la politique : HomeOps n'a pas le droit de conclure, ce n'est pas une panne de la cible (REQ-P09).
             if (ProbeErrors.IsPolicyRefusal(code))
@@ -125,62 +125,9 @@ public sealed class ProbeRunner(TargetResolver resolve, TimeProvider clock)
     /// </summary>
     internal static X509ChainPolicy ChainPolicy() => new() { DisableCertificateDownloads = true, RevocationMode = X509RevocationMode.NoCheck };
 
-    /// <summary>Contrôle la cible puis se connecte à la première adresse validée qui répond.</summary>
-    private async Task<Socket> ConnectAsync(TargetAddress target, CancellationToken ct)
-    {
-        var (addresses, error) = await resolve(target, ct);
-        if (error is not null)
-            throw new TargetRefusedException(error);
-        SocketException? last = null;
-        foreach (var address in addresses)
-        {
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, target.Port), ct);
-                return socket;
-            }
-            catch (SocketException e)
-            {
-                socket.Dispose();
-                last = e;
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
-        }
-        throw last ?? new SocketException((int)SocketError.HostNotFound);
-    }
-
-    /// <summary>Code nettoyé d'une erreur réseau ; null pour une erreur inattendue, traitée en ERROR_INTERNAL.</summary>
-    private static string? Classify(Exception e) => e switch
-    {
-        TargetRefusedException refused => refused.Error.Code,
-        SocketException socket => socket.SocketErrorCode switch
-        {
-            SocketError.ConnectionRefused => ProbeErrors.ConnectionRefused,
-            SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.HostDown => ProbeErrors.HostUnreachable,
-            SocketError.TimedOut => ProbeErrors.Timeout,
-            SocketError.ConnectionReset or SocketError.ConnectionAborted => ProbeErrors.ConnectionReset,
-            _ => ProbeErrors.ConnectionFailed,
-        },
-        AuthenticationException => ProbeErrors.TlsHandshake,
-        HttpRequestException { HttpRequestError: HttpRequestError.InvalidResponse or HttpRequestError.HttpProtocolError
-            or HttpRequestError.ConfigurationLimitExceeded } => ProbeErrors.HttpProtocol,
-        HttpRequestException or IOException when e.InnerException is { } inner => Classify(inner),
-        HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => ProbeErrors.TlsHandshake,
-        HttpRequestException or IOException => ProbeErrors.ConnectionReset,
-        _ => null,
-    };
+    private Task<Socket> ConnectAsync(TargetAddress target, CancellationToken ct) => TargetConnection.ConnectAsync(resolve, target, ct);
 
     private static Observation Fail(string code) => new(ProbeOutcome.Fail, code);
-
-    private sealed class TargetRefusedException(TargetError error) : Exception(error.Message)
-    {
-        public TargetError Error { get; } = error;
-    }
 
     /// <summary>Certificat présenté et erreurs de validation vus pendant la négociation.</summary>
     private sealed class TlsCapture

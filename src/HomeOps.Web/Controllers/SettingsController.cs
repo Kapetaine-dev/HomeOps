@@ -1,32 +1,42 @@
 using HomeOps.Data;
+using HomeOps.Data.Energy;
 using HomeOps.Data.Monitoring;
 using HomeOps.Web.Auth;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Web.Controllers;
 
-/// <summary>Réglages (spec §12.1, REG-01 à REG-04) : destinataire, courriel de test, défauts des sondes, fuseau et animations.</summary>
+/// <summary>
+/// Réglages (spec §12.1, §12.4, REG-01 à REG-04, ENE-01) : destinataire, courriel de test, défauts des sondes, fuseau,
+/// animations et source énergétique.
+/// </summary>
 [Route("settings")]
-public sealed class SettingsController(HomeOpsDbContext db, TimeProvider clock, SmtpSettings smtp) : Controller
+public sealed partial class SettingsController(HomeOpsDbContext db, TimeProvider clock, SmtpSettings smtp, EnergySettings energy,
+    IDataProtectionProvider keys) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index(string? notice, string? error, CancellationToken ct)
     {
-        var s = await db.InstanceSettings.AsNoTracking().SingleAsync(ct);
-        var form = new SettingsForm
-        {
-            NotificationEmail = s.NotificationEmail, Timezone = s.Timezone, ReduceMotion = s.ReduceMotion, DefaultIntervalSeconds = s.DefaultIntervalSeconds,
-            DefaultTimeoutSeconds = s.DefaultTimeoutSeconds, DefaultFailThreshold = s.DefaultFailThreshold, DefaultSuccessThreshold = s.DefaultSuccessThreshold,
-            TlsWarningDays = s.TlsWarningDays, Version = s.Version,
-        };
-        return View(await PageAsync(form, ct) with
+        var page = await PageAsync(await FormAsync(ct), ct);
+        return View(page with
         {
             Notice = notice switch
             {
                 "saved" => "Réglages enregistrés. Les défauts s'appliquent aux prochaines sondes ; les sondes existantes gardent les leurs.",
                 "test-queued" => "Courriel de test demandé : son état d'envoi s'affiche ci-dessous.",
                 _ => null,
+            },
+            Energy = page.Energy with
+            {
+                Notice = notice switch
+                {
+                    "energy-saved" => "Configuration énergétique enregistrée : la prise est lue toutes les 60 secondes.",
+                    "energy-created" => "Prise enregistrée : son historique démarre ici ; celui d'une prise précédente reste séparé.",
+                    "energy-disabled" => "Suivi énergétique désactivé : plus aucune lecture, l'historique est conservé.",
+                    _ => null,
+                },
             },
             Error = error switch
             {
@@ -113,11 +123,27 @@ public sealed class SettingsController(HomeOpsDbContext db, TimeProvider clock, 
         return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl : "/");
     }
 
-    private async Task<SettingsPage> PageAsync(SettingsForm form, CancellationToken ct)
+    private async Task<SettingsForm> FormAsync(CancellationToken ct)
+    {
+        var s = await db.InstanceSettings.AsNoTracking().SingleAsync(ct);
+        return new SettingsForm
+        {
+            NotificationEmail = s.NotificationEmail, Timezone = s.Timezone, ReduceMotion = s.ReduceMotion, DefaultIntervalSeconds = s.DefaultIntervalSeconds,
+            DefaultTimeoutSeconds = s.DefaultTimeoutSeconds, DefaultFailThreshold = s.DefaultFailThreshold, DefaultSuccessThreshold = s.DefaultSuccessThreshold,
+            TlsWarningDays = s.TlsWarningDays, Version = s.Version,
+        };
+    }
+
+    /// <summary>Page des réglages ; la carte Énergie reprend la saisie fournie, sinon la configuration enregistrée.</summary>
+    private async Task<SettingsPage> PageAsync(SettingsForm form, CancellationToken ct, EnergyForm? energyForm = null)
     {
         var lastTest = await db.Notifications.AsNoTracking().Where(n => n.Type == NotificationType.Test).OrderByDescending(n => n.CreatedAt)
             .FirstOrDefaultAsync(ct);
-        return new SettingsPage(form, smtp, lastTest, await db.IsFailingAsync(clock.GetUtcNow(), ct), await db.ZoneAsync(ct));
+        var source = await db.LatestAsync(ct);
+        var reading = source is null ? null : await db.EnergyReadings.AsNoTracking().Where(r => r.SourceId == source.Id)
+            .OrderByDescending(r => r.ObservedAt).FirstOrDefaultAsync(ct);
+        return new SettingsPage(form, smtp, lastTest, await db.IsFailingAsync(clock.GetUtcNow(), ct), await db.ZoneAsync(ct),
+            new EnergyCard(energyForm ?? EnergyForm.From(source), energy.Kind, source, reading));
     }
 
     private async Task<ViewResult> EditViewAsync(SettingsForm form, bool conflict, CancellationToken ct)

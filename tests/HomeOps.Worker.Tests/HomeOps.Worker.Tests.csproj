@@ -11,6 +11,8 @@
     <ProjectReference Include="..\..\src\HomeOps.Worker\HomeOps.Worker.csproj" />
     <!-- Connecteur réel et faux Docker de ses tests : le worker est vérifié contre le vrai serveur mTLS. -->
     <ProjectReference Include="..\..\src\HomeOps.Connector\HomeOps.Connector.csproj" />
+    <!-- Simulateur PM1 du lab, hébergé dans le processus : le lecteur de la prise est vérifié contre le même contrat. -->
+    <ProjectReference Include="..\HomeOps.Pm1Simulator\HomeOps.Pm1Simulator.csproj" />
   </ItemGroup>
 
   <ItemGroup>

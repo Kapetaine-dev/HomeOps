@@ -91,6 +91,6 @@ public sealed class SchemaParityTests(PostgresFixture pg) : IClassFixture<Postgr
         var failures = lines.Where(l => l.StartsWith("f|")).ToList();
         var totals = lines.Last().Split('|');
         Assert.True(failures.Count == 0 && totals[1] == "0", $"Échecs :\n{string.Join('\n', failures)}");
-        Assert.True(int.Parse(totals[0]) >= 82, $"Seulement {totals[0]} cas exécutés");
+        Assert.True(int.Parse(totals[0]) >= 94, $"Seulement {totals[0]} cas exécutés");
     }
 }

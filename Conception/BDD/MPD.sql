@@ -1,4 +1,4 @@
--- HomeOps — MPD v1.4 — PostgreSQL 17
+-- HomeOps — MPD v1.5 — PostgreSQL 17
 -- Dérivé du MLD v1.1 (MLD.md). Référence du schéma : la configuration EF Core reprend ces types et ces noms
 -- (HasConstraintName, HasDatabaseName) ; la première migration doit produire le même schéma (pg_dump -s).
 -- Conventions : snake_case, uuid applicatifs, timestamptz (UTC), numeric pour les mesures, énumérations en text + CHECK.
@@ -359,9 +359,30 @@ CREATE TABLE energy_source (
     CONSTRAINT pk_energy_source PRIMARY KEY (id),
     CONSTRAINT ck_energy_source_kind CHECK (kind IN ('REAL', 'SIMULATED')),
     CONSTRAINT ck_energy_source_tariff CHECK (tariff_eur_per_kwh BETWEEN 0 AND 10),
-    CONSTRAINT ck_energy_source_max_power CHECK (max_power_w > 0 AND max_power_w < 'Infinity')
+    CONSTRAINT ck_energy_source_max_power CHECK (max_power_w > 0 AND max_power_w < 'Infinity'),
+    CONSTRAINT ck_energy_source_enabled CHECK (NOT enabled OR (address IS NOT NULL AND max_power_w IS NOT NULL))
 );
 CREATE UNIQUE INDEX ix_energy_source_enabled ON energy_source (enabled) WHERE enabled;
+
+-- Test d'une prise demandé par le Web (ENE-01), exécuté par le worker : le mot de passe candidat est effacé dès la réponse.
+CREATE TABLE energy_check (
+    id                        uuid         NOT NULL,
+    address                   varchar(253) NOT NULL,
+    credential_protected      bytea,
+    requested_at              timestamptz  NOT NULL,
+    state                     text         NOT NULL DEFAULT 'PENDING',
+    result_code               varchar(64),
+    device_identity           varchar(128),
+    power_w                   numeric(10, 3),
+    CONSTRAINT pk_energy_check PRIMARY KEY (id),
+    CONSTRAINT ck_energy_check_state CHECK (state IN ('PENDING', 'DONE', 'FAILED')),
+    CONSTRAINT ck_energy_check_power CHECK (power_w >= 0 AND power_w < 'Infinity'),
+    CONSTRAINT ck_energy_check_outcome CHECK (CASE state
+        WHEN 'PENDING' THEN result_code IS NULL AND device_identity IS NULL AND power_w IS NULL
+        WHEN 'DONE' THEN credential_protected IS NULL AND result_code IS NULL AND device_identity IS NOT NULL AND power_w IS NOT NULL
+        ELSE credential_protected IS NULL AND result_code IS NOT NULL AND device_identity IS NULL AND power_w IS NULL END)
+);
+CREATE INDEX ix_energy_check_pending ON energy_check (requested_at) WHERE state = 'PENDING';
 
 CREATE TABLE energy_epoch (
     id                        uuid         NOT NULL,
@@ -372,7 +393,7 @@ CREATE TABLE energy_epoch (
     CONSTRAINT pk_energy_epoch PRIMARY KEY (id),
     CONSTRAINT ak_energy_epoch_source UNIQUE (id, source_id),
     CONSTRAINT fk_energy_epoch_source FOREIGN KEY (source_id) REFERENCES energy_source (id) ON DELETE RESTRICT,
-    CONSTRAINT ck_energy_epoch_reason CHECK (reason IN ('FIRST_REFERENCE', 'COUNTER_RESET', 'IDENTITY_CHANGED')),
+    CONSTRAINT ck_energy_epoch_reason CHECK (reason IN ('FIRST_REFERENCE', 'COUNTER_RESET')),
     CONSTRAINT ck_energy_epoch_dates CHECK (ended_at IS NULL OR ended_at >= started_at)
 );
 CREATE UNIQUE INDEX ix_energy_epoch_current ON energy_epoch (source_id) WHERE ended_at IS NULL;

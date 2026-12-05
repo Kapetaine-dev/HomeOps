@@ -1,5 +1,6 @@
 # Images HomeOps (spec §18) : les mêmes pour le lab et le réel, seule la configuration change (REQ-DEP01).
-# Bases figées par version et digest (DEC01). Cibles : web (aussi pour « migrate »), worker, connector, backup.
+# Bases figées par version et digest (DEC01). Cibles : web (aussi pour « migrate »), worker, connector, backup, et pm1-sim,
+# prise simulée du lab, jamais déployée en réel.
 # L'étiquette homeops.component fait refuser ces conteneurs par le connecteur Docker, où qu'ils soient déployés (§4.2).
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
 WORKDIR /src
@@ -8,12 +9,15 @@ COPY src/HomeOps.Data/HomeOps.Data.csproj src/HomeOps.Data/packages.lock.json sr
 COPY src/HomeOps.Web/HomeOps.Web.csproj src/HomeOps.Web/packages.lock.json src/HomeOps.Web/
 COPY src/HomeOps.Worker/HomeOps.Worker.csproj src/HomeOps.Worker/packages.lock.json src/HomeOps.Worker/
 COPY src/HomeOps.Connector/HomeOps.Connector.csproj src/HomeOps.Connector/packages.lock.json src/HomeOps.Connector/
+COPY tests/HomeOps.Pm1Simulator/HomeOps.Pm1Simulator.csproj tests/HomeOps.Pm1Simulator/packages.lock.json tests/HomeOps.Pm1Simulator/
 RUN dotnet restore src/HomeOps.Web --locked-mode && dotnet restore src/HomeOps.Worker --locked-mode \
- && dotnet restore src/HomeOps.Connector --locked-mode
+ && dotnet restore src/HomeOps.Connector --locked-mode && dotnet restore tests/HomeOps.Pm1Simulator --locked-mode
 COPY src/ src/
+COPY tests/HomeOps.Pm1Simulator/ tests/HomeOps.Pm1Simulator/
 RUN dotnet publish src/HomeOps.Web -c Release --no-restore -o /out/web \
  && dotnet publish src/HomeOps.Worker -c Release --no-restore -o /out/worker \
- && dotnet publish src/HomeOps.Connector -c Release --no-restore -o /out/connector
+ && dotnet publish src/HomeOps.Connector -c Release --no-restore -o /out/connector \
+ && dotnet publish tests/HomeOps.Pm1Simulator -c Release --no-restore -o /out/pm1-sim
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS web
 LABEL homeops.component=web
@@ -26,8 +30,12 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/live HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
 ENTRYPOINT ["dotnet", "HomeOps.Web.dll"]
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0.15-noble@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498 AS worker
+# Image aspnet, déjà figée pour le Web : le worker tient Data Protection du framework partagé ASP.NET Core. Le dossier des
+# clés du Web, monté en lecture seule, appartient à l'application : le volume partagé garde ce propriétaire, quel que
+# soit le conteneur qui le crée.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS worker
 LABEL homeops.component=worker
+RUN install -d -o "$APP_UID" -g "$APP_UID" /var/lib/homeops/keys
 WORKDIR /app
 COPY --from=build /out/worker .
 USER $APP_UID
@@ -43,6 +51,16 @@ USER $APP_UID
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
 ENTRYPOINT ["dotnet", "HomeOps.Connector.dll"]
+
+# Prise Shelly PM1 simulée du lab (spec §17) : API de la prise sur le port 80, pilotage des scénarios sur le port 8081.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS pm1-sim
+LABEL homeops.component=pm1-sim
+WORKDIR /app
+COPY --from=build /out/pm1-sim .
+USER $APP_UID
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /lab/requests HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+ENTRYPOINT ["dotnet", "HomeOps.Pm1Simulator.dll"]
 
 # age compilé avec un Go à jour (celui de Debian embarque une bibliothèque standard ancienne) ; modules vérifiés
 # par la base de sommes de contrôle de Go. Dependabot suit l'image Go, pas age : version à relever à la main.

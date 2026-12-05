@@ -5,18 +5,22 @@
 #            routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
 #            exécutés par le worker, protection conservée, levée du verrou d'une issue rendue indéterminée en base (simulée)
 #            par la procédure locale, worker arrêté, saisie incomplète refusée sans démarrer de worker ; redémarrage de la
-#            cible exécuté une seule fois et journal conservé (REC17 à REC20).
+#            cible exécuté une seule fois et journal conservé (REC17 à REC20) ; prise simulée (REC21, REC22, simulées faute
+#            de prise réelle) : mode simulé affiché, mot de passe refusé puis prise testée hors historique et enregistrée,
+#            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
 #            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
 #            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
-#            toujours fermée, connexion ; mode de récupération : rien d'envoyé ni de nouvelle commande, puis rapprochement
-#            et levée par la procédure locale, commande close sans envoi, cible jamais redémarrée (REC29, en partie).
+#            toujours fermée, connexion, prise relue avec le mot de passe restauré ; mode de récupération : rien d'envoyé ni
+#            de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi, cible
+#            jamais redémarrée (REC29, en partie).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # MSYS_NO_PATHCONV : sous Git Bash, les chemins des conteneurs passent tels quels à docker.
 compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
 base=https://localhost:8443
+project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
 jar=$(mktemp)
 trap 'rm -f "$jar"' EXIT
@@ -47,6 +51,11 @@ intervene() { status --data-urlencode "action=$1" --data-urlencode "associationR
 # Procédures de l'exploitant, dans l'image du worker (seul client du connecteur), entrée éventuelle sur stdin.
 operator() { compose run --rm --no-deps -T worker "$@"; }
 mails() { curl -s --max-time 5 http://127.0.0.1:58025/api/v1/messages | grep -o 'TEST : courriel de test' | wc -l | tr -d ' '; }
+# Prise simulée (spec §17) : pilotage des scénarios, publié sur la seule boucle locale de l'hôte.
+pm1() { curl -sf --max-time 5 "http://127.0.0.1:58081/lab/$1" "${@:2}"; }
+pm1_state() { pm1 state -X PUT -H 'Content-Type: application/json' -d "$1"; }
+# Valeur SQL attendue d'ici 90 s, plus d'un cycle de relevé (60 s).
+await() { for _ in $(seq 90); do [ "$(sql "$1")" = "$2" ] && break; sleep 1; done; sql "$1"; }
 
 health() {
     for _ in $(seq 30); do [ "$(ready)" = 200 ] && break; sleep 1; done
@@ -86,6 +95,25 @@ smoke)
     for _ in $(seq 30); do [ "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" = SENT ] && break; sleep 1; done
     check "courriel marqué envoyé" "$(sql "SELECT state FROM notification_outbox WHERE type = 'TEST'")" SENT
     check "courriel reçu une fois par le relais" "$(mails)" 1
+
+    # Prise simulée (REC21, simulée) : protégée par mot de passe, testée puis enregistrée depuis le Web, chaque fois lue par
+    # le worker ; le test n'entre pas dans l'historique. Relevés contrôlés en fin de smoke, après plusieurs cycles.
+    plug_password=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
+    pm1_state "{\"password\":\"$plug_password\",\"power\":120}"
+    page=$(web "$base/settings")
+    check "énergie : aucune prise, mode simulé affiché" \
+        "$(grep -c 'aucune : suivi non configuré' <<< "$page") $(grep -c 'badge-busy">simulé<' <<< "$page")" "1 1"
+    energy() { status --data-urlencode "Energy.Revision=0" --data-urlencode "Energy.Enabled=true" \
+        --data-urlencode "Energy.Address=172.30.90.20" --data-urlencode "Energy.Password=$1" --data-urlencode "Energy.Tariff=0,25" \
+        --data-urlencode "Energy.MaxPowerW=3680" --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/energy${2:-}"; }
+    check "énergie : mauvais mot de passe refusé par la prise" "$(energy "faux-$plug_password" /test)" 422
+    check "énergie : prise testée" "$(energy "$plug_password" /test)" 200
+    check "énergie : tests exécutés par le worker, hors historique" \
+        "$(sql "SELECT string_agg(coalesce(result_code, device_identity), ' ' ORDER BY requested_at) FROM energy_check") $(sql 'SELECT count(*) FROM energy_source')" \
+        "AUTH_FAILED shellypmminig3-84fce63957f0 0"
+    check "énergie : prise enregistrée" "$(energy "$plug_password")" 302
+    check "énergie : source simulée active" "$(sql "SELECT kind || ' ' || device_identity FROM energy_source WHERE enabled")" \
+        "SIMULATED shellypmminig3-84fce63957f0"
 
     # La liste est fournie au déploiement : la cible et, pour prouver l'exclusion, le Web (étiquette HomeOps).
     target=$(container target)
@@ -157,6 +185,24 @@ smoke)
     check "connecteur : même clé, autre contenu" "$(restart "$(printf %064d 2)" | field code)" IDEMPOTENCY_CONFLICT
     compose up -d --wait --force-recreate --no-deps connector
     check "connecteur : journal conservé au redémarrage" "$(connector "/v1/operations/$operation" | field state)" SUCCEEDED
+
+    # Relevés de la prise simulée (REC22, simulée) : référence puis delta à 120 W ; JSON incomplet écarté, puis intervalle valide
+    # qui l'enjambe à la reprise (aucun delta ne part du relevé écarté).
+    check "énergie : référence puis delta du compteur" \
+        "$(await "SELECT count(*) > 0 FROM energy_interval WHERE delta_wh > 0 AND quality = 'VALID'" t) $(sql 'SELECT reason FROM energy_epoch')" \
+        "t FIRST_REFERENCE"
+    pm1_state '{"mode":"MissingFields"}'
+    check "énergie : JSON incomplet écarté" "$(await "SELECT count(*) > 0 FROM energy_reading WHERE error_code = 'INCOMPLETE'" t)" t
+    pm1_state '{"mode":"Normal"}'
+    check "énergie : reprise par-dessus le relevé écarté" "$(await "SELECT count(*) > 0 FROM energy_interval i
+        JOIN energy_reading s ON s.id = i.start_reading_id JOIN energy_reading e ON e.id = i.end_reading_id
+        JOIN energy_reading x ON x.error_code = 'INCOMPLETE' AND x.observed_at > s.observed_at AND x.observed_at < e.observed_at
+        WHERE i.quality = 'VALID' AND i.delta_wh > 0" t)" t
+    # Lecture seule (REQ-E10) : deux méthodes RPC en GET, mot de passe présenté en Digest seulement, jamais en Basic.
+    requests=$(pm1 requests)
+    check "énergie : aucune commande reçue par la prise" "$(grep -o '"method":"[A-Z]*","path":"[^"?]*' <<< "$requests" \
+        | sed 's/"method":"\([A-Z]*\)","path":"/\1 /' | sort -u | paste -sd,)" "GET /rpc/PM1.GetStatus,GET /rpc/Shelly.GetDeviceInfo"
+    check "énergie : authentification Digest seulement" "$(grep -o '"authorization":"[A-Za-z]*"' <<< "$requests" | sort -u | cut -d'"' -f4)" Digest
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
@@ -181,9 +227,10 @@ restore)
     started=$(date +%s)
     compose kill worker
     compose rm -fsv web worker proxy db mail migrate
-    docker volume rm homeops-lab_db-data homeops-lab_web-keys homeops-lab_proxy-data > /dev/null
+    docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" > /dev/null
     compose up -d --wait db
     compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
+    restored_at=$(sql 'SELECT now()')
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
     check "restauration tracée" "$(sql 'SELECT correlation_id FROM audit_event ORDER BY occurred_at DESC LIMIT 1')" "$archive"
     compose up -d --wait
@@ -191,6 +238,9 @@ restore)
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
     health
     access
+    # Mot de passe de la prise restauré avec les clés Data Protection : le worker relit la prise simulée.
+    check "énergie : prise relue avec le mot de passe restauré" "$(await "SELECT string_agg(quality || coalesce(' ' || error_code, ''), ',')
+        FROM (SELECT * FROM energy_reading WHERE observed_at > '$restored_at' ORDER BY observed_at LIMIT 1) r" VALID)" VALID
     # Mode de récupération (REQ-OPS04) : plus d'un cycle du dispatcher (1 s) et de l'outbox (5 s), rien n'est parti.
     sleep 6
     pending="SELECT state || coalesce(' ' || result_code, '') FROM intervention ORDER BY requested_at DESC LIMIT 1"

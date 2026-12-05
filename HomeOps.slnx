@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/HomeOps.Connector.Tests/HomeOps.Connector.Tests.csproj" />
     <Project Path="tests/HomeOps.Data.Tests/HomeOps.Data.Tests.csproj" />
+    <Project Path="tests/HomeOps.Pm1Simulator/HomeOps.Pm1Simulator.csproj" />
     <Project Path="tests/HomeOps.Web.Tests/HomeOps.Web.Tests.csproj" />
     <Project Path="tests/HomeOps.Worker.Tests/HomeOps.Worker.Tests.csproj" />
   </Folder>

@@ -14,7 +14,7 @@ maquettes) et le **code** en cours de réalisation (lots L1 à L3 livrés, versi
 ```
 Docs/
   HomeOps-PERIMETRE.docx              Fiche de périmètre MVP (règles métier RM01–RM26)
-  HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.8,
+  HomeOps-SPECIFICATION.docx          Spécification fonctionnelle et technique — v1.9,
                                       111 exigences, 36 recettes, 16 schémas, 17 décisions, MCD, MLD
   HomeOps-DOSSIER-CERTIFICATION.docx  Dossier de certification
   Guide-exploitation.md               Réseau, secrets, sauvegarde, restauration, opérations UNKNOWN, mises à jour
@@ -55,7 +55,7 @@ CHANGELOG.md                          Journal des versions
 
 ## Statut
 
-Spécification **v1.8** (3 décembre 2026 ; v1.7 figée le 30 novembre, puis table technique ContainerCheck) : fonctionnalités, règles métier, contrats,
+Spécification **v1.9** (5 décembre 2026 ; v1.7 figée le 30 novembre, puis tables techniques ContainerCheck et EnergyCheck) : fonctionnalités, règles métier, contrats,
 critères de recette, MCD (FIG04) et MLD (FIG20). Le MPD (`Conception/BDD/MPD.sql`) fait référence
 pour le schéma. Le gel ne vaut pas implémentation.
 
@@ -117,12 +117,24 @@ Après une restauration, le mode de récupération retient commandes et courriel
 interventions restaurées du journal du connecteur et le lève (`end-recovery`) : une commande restaurée n'est jamais
 renvoyée.
 
+Lot L4 « Énergie et interfaces » en cours. Suivi énergétique facultatif par une prise Shelly à compteur PM1 (spec §11),
+réglé dans l'écran Réglages : adresse sur le réseau local, mot de passe de l'utilisateur admin de la prise, tarif unique et
+puissance maximale du matériel. Le worker teste la prise à l'activation et quand son adresse ou son mot de passe change
+(identité et puissance du moment, rien dans l'historique) ; une autre prise ouvre un nouvel historique, et désactiver garde
+l'historique. Il la lit toutes les
+60 s (`Shelly.GetDeviceInfo` puis `PM1.GetStatus`), en Digest SHA-256 seulement, sans jamais lui envoyer de commande
+(REQ-E10). Le mot de passe, jamais réaffiché, est chiffré par Data Protection : le worker lit le trousseau du Web en
+lecture seule et la sauvegarde le restaure avec les clés. L'adresse de la prise et son port 80 doivent être autorisés par
+`HomeOps:Targets`. Mode simulé (`HomeOps:Energy:Simulated=true`, admis seulement avec `HomeOps:Environment=lab`) : sources
+et relevés marqués « simulé », jamais additionnés aux relevés réels ; le lab fournit une prise simulée (`pm1`).
+
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),
 lab, smoke test (dont une sonde exécutée par le worker sur le réseau « cibles », un courriel de test
 reçu par le relais de capture, l'association de la cible depuis le Web, son arrêt protégé puis son démarrage confirmés depuis
 le Web et exécutés par le worker, la levée d'un verrou par la procédure locale, son redémarrage par le connecteur, exécuté
-une seule fois) et exercice de restauration avec une commande et un courriel en attente (`deploy/lab-check.sh`). Les secrets sont surveillés par
+une seule fois, la prise simulée testée depuis le Web puis lue par le worker en lecture seule) et exercice de restauration
+avec une commande et un courriel en attente (`deploy/lab-check.sh`). Les secrets sont surveillés par
 le secret scanning et la push protection de GitHub.
 
 ## Développer
@@ -139,7 +151,8 @@ dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
 Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
-locale du lab à accepter ; courriels reçus par le relais de capture, sur http://localhost:58025) :
+locale du lab à accepter ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
+par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
 
 ```powershell
 ./deploy/new-lab-secrets.ps1

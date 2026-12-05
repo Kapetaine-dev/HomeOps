@@ -1,6 +1,7 @@
 using System.Globalization;
 using HomeOps.Data;
 using HomeOps.Data.Docker;
+using HomeOps.Data.Energy;
 using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Html;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,7 @@ public static class Ui
         return (initials.ToUpperInvariant(), (int)((uint)hash % 8));
     }
 
-    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+    public static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
     public static string Every(int seconds) => seconds switch
@@ -101,6 +102,23 @@ public static class Ui
         "SMTP_SECRET" => "secret SMTP illisible",
         { } smtp when smtp.StartsWith("SMTP_") => $"refus du relais (code {smtp[5..]})",
         _ => "erreur",
+    };
+
+    /// <summary>Motif d'un relevé ou d'un test de prise refusé, d'après son code nettoyé.</summary>
+    public static string EnergyError(string? code) => code switch
+    {
+        EnergyErrors.AuthRequired => "la prise demande un mot de passe",
+        EnergyErrors.AuthFailed => "mot de passe refusé par la prise",
+        EnergyErrors.AuthUnsupported => "authentification non prise en charge : le mot de passe n'est jamais envoyé en clair",
+        EnergyErrors.BodyTooLarge => "réponse de plus de 64 Kio",
+        EnergyErrors.JsonInvalid => "réponse illisible",
+        EnergyErrors.DeviceError => "erreur signalée par le compteur",
+        EnergyErrors.IdentityChanged => "une autre prise répond à cette adresse",
+        EnergyErrors.CredentialUnreadable => "mot de passe enregistré illisible : saisissez-le à nouveau",
+        Readings.Incomplete => "mesure incomplète",
+        Readings.OutOfRange => "mesure négative, non finie ou hors limites",
+        ProbeErrors.HttpStatus => "statut HTTP inattendu",
+        _ => ProbeErrors.Label(code),
     };
 
     /// <summary>État Docker relevé ; sans relevé ou sans réponse du connecteur, il reste inconnu.</summary>

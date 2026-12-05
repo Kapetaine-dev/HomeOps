@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>§13.3 : résultats, contrôles immédiats et vérifications de conteneur terminés purgés après 30 jours, le reste conservé.</summary>
+/// <summary>§13.3 : résultats, contrôles immédiats, vérifications de conteneur et de prise terminés purgés après 30 jours, le reste conservé.</summary>
 public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -65,6 +65,7 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         var source = new EnergySource
         {
             Id = Guid.NewGuid(), DeviceIdentity = "shellypmmini", Kind = EnergySourceKind.Real, Enabled = true, ConfiguredAt = now.AddDays(-60),
+            Address = "192.0.2.50", MaxPowerW = 3680,
         };
         var old = new EnergyEpoch
         {
@@ -92,5 +93,36 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(2, await db.EnergyIntervals.CountAsync(ct));
         Assert.Equal(current.Id, await db.EnergyEpochs.Select(e => e.Id).SingleAsync(ct));
         Assert.Equal(source.Id, await db.EnergySources.Select(s => s.Id).SingleAsync(ct));
+    }
+
+    [Fact]
+    public async Task Plug_tests_and_sources_disabled_for_thirty_days_without_history_are_purged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var database = await pg.CreateDatabaseAsync("retention_energy_sources");
+        await PostgresFixture.MigrateAsync(database);
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        await using var db = PostgresFixture.Context(database);
+        EnergySource Source(string identity, bool enabled, int days) => new()
+        {
+            Id = Guid.NewGuid(), DeviceIdentity = identity, Kind = EnergySourceKind.Real, Enabled = enabled, ConfiguredAt = now.AddDays(-days),
+            Address = "192.168.1.50", CredentialProtected = [1, 2, 3], MaxPowerW = 3680,
+        };
+        EnergyCheck Check(int days, EnergyCheckState state) => new()
+        {
+            Id = Guid.NewGuid(), Address = "192.168.1.50", RequestedAt = now.AddDays(-days), State = state,
+            ResultCode = state == EnergyCheckState.Failed ? "TIMEOUT" : null, CredentialProtected = state == EnergyCheckState.Pending ? [1] : null,
+        };
+        var (forgotten, withHistory, recent, active) = (Source("a", false, 31), Source("b", false, 31), Source("c", false, 29), Source("d", true, 60));
+        var epoch = new EnergyEpoch { Id = Guid.NewGuid(), SourceId = withHistory.Id, StartedAt = now.AddDays(-5), Reason = EpochReason.FirstReference };
+        db.AddRange(forgotten, withHistory, recent, active, epoch,
+            Check(31, EnergyCheckState.Failed), Check(31, EnergyCheckState.Pending), Check(1, EnergyCheckState.Failed));
+        await db.SaveChangesAsync(ct);
+
+        await db.PurgeAsync(now, ct);
+
+        Assert.Equal(["b", "c", "d"], await db.EnergySources.OrderBy(s => s.DeviceIdentity).Select(s => s.DeviceIdentity).ToListAsync(ct));
+        Assert.Equal([EnergyCheckState.Pending, EnergyCheckState.Failed],
+            await db.EnergyChecks.OrderBy(c => c.RequestedAt).Select(c => c.State).ToListAsync(ct));
     }
 }

@@ -126,9 +126,11 @@ SELECT pg_temp.must_fail('Échec sans code', $$INSERT INTO container_check (id, 
 SELECT pg_temp.must_pass('Échec avec code', $$INSERT INTO container_check (id, container_id, requested_at, state, result_code) VALUES (gen_random_uuid(), repeat('b', 64), now(), 'FAILED', 'CONNECTOR_UNREACHABLE')$$);
 
 -- Énergie
-INSERT INTO energy_source (id, device_identity, kind, enabled, configured_at, max_power_w) VALUES
-  ('00000000-0000-0000-0000-000000000011', 'shelly-1', 'SIMULATED', true, now(), 3500),
-  ('00000000-0000-0000-0000-000000000012', 'shelly-2', 'REAL', false, now(), 3500);
+INSERT INTO energy_source (id, device_identity, kind, enabled, configured_at, address, max_power_w) VALUES
+  ('00000000-0000-0000-0000-000000000011', 'shelly-1', 'SIMULATED', true, now(), '192.0.2.50', 3500),
+  ('00000000-0000-0000-0000-000000000012', 'shelly-2', 'REAL', false, now(), '192.0.2.51', 3500);
+SELECT pg_temp.must_fail('Source active sans adresse', $$INSERT INTO energy_source (id, device_identity, kind, enabled, configured_at, max_power_w) VALUES (gen_random_uuid(), 'shelly-3', 'REAL', true, now(), 3500)$$);
+SELECT pg_temp.must_fail('Source active sans puissance maximale', $$INSERT INTO energy_source (id, device_identity, kind, enabled, configured_at, address) VALUES (gen_random_uuid(), 'shelly-3', 'REAL', true, now(), '192.0.2.52')$$);
 SELECT pg_temp.must_fail('CIF-6 deux sources actives', $$UPDATE energy_source SET enabled = true WHERE id = '00000000-0000-0000-0000-000000000012'$$);
 INSERT INTO energy_epoch VALUES ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000011', now(), NULL, 'FIRST_REFERENCE');
 INSERT INTO energy_epoch VALUES ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000012', now(), NULL, 'FIRST_REFERENCE');
@@ -147,6 +149,18 @@ SELECT pg_temp.must_fail('Intervalle époque d''une autre source', $$INSERT INTO
 SELECT pg_temp.must_fail('Purge relevé référencé', $$DELETE FROM energy_reading WHERE id = '00000000-0000-0000-0000-000000000031'$$);
 SELECT pg_temp.must_fail('Purge époque référencée', $$DELETE FROM energy_epoch WHERE id = '00000000-0000-0000-0000-000000000021'$$);
 SELECT pg_temp.must_fail('Suppression source référencée', $$DELETE FROM energy_source WHERE id = '00000000-0000-0000-0000-000000000011'$$);
+SELECT pg_temp.must_fail('Époque sur identité remplacée (nouvelle source)', $$INSERT INTO energy_epoch VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000012', now() - interval '1 day', now() - interval '1 hour', 'IDENTITY_CHANGED')$$);
+
+-- Test d'une prise (table technique)
+SELECT pg_temp.must_pass('Test de prise demandé', $$INSERT INTO energy_check (id, address, credential_protected, requested_at) VALUES ('00000000-0000-0000-0000-000000000051', '192.168.1.50', '', now())$$);
+SELECT pg_temp.must_fail('Test en attente avec identité', $$UPDATE energy_check SET device_identity = 'shelly-1' WHERE id = '00000000-0000-0000-0000-000000000051'$$);
+SELECT pg_temp.must_fail('Test réussi gardant le mot de passe', $$UPDATE energy_check SET state = 'DONE', device_identity = 'shelly-1', power_w = 42.5 WHERE id = '00000000-0000-0000-0000-000000000051'$$);
+SELECT pg_temp.must_fail('Test réussi sans identité', $$UPDATE energy_check SET state = 'DONE', credential_protected = NULL, power_w = 42.5 WHERE id = '00000000-0000-0000-0000-000000000051'$$);
+SELECT pg_temp.must_fail('Puissance de test négative', $$UPDATE energy_check SET state = 'DONE', credential_protected = NULL, device_identity = 'shelly-1', power_w = -1 WHERE id = '00000000-0000-0000-0000-000000000051'$$);
+SELECT pg_temp.must_pass('Test réussi', $$UPDATE energy_check SET state = 'DONE', credential_protected = NULL, device_identity = 'shelly-1', power_w = 42.5 WHERE id = '00000000-0000-0000-0000-000000000051'$$);
+SELECT pg_temp.must_fail('Test échoué sans code', $$INSERT INTO energy_check (id, address, requested_at, state) VALUES (gen_random_uuid(), '192.168.1.50', now(), 'FAILED')$$);
+SELECT pg_temp.must_fail('Test échoué gardant le mot de passe', $$INSERT INTO energy_check (id, address, credential_protected, requested_at, state, result_code) VALUES (gen_random_uuid(), '192.168.1.50', '', now(), 'FAILED', 'AUTH_FAILED')$$);
+SELECT pg_temp.must_pass('Test échoué avec code', $$INSERT INTO energy_check (id, address, requested_at, state, result_code) VALUES (gen_random_uuid(), '192.168.1.50', now(), 'FAILED', 'AUTH_FAILED')$$);
 
 -- Retrait de sonde : l'historique reste
 SELECT pg_temp.must_pass('Retrait de sonde', $$UPDATE probe SET retired_at = now() WHERE id = '00000000-0000-0000-0000-0000000000b1'$$);

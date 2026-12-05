@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Simulateur PM1 du lab (spec §17) : outil de test, jamais une fonction de HomeOps. -->
+  <ItemGroup>
+    <Content Update="packages.lock.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+</Project>

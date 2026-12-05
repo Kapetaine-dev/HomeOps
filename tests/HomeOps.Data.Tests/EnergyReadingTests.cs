@@ -1,5 +1,6 @@
 using HomeOps.Data.Energy;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HomeOps.Data.Tests;
 
@@ -21,7 +22,7 @@ public sealed class EnergyReadingTests(PostgresFixture pg) : IClassFixture<Postg
             var source = new EnergySource
             {
                 Id = Guid.CreateVersion7(), DeviceIdentity = $"shellypmmini-{kind}", Kind = kind, Enabled = true, ConfiguredAt = T0,
-                TariffEurPerKwh = 0.25m, MaxPowerW = 3680,
+                Address = "192.0.2.50", TariffEurPerKwh = 0.25m, MaxPowerW = 3680,
             };
             db.EnergySources.Add(source);
             await db.SaveChangesAsync(Ct);
@@ -151,9 +152,10 @@ public sealed class EnergyReadingTests(PostgresFixture pg) : IClassFixture<Postg
         Assert.Single(await lab.EpochsAsync(source));
         Assert.Equal(0.087m, (await lab.QueryAsync(db => db.DaysAsync(source, 1, T0.AddSeconds(400), Ct))).Total.Kwh);
 
-        await lab.QueryAsync(db => db.EnergySources.ExecuteUpdateAsync(s => s.SetProperty(x => x.MaxPowerW, (decimal?)null), Ct));
-        await lab.RecordAsync(source, T0.AddSeconds(431), 13_000);
-        Assert.Equal(IntervalQuality.Valid, (await lab.IntervalsAsync(source))[^1].Quality);
+        // Le filtre ne peut pas être désactivé : une source active a toujours sa puissance maximale (ARB-R35).
+        var refused = await Assert.ThrowsAsync<PostgresException>(() =>
+            lab.QueryAsync(db => db.EnergySources.ExecuteUpdateAsync(s => s.SetProperty(x => x.MaxPowerW, (decimal?)null), Ct)));
+        Assert.Equal("ck_energy_source_enabled", refused.ConstraintName);
     }
 
     [Fact]

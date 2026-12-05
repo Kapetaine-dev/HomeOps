@@ -17,10 +17,12 @@ x-back-subnet: &back-subnet 172.30.88.0/24
 x-control-subnet: &control-subnet 172.30.91.0/24
 
 # Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
-# « cibles » du lab, port 443 seul ; les réseaux de HomeOps restent refusés même si une plage plus large est autorisée.
+# « cibles » du lab, port 443 et port 80 de la prise (spec §11.2) ; les réseaux de HomeOps restent refusés même si une
+# plage plus large est autorisée.
 x-targets: &targets
   HomeOps__Targets__Networks__0: 172.30.90.0/24
   HomeOps__Targets__Ports__0: "443"
+  HomeOps__Targets__Ports__1: "80"
   HomeOps__Targets__Denied__0: *back-subnet
   HomeOps__Targets__Denied__1: *proxy-subnet
   HomeOps__Targets__Denied__2: *control-subnet
@@ -33,6 +35,11 @@ x-mail: &mail
   HomeOps__Smtp__Mode: None
   HomeOps__Smtp__From: homeops@lab.homeops.test
   HomeOps__PublicBaseUrl: https://localhost:8443
+
+# Prise simulée du lab (spec §17, §18.2) : sources et relevés marqués « simulé », admis seulement avec
+# HomeOps:Environment=lab, jamais additionnés aux relevés réels.
+x-energy: &energy
+  HomeOps__Energy__Simulated: "true"
 
 x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
@@ -76,7 +83,7 @@ services:
     <<: *web-image
     profiles: [app]
     environment:
-      <<: [*app-database, *targets, *mail]
+      <<: [*app-database, *targets, *mail, *energy]
       HomeOps__BootstrapSecretFile: /run/secrets/bootstrap_secret
       HomeOps__KioskSecretFile: /run/secrets/kiosk_secret
       HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
@@ -88,18 +95,23 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Seul client du connecteur (spec §4.2) : mTLS avec son certificat, celui du connecteur épinglé.
+  # Seul client du connecteur (spec §4.2) : mTLS avec son certificat, celui du connecteur épinglé. Clés du Web en lecture
+  # seule, pour déchiffrer le mot de passe de la prise sans jamais créer de clé. Au premier démarrage, tant que le Web n'a
+  # pas créé la sienne, le worker journalise un trousseau sans clé par défaut : sans conséquence, il est relu au besoin.
   worker:
     image: homeops-worker:lab
     build: { context: .., target: worker }
     profiles: [app]
     environment:
-      <<: [*app-database, *targets, *mail]
+      <<: [*app-database, *targets, *mail, *energy]
+      HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
       HomeOps__Connector__Url: https://connector:8443
       HomeOps__Connector__ClientCertificate: /run/secrets/worker_cert
       HomeOps__Connector__ClientKey: /run/secrets/worker_key
       HomeOps__Connector__ServerCertificate: /run/secrets/connector_cert
     secrets: [db_app_password, worker_cert, worker_key, connector_cert]
+    volumes:
+      - web-keys:/var/lib/homeops/keys:ro
     networks: [back, targets, control]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -182,6 +194,17 @@ services:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     profiles: [app]
     networks: [targets]
+
+  # Prise Shelly PM1 simulée (spec §17), sur le réseau des cibles : API de la prise sur le port 80, pilotage des
+  # scénarios sur http://127.0.0.1:58081 (lab-check.sh). Outil du lab, jamais déployé en réel.
+  pm1:
+    image: homeops-pm1-sim:lab
+    build: { context: .., target: pm1-sim }
+    profiles: [app]
+    ports:
+      - "127.0.0.1:58081:8081"
+    networks:
+      targets: { ipv4_address: 172.30.90.20 }
 
   # Client mTLS des contrôles du connecteur (lab-check.sh) : curl de l'image du proxy, certificat du worker.
   connector-check:
