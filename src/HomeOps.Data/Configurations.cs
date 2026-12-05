@@ -382,6 +382,7 @@ internal sealed class EnergySourceConfig : IEntityTypeConfiguration<EnergySource
             t.HasCheckConstraint("ck_energy_source_kind", "kind IN ('REAL', 'SIMULATED')");
             t.HasCheckConstraint("ck_energy_source_tariff", "tariff_eur_per_kwh BETWEEN 0 AND 10");
             t.HasCheckConstraint("ck_energy_source_max_power", "max_power_w > 0 AND max_power_w < 'Infinity'");
+            t.HasCheckConstraint("ck_energy_source_enabled", "NOT enabled OR (address IS NOT NULL AND max_power_w IS NOT NULL)");
         });
         b.HasKey(x => x.Id).HasName("pk_energy_source");
         b.Property(x => x.DeviceIdentity).HasMaxLength(128);
@@ -393,13 +394,34 @@ internal sealed class EnergySourceConfig : IEntityTypeConfiguration<EnergySource
     }
 }
 
+internal sealed class EnergyCheckConfig : IEntityTypeConfiguration<EnergyCheck>
+{
+    public void Configure(EntityTypeBuilder<EnergyCheck> b)
+    {
+        b.ToTable("energy_check", t =>
+        {
+            t.HasCheckConstraint("ck_energy_check_state", "state IN ('PENDING', 'DONE', 'FAILED')");
+            t.HasCheckConstraint("ck_energy_check_power", "power_w >= 0 AND power_w < 'Infinity'");
+            t.HasCheckConstraint("ck_energy_check_outcome",
+                "CASE state WHEN 'PENDING' THEN result_code IS NULL AND device_identity IS NULL AND power_w IS NULL WHEN 'DONE' THEN credential_protected IS NULL AND result_code IS NULL AND device_identity IS NOT NULL AND power_w IS NOT NULL ELSE credential_protected IS NULL AND result_code IS NOT NULL AND device_identity IS NULL AND power_w IS NULL END");
+        });
+        b.HasKey(x => x.Id).HasName("pk_energy_check");
+        b.Property(x => x.Address).HasMaxLength(253);
+        b.Property(x => x.State).HasDefaultValue(EnergyCheckState.Pending);
+        b.Property(x => x.ResultCode).HasMaxLength(64);
+        b.Property(x => x.DeviceIdentity).HasMaxLength(128);
+        b.Property(x => x.PowerW).HasPrecision(10, 3);
+        b.HasIndex(x => x.RequestedAt).HasDatabaseName("ix_energy_check_pending").HasFilter("state = 'PENDING'");
+    }
+}
+
 internal sealed class EnergyEpochConfig : IEntityTypeConfiguration<EnergyEpoch>
 {
     public void Configure(EntityTypeBuilder<EnergyEpoch> b)
     {
         b.ToTable("energy_epoch", t =>
         {
-            t.HasCheckConstraint("ck_energy_epoch_reason", "reason IN ('FIRST_REFERENCE', 'COUNTER_RESET', 'IDENTITY_CHANGED')");
+            t.HasCheckConstraint("ck_energy_epoch_reason", "reason IN ('FIRST_REFERENCE', 'COUNTER_RESET')");
             t.HasCheckConstraint("ck_energy_epoch_dates", "ended_at IS NULL OR ended_at >= started_at");
         });
         b.HasKey(x => x.Id).HasName("pk_energy_epoch");

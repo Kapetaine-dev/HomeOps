@@ -237,6 +237,22 @@ public class EnergySource
     public decimal? MaxPowerW { get; set; }
 }
 
+/// <summary>
+/// Test d'une prise demandé par le Web (ENE-01) : seul le worker la joint. DONE : identité et puissance lues ; FAILED : code
+/// du lecteur. Le mot de passe candidat, chiffré, est effacé dès la réponse ; rien n'entre dans l'historique.
+/// </summary>
+public class EnergyCheck
+{
+    public Guid Id { get; set; }
+    public required string Address { get; set; }
+    public byte[]? CredentialProtected { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public EnergyCheckState State { get; set; }
+    public string? ResultCode { get; set; }
+    public string? DeviceIdentity { get; set; }
+    public decimal? PowerW { get; set; }
+}
+
 public class EnergyEpoch
 {
     public Guid Id { get; set; }

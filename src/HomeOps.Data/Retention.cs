@@ -3,10 +3,11 @@ using Microsoft.EntityFrameworkCore;
 namespace HomeOps.Data;
 
 /// <summary>
-/// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur, courriels
-/// terminés et historique énergétique conservés 30 jours. Côté énergie, un relevé référencé par un intervalle conservé reste
-/// (relevé frontière) et une époque disparaît seulement quand plus rien ne la référence ; les sources restent. Chaque lot
-/// énergétique verrouille d'abord les sources, comme l'ingestion : un relevé en cours d'écriture garde sa référence.
+/// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur et de prise,
+/// courriels terminés et historique énergétique conservés 30 jours. Côté énergie, un relevé référencé par un intervalle
+/// conservé reste (relevé frontière), une époque disparaît quand plus rien ne la référence, et une source désactivée depuis
+/// 30 jours, avec son adresse et son mot de passe, quand elle n'a plus d'historique. Chaque lot énergétique verrouille
+/// d'abord les sources, comme l'ingestion et l'enregistrement des réglages : un relevé en cours d'écriture garde sa référence.
 /// </summary>
 public static class Retention
 {
@@ -28,6 +29,10 @@ public static class Retention
                 (SELECT id FROM container_check WHERE requested_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
             """, ct));
         await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM energy_check WHERE id IN
+                (SELECT id FROM energy_check WHERE requested_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
+            """, ct));
+        await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM notification_outbox WHERE id IN
                 (SELECT id FROM notification_outbox WHERE created_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
             """, ct));
@@ -44,6 +49,12 @@ public static class Retention
                 (SELECT e.id FROM energy_epoch e WHERE e.started_at < {cutoff}
                     AND NOT EXISTS (SELECT 1 FROM energy_reading r WHERE r.epoch_id = e.id)
                     AND NOT EXISTS (SELECT 1 FROM energy_interval i WHERE i.epoch_id = e.id) LIMIT {Batch})
+            """, ct);
+        await EnergyBatchesAsync(db, $"""
+            DELETE FROM energy_source WHERE id IN
+                (SELECT s.id FROM energy_source s WHERE NOT s.enabled AND s.configured_at < {cutoff}
+                    AND NOT EXISTS (SELECT 1 FROM energy_epoch e WHERE e.source_id = s.id)
+                    AND NOT EXISTS (SELECT 1 FROM energy_reading r WHERE r.source_id = s.id) LIMIT {Batch})
             """, ct);
         return results;
     }

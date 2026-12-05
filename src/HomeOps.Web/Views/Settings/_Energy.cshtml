@@ -1,0 +1,73 @@
+@* Source énergétique (spec §12.4, ENE-01) : lecture seule de la prise, aucune commande de coupure (REQ-E10). *@
+@model (EnergyCard Card, TimeZoneInfo Zone)
+@using HomeOps.Data
+@{
+    var (card, zone) = Model;
+    var form = card.Form;
+    var source = card.Source;
+    var reading = card.LastReading;
+    var simulated = card.Mode == EnergySourceKind.Simulated;
+    var kind = (EnergySourceKind k) => k == EnergySourceKind.Simulated ? "simulée" : "réelle";
+}
+<section class="card" aria-labelledby="titre-energie">
+    <div class="card-head">
+        <h2 id="titre-energie">Énergie @if (simulated) { <span class="badge badge-busy">simulé</span> }</h2>
+        <p>Facultatif. La prise Shelly est lue toutes les 60 secondes sur le réseau local, sans jamais recevoir de commande.</p>
+    </div>
+    @if (card.Notice is not null)
+    {
+        <p class="alert alert-success" role="status">@card.Notice</p>
+    }
+    @if (card.Error is not null)
+    {
+        <p class="alert alert-error" role="alert">@card.Error</p>
+    }
+    @if (card.Conflict)
+    {
+        <partial name="_Conflict" model='("La configuration énergétique a été modifiée", "/settings")' />
+    }
+    @if (source is { Enabled: true } && source.Kind != card.Mode)
+    {
+        <p class="alert alert-warn" role="status">Cette source est @kind(source.Kind) : ce déploiement relève une source @kind(card.Mode). Enregistrez la prise pour en ouvrir une, avec son propre historique.</p>
+    }
+    <dl class="facts">
+        <div><dt>Mode</dt><dd>@(simulated ? "simulateur du lab : relevés marqués « simulé », jamais additionnés aux relevés réels" : "prise réelle")</dd></div>
+        <div><dt>Prise</dt><dd>@(source is null ? "aucune : suivi non configuré" : $"{source.DeviceIdentity} · {(source.Enabled ? "activée" : "désactivée")}{(source.Kind == card.Mode ? "" : $" · {kind(source.Kind)}")}")</dd></div>
+        @if (source is not null)
+        {
+            <div><dt>Mot de passe</dt><dd>@(source.CredentialProtected is null ? "aucun" : "enregistré, jamais réaffiché")</dd></div>
+            <div><dt>Tarif</dt><dd>@(source.TariffEurPerKwh is { } tariff ? $"{tariff.ToString("0.####", Ui.French)} €/kWh, hors abonnement" : "tarif non renseigné")</dd></div>
+            <div>
+                <dt>Dernier relevé</dt>
+                <dd>@(reading switch
+                {
+                    null => "aucun",
+                    { Quality: ReadingQuality.Valid } => $"{reading.PowerW!.Value.ToString("0.###", Ui.French)} W, le {reading.ObservedAt.Local(zone, "dd/MM/yyyy HH:mm:ss")}",
+                    _ => $"échec le {reading.ObservedAt.Local(zone, "dd/MM/yyyy HH:mm:ss")} : {Ui.EnergyError(reading.ErrorCode)}",
+                })</dd>
+            </div>
+        }
+    </dl>
+    <form method="post" action="/settings/energy" asp-antiforgery="true">
+        <input type="hidden" name="Energy.Revision" value="@form.Revision">
+        <label class="check">
+            <input type="checkbox" name="Energy.Enabled" value="true" checked="@form.Enabled">
+            <span>Activer le suivi énergétique</span>
+        </label>
+        <partial name="_Field" model='new Field("Energy.Address", "Adresse de la prise", Value: form.Address, MaxLength: 253, Required: false, Help: "Nom ou adresse IP sur le réseau local, sans http:// ni port.")' />
+        <partial name="_Field" model='new Field("Energy.Password", "Mot de passe de la prise", "new-password", Kind: FieldKind.Secret, MaxLength: EnergyForm.PasswordLength, Required: false, Help: source?.CredentialProtected is null ? "Celui de l’utilisateur admin de la prise ; vide si elle n’en a pas." : "Vide : le mot de passe enregistré est gardé.")' />
+        @if (source?.CredentialProtected is not null)
+        {
+            <label class="check">
+                <input type="checkbox" name="Energy.RemovePassword" value="true" checked="@form.RemovePassword">
+                <span>Retirer le mot de passe enregistré</span>
+            </label>
+        }
+        <partial name="_Field" model='new Field("Energy.Tariff", "Tarif (€/kWh)", Value: form.Tariff, MaxLength: 12, Required: false, Help: "Tarif unique hors abonnement, de 0 à 10 avec 4 décimales au plus. Vide : coût non estimé.")' />
+        <partial name="_Field" model='new Field("Energy.MaxPowerW", "Puissance maximale (W)", Kind: FieldKind.Number, Value: form.MaxPowerW?.ToString(), Min: 1, Max: EnergyForm.MaxPower, Required: false, Help: "Celle du matériel acheté, par exemple 3680 W pour 16 A : un relevé au-delà est écarté. Ce n’est pas une protection électrique.")' />
+        <div class="actions">
+            <button type="submit" class="btn btn-quiet" formaction="/settings/energy/test">Tester la prise</button>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+    </form>
+</section>

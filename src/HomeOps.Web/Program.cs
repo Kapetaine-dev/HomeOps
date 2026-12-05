@@ -3,6 +3,7 @@ using System.Text.Unicode;
 using Microsoft.Extensions.WebEncoders;
 using System.Threading.RateLimiting;
 using HomeOps.Data;
+using HomeOps.Data.Energy;
 using HomeOps.Data.Monitoring;
 using HomeOps.Web;
 using HomeOps.Web.Auth;
@@ -35,6 +36,7 @@ services.AddScoped<Appearance>();
 // Configuration invalide : arrêt au démarrage, avec la clé en cause.
 services.AddSingleton(TargetPolicy.From(builder.Configuration));
 services.AddSingleton(SmtpSettings.From(builder.Configuration));
+services.AddSingleton(EnergySettings.From(builder.Configuration));
 services.AddHealthChecks().AddCheck<ReadinessCheck>("ready");
 
 services.AddAuthentication(Schemes.Admin)

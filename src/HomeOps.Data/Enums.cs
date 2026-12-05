@@ -8,6 +8,7 @@ public enum ProbeOutcome { Pass, Fail, ErrorInternal }
 public enum HealthState { Unknown, Up, Down }
 public enum CheckRequestState { Pending, Running, Done, Failed }
 public enum ContainerCheckState { Pending, Done, Failed }
+public enum EnergyCheckState { Pending, Done, Failed }
 public enum IncidentStatus { Open, Acknowledged, Resolved, Closed }
 public enum ClosureReason { ConfigurationReplaced }
 public enum NotificationType { IncidentOpened, IncidentResolved, TlsWarning, Test }
@@ -17,7 +18,7 @@ public enum InterventionAction { Start, Stop, Restart }
 public enum ProtectionMode { Maintenance, Suspended }
 public enum InterventionState { Queued, Running, Succeeded, Failed, Unknown }
 public enum EnergySourceKind { Real, Simulated }
-public enum EpochReason { FirstReference, CounterReset, IdentityChanged }
+public enum EpochReason { FirstReference, CounterReset }
 public enum ReadingQuality { Valid, Invalid, Error }
 public enum IntervalQuality { Valid, Implausible }
 public enum ActorType { Admin, System, Operator, Anonymous }

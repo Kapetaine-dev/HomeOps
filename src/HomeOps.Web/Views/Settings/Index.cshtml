@@ -9,7 +9,7 @@
 }
 <div class="page-head">
     <h1>Réglages</h1>
-    <p>Alertes, valeurs par défaut des sondes et instance</p>
+    <p>Alertes, valeurs par défaut des sondes, instance et énergie</p>
 </div>
 @if (Model.Notice is not null)
 {
@@ -87,4 +87,5 @@
             </div>
         </form>
     </section>
+    <partial name="_Energy" model="(Model.Energy, Model.Zone)" />
 </div>

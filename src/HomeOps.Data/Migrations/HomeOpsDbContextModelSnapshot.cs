@@ -374,6 +374,66 @@ namespace HomeOps.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HomeOps.Data.EnergyCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("address");
+
+                    b.Property<byte[]>("CredentialProtected")
+                        .HasColumnType("bytea")
+                        .HasColumnName("credential_protected");
+
+                    b.Property<string>("DeviceIdentity")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("device_identity");
+
+                    b.Property<decimal?>("PowerW")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)")
+                        .HasColumnName("power_w");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("ResultCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("result_code");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("PENDING")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_energy_check");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("ix_energy_check_pending")
+                        .HasFilter("state = 'PENDING'");
+
+                    b.ToTable("energy_check", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_energy_check_outcome", "CASE state WHEN 'PENDING' THEN result_code IS NULL AND device_identity IS NULL AND power_w IS NULL WHEN 'DONE' THEN credential_protected IS NULL AND result_code IS NULL AND device_identity IS NOT NULL AND power_w IS NOT NULL ELSE credential_protected IS NULL AND result_code IS NOT NULL AND device_identity IS NULL AND power_w IS NULL END");
+
+                            t.HasCheckConstraint("ck_energy_check_power", "power_w >= 0 AND power_w < 'Infinity'");
+
+                            t.HasCheckConstraint("ck_energy_check_state", "state IN ('PENDING', 'DONE', 'FAILED')");
+                        });
+                });
+
             modelBuilder.Entity("HomeOps.Data.EnergyEpoch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -413,7 +473,7 @@ namespace HomeOps.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_energy_epoch_dates", "ended_at IS NULL OR ended_at >= started_at");
 
-                            t.HasCheckConstraint("ck_energy_epoch_reason", "reason IN ('FIRST_REFERENCE', 'COUNTER_RESET', 'IDENTITY_CHANGED')");
+                            t.HasCheckConstraint("ck_energy_epoch_reason", "reason IN ('FIRST_REFERENCE', 'COUNTER_RESET')");
                         });
                 });
 
@@ -602,6 +662,8 @@ namespace HomeOps.Data.Migrations
 
                     b.ToTable("energy_source", null, t =>
                         {
+                            t.HasCheckConstraint("ck_energy_source_enabled", "NOT enabled OR (address IS NOT NULL AND max_power_w IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_energy_source_kind", "kind IN ('REAL', 'SIMULATED')");
 
                             t.HasCheckConstraint("ck_energy_source_max_power", "max_power_w > 0 AND max_power_w < 'Infinity'");

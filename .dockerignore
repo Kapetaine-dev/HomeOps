@@ -6,4 +6,7 @@
 !src/
 src/**/bin/
 src/**/obj/
+!tests/HomeOps.Pm1Simulator/
+tests/**/bin/
+tests/**/obj/
 !deploy/backup/

@@ -1,5 +1,6 @@
 using System.Globalization;
 using HomeOps.Data;
+using HomeOps.Data.Energy;
 using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -103,7 +104,47 @@ public sealed class SettingsForm
 }
 
 public sealed record SettingsPage(SettingsForm Form, SmtpSettings Smtp, Notification? LastTest, bool MailFailing, TimeZoneInfo Zone,
-    bool Conflict = false, string? Notice = null, string? Error = null);
+    EnergyCard Energy, bool Conflict = false, string? Notice = null, string? Error = null);
+
+/// <summary>
+/// Réglages énergie (spec §12.4) : le mot de passe de la prise est en écriture seule, vide pour garder celui enregistré ;
+/// le tarif accepte la virgule ; Revision détecte une configuration modifiée entre-temps.
+/// </summary>
+public sealed class EnergyForm
+{
+    public const int PasswordLength = 128, MaxPower = 10_000;
+
+    public bool Enabled { get; set; }
+    public string? Address { get; set; }
+    public string? Password { get; set; }
+    public bool RemovePassword { get; set; }
+    public string? Tariff { get; set; }
+    public int? MaxPowerW { get; set; }
+    public long Revision { get; set; }
+
+    public static EnergyForm From(EnergySource? source) => new()
+    {
+        Enabled = source?.Enabled ?? false, Address = source?.Address, Tariff = source?.TariffEurPerKwh?.ToString("0.####", Ui.French),
+        MaxPowerW = source?.MaxPowerW is { } max ? (int)max : null, Revision = source.Revision(),
+    };
+
+    /// <summary>Tarif saisi : null si vide, false s'il n'est pas un nombre de 0 à 10 €/kWh avec 4 décimales au plus.</summary>
+    public bool TryTariff(out decimal? tariff)
+    {
+        tariff = null;
+        var value = Tariff?.Trim().Replace(',', '.');
+        if (string.IsNullOrEmpty(value))
+            return true;
+        if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) || !Data.Energy.Tariff.IsValid(parsed))
+            return false;
+        tariff = parsed;
+        return true;
+    }
+}
+
+/// <summary>Carte Énergie des Réglages : mode du déploiement, source configurée en dernier, dernier relevé et résultat d'un test.</summary>
+public sealed record EnergyCard(EnergyForm Form, EnergySourceKind Mode, EnergySource? Source, EnergyReading? LastReading,
+    string? Notice = null, string? Error = null, bool Conflict = false);
 
 public sealed record IncidentRow(Incident Incident, Guid ServiceId, string ServiceName, string ProbeName);
 

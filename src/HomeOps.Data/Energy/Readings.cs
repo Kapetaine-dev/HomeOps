@@ -36,8 +36,7 @@ public static class Readings
     /// </summary>
     public static async Task<EnergyReading?> RecordAsync(this HomeOpsDbContext db, Guid sourceId, EnergySample sample, CancellationToken ct)
     {
-        var ticks = sample.ObservedAt.UtcTicks;
-        sample = sample with { ObservedAt = new DateTimeOffset(ticks - ticks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero) };
+        sample = sample with { ObservedAt = sample.ObservedAt.ToMicroseconds() };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var source = await db.EnergySources.FromSqlInterpolated($"SELECT * FROM energy_source WHERE id = {sourceId} FOR UPDATE")
             .AsNoTracking().SingleOrDefaultAsync(ct);
@@ -90,7 +89,12 @@ public static class Readings
             latest?.Quality != ReadingQuality.Valid || now - latest.ObservedAt > Continuity);
     }
 
-    private static EnergyReading Classify(EnergySample sample)
+    /// <summary>Date UTC à la microseconde, précision de timestamptz.</summary>
+    internal static DateTimeOffset ToMicroseconds(this DateTimeOffset at) =>
+        new(at.UtcTicks - at.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+
+    /// <summary>Qualité d'une mesure (REQ-E03) : valeurs arrondies au millième si valide, code sinon. Rien n'est écrit.</summary>
+    public static EnergyReading Classify(EnergySample sample)
     {
         var reading = new EnergyReading { Id = Guid.CreateVersion7(), ObservedAt = sample.ObservedAt };
         if (sample.ErrorCode is not null)

@@ -24,6 +24,7 @@ public class HomeOpsDbContext(DbContextOptions<HomeOpsDbContext> options) : DbCo
     public DbSet<Maintenance> Maintenances => Set<Maintenance>();
     public DbSet<DockerAssociation> DockerAssociations => Set<DockerAssociation>();
     public DbSet<ContainerCheck> ContainerChecks => Set<ContainerCheck>();
+    public DbSet<EnergyCheck> EnergyChecks => Set<EnergyCheck>();
     public DbSet<Intervention> Interventions => Set<Intervention>();
     public DbSet<EnergySource> EnergySources => Set<EnergySource>();
     public DbSet<EnergyEpoch> EnergyEpochs => Set<EnergyEpoch>();
