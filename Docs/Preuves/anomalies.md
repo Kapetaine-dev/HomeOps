@@ -105,6 +105,16 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-076 | 0.4.0 | Revue | Défaut mineur (P3) | Doublon à moins d'une microseconde (précision de timestamptz) : violation d'unicité au lieu d'un relevé ignoré | — | #18 (`9b8b5de`) |
 | ANO-077 | 0.4.0 | Revue | Défaut mineur (P3) | Code d'erreur de la prise non borné : au-delà de 64 caractères, relevé en erreur perdu sur une erreur d'écriture ; tronqué désormais | — | #18 (`9b8b5de`) |
 | ANO-078 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà de leur titre : fuseau de l'instance jamais autre que Paris, bornes de plausibilité (+10 %) et de continuité (125 s) non figées, aucune période couverte avec un trou à cheval sur minuit, concurrence non testée | — | #18 (`9b8b5de`) |
+| ANO-079 | 0.4.0 | Test | Défaut mineur (P3) | Lab : contrôle de la prise interrompu (`$2: unbound variable`) par un appel sans second argument sous `set -u` | — | #19 (`d3dcb78`) |
+| ANO-080 | 0.4.0 | Revue | Intégrité (P1) | Retour à une prise déjà connue : la page affichait l'autre prise, désactivée, alors que la première était relevée ; enregistrer ce formulaire visait la mauvaise source (fiche) | — | #19 (`d3dcb78`) |
+| ANO-081 | 0.4.0 | Revue | Sécurité (P1) | Mot de passe de la prise présenté à un appareil non vérifié : Digest envoyé à toute prise répondant à l'adresse, et ancien mot de passe envoyé à une nouvelle adresse (fiche) | — | #19 (`d3dcb78`) |
+| ANO-082 | 0.4.0 | Revue | Dégradation (P2) | « Tester la prise » vidait le mot de passe sans le dire : enregistrer ensuite gardait l'ancien ou échouait sur « mot de passe demandé » | — | #19 (`d3dcb78`) |
+| ANO-083 | 0.4.0 | Revue | Défaut mineur (P3) | Désactivation : tarif saisi et retrait du mot de passe ignorés | — | #19 (`d3dcb78`) |
+| ANO-084 | 0.4.0 | Revue | Défaut mineur (P3) | Réponse inattendue de la prise (types JSON, clés en double, challenge Digest mal formé) classée `INTERNAL` au lieu d'un code de la prise | — | #19 (`d3dcb78`) |
+| ANO-085 | 0.4.0 | Revue | Défaut mineur (P3) | Seul le premier challenge Digest était examiné : une prise offrant MD5 avant SHA-256 était refusée | — | #19 (`d3dcb78`) |
+| ANO-086 | 0.4.0 | Revue | Défaut mineur (P3) | Tarif ou puissance maximale non modifiables prise hors ligne : chaque enregistrement exigeait un test | — | #19 (`d3dcb78`) |
+| ANO-087 | 0.4.0 | Revue | Défaut mineur (P3) | Aucune contrainte en base : une source active sans adresse ni puissance maximale restait possible (`ck_energy_source_enabled`) | — | #19 (`d3dcb78`) |
+| ANO-088 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : retrait du mot de passe testé en échec seulement, simulateur sans contrôle du nonce ni de l'algorithme, contrôle du lab toujours vrai (« aucun delta sur un relevé écarté ») | — | #19 (`d3dcb78`) |
 
 ## Fiches détaillées
 
@@ -226,4 +236,34 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | `end-recovery` affiche le rapprochement, demande l'opérateur et n'écrit rien sans lui ; rapprochement, levée et audit avec l'opérateur dans une même transaction |
 | Non-régression | `InterventionTests.During_recovery_nothing_is_sent…` (audit attribué à l'opérateur) et `Ending_recovery_needs_an_operator…` (rien d'écrit sans opérateur) ; smoke test du lab (`recovery.end` attribué) |
 | Livraison | PR #16, commit `2fbcbb2` ; version 0.3.0 |
+| Statut | Corrigée et vérifiée sur la branche |
+
+### ANO-080
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-05, revue indépendante de la branche `l4/source-releves` |
+| Environnement | Web (Réglages) et PostgreSQL 17.11 (tests) |
+| Symptôme | Prise A, puis prise B, puis retour à A : A redevenait active et relevée, mais la page affichait B « désactivée ». Enregistrer le formulaire affiché s'appliquait à B : l'administrateur croyait le suivi désactivé alors que A restait relevée |
+| Reproduction | Enregistrer A, B, puis A ; lire la page : B affichée ; désactiver : A toujours active |
+| Qualification | Intégrité (configuration affichée et modifiée autre que la configuration appliquée) ; P1, fusion suspendue |
+| Cause | La configuration affichée était la dernière configurée ; la réactivation de A et la désactivation de B portaient la même date, départagées par l'identifiant au profit de B |
+| Correctif | La configuration affichée et verrouillée à l'enregistrement est la source active, sinon la dernière configurée (`Sources.Latest`) |
+| Non-régression | `EnergySourceTests.Enabling_a_previous_plug_again_shows_it_and_keeps_it_active` ; Web : `EnergySettingsTests.Returning_to_a_previous_plug_shows_it_and_keeps_it_active` |
+| Livraison | PR #19, commit `d3dcb78` ; version 0.4.0 |
+| Statut | Corrigée et vérifiée sur la branche |
+
+### ANO-081
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-05, revue indépendante de la branche `l4/source-releves` |
+| Environnement | Worker (client Shelly), Web (Réglages), simulateur PM1 (tests) |
+| Symptôme | Le relevé répondait au challenge Digest de tout appareil joint à l'adresse de la source, avant d'avoir vérifié son identité ; une adresse changée dans les Réglages recevait le mot de passe enregistré pour l'ancienne prise. Un appareil du réseau local pouvait ainsi recueillir un Digest du mot de passe et le soumettre à une attaque hors ligne |
+| Reproduction | Autre prise à l'adresse de la source, ou nouvelle adresse enregistrée sans ressaisir le mot de passe : la requête reçue porte `Authorization: Digest` |
+| Qualification | Sécurité (identifiants de la prise, §15.1) ; P1, fusion suspendue |
+| Cause | Le Digest était calculé pour tout challenge reçu ; le mot de passe gardé ne dépendait pas de l'adresse |
+| Correctif | Le Digest ne part que vers la prise attendue : realm égal à son identité (Shelly prend l'identifiant de l'appareil), identité vérifiée avant `PM1.GetStatus` ; sinon `IDENTITY_CHANGED` sans mot de passe. Une nouvelle adresse exige de ressaisir ou de retirer le mot de passe (400). Risque résiduel accepté : un appareil qui annonce l'identité attendue obtient encore un Digest, limite du Digest sur HTTP local (§11.2) |
+| Non-régression | Worker : `EnergyTests.Another_plug_never_receives_the_password_nor_the_status_request`, `A_tested_plug_whose_realm_is_not_its_identity_never_receives_the_status_digest`, test du collecteur ; Web : `EnergySettingsTests.The_password_is_removed_and_a_new_address_never_receives_the_saved_one` |
+| Livraison | PR #19, commit `d3dcb78` ; version 0.4.0 |
 | Statut | Corrigée et vérifiée sur la branche |
