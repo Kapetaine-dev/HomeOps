@@ -49,6 +49,10 @@ else
             {
                 <dd class="stat-sub">dont @Ui.Kwh(total.EstimatedKwh) kWh répartis par estimation</dd>
             }
+            @if (Model.Unattributed is > 0 and var unattributed)
+            {
+                <dd class="stat-sub">dont @Ui.Kwh(unattributed) kWh à cheval sur minuit, sans jour attribué</dd>
+            }
         </div>
         <div>
             <dt>Coût estimé</dt>
@@ -57,7 +61,7 @@ else
         </div>
         <div>
             <dt>Puissance actuelle</dt>
-            @if (summary.Now is { IsStale: false, PowerW: { } power })
+            @if (summary.CurrentW is { } power)
             {
                 <dd>@Ui.Watts(power) <span class="unit">W</span></dd>
             }
@@ -88,6 +92,10 @@ else
     {
         <p class="card empty">Aucune donnée sur cette période : l’historique est conservé 30 jours.</p>
     }
+    else if (!Model.Drawable)
+    {
+        <p class="card empty">@Model.NoChart</p>
+    }
     else
     {
         <section class="card stack" aria-labelledby="titre-graphique">
@@ -115,7 +123,7 @@ else
                 {
                     <li><span class="swatch swatch-line"></span>Puissance moyenne</li>
                 }
-                <li><span class="swatch swatch-gap"></span>Sans relevé</li>
+                <li><span class="swatch swatch-gap"></span>@(Model.Hours is null ? "Non mesuré" : "Sans relevé")</li>
             </ul>
             <p class="help">@Model.Coverage</p>
             <details class="values">
@@ -136,18 +144,17 @@ else
                         </tbody>
                     </table>
                 }
-                else if (Model.Gaps is { Count: > 0 } gaps)
-                {
-                    <ul>
-                        @foreach (var gap in gaps)
-                        {
-                            <li>Pas de relevé @Model.Span(gap)</li>
-                        }
-                    </ul>
-                }
                 else
                 {
-                    <p>Aucun trou de collecte sur la période.</p>
+                    <table>
+                        <thead><tr><th scope="col">Tranche</th><th scope="col">Puissance moyenne</th></tr></thead>
+                        <tbody>
+                            @foreach (var (slot, value) in Model.Rows())
+                            {
+                                <tr><th scope="row">@slot</th><td>@value</td></tr>
+                            }
+                        </tbody>
+                    </table>
                 }
             </details>
         </section>

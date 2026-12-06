@@ -28,6 +28,9 @@ public sealed record EnergySummary(EnergySource Source, EnergyNow Now, EnergyRea
     /// <summary>Mesure périmée : source active dont le dernier relevé est en échec ou plus vieux que le seuil de fraîcheur.</summary>
     public bool Stale => Source.Enabled && LastReading is not null && Now.IsStale;
 
+    /// <summary>Puissance actuelle : valeur fraîche d'une source active ; une source désactivée garde sa dernière valeur datée.</summary>
+    public decimal? CurrentW => Source.Enabled && !Now.IsStale ? Now.PowerW : null;
+
     public decimal? Cost(decimal? kwh) => Tariff.Cost(kwh, TariffEurPerKwh);
 
     /// <summary>Fraîcheur (§11.4) : jamais de zéro injecté ; la dernière valeur valide reste datée, avec le motif d'un échec.</summary>
@@ -51,8 +54,19 @@ public sealed record EnergyPage(EnergyRange Range, Guid? Requested, EnergySummar
 {
     public EnergyTotal? Total => Hours?.Energy ?? Days?.Total;
 
-    /// <summary>Aucune mesure sur la période : « aucune donnée », jamais une courbe à zéro (§12.3).</summary>
-    public bool Empty => Total?.Kwh is null && (Hours?.Curve.All(p => p.PowerW is null) ?? Days!.Days.All(d => d.Energy.Kwh is null));
+    /// <summary>Aucune mesure sur la période : « aucune donnée », jamais une courbe à zéro (§12.2, CON-02).</summary>
+    public bool Empty => Total?.Kwh is null && !Drawable;
+
+    /// <summary>
+    /// Au moins une tranche ou un jour à tracer ; des relevés trop interrompus peuvent mesurer une énergie sans aucun des deux
+    /// (relevés en échec un sur deux, trou seul à cheval sur minuit).
+    /// </summary>
+    public bool Drawable => Hours?.Curve.Any(p => p.PowerW is not null) ?? Days!.Days.Any(d => d.Energy.Kwh is not null);
+
+    /// <summary>Énergie mesurée sans rien à tracer : trou avant le premier relevé, ou intervalles non continus à cheval sur minuit.</summary>
+    public string NoChart => Hours is null
+        ? "Pas de graphique : aucune consommation n’a pu être rattachée à un jour précis, les relevés étant trop espacés."
+        : "Pas encore de courbe : aucune tranche de 5 min n’est relevée sans interruption, comme dans les premières minutes de collecte.";
 
     /// <summary>Trous de la courbe ; la tranche courante d'une mesure fraîche est en cours, pas manquante.</summary>
     public IReadOnlyList<Range> Gaps => Hours is null ? [] : Charts.Gaps([.. Hours.Curve.Select(p => p.PowerW)], !Summary!.Now.IsStale);
@@ -61,13 +75,16 @@ public sealed record EnergyPage(EnergyRange Range, Guid? Requested, EnergySummar
 
     public EnergyDay? Highest => Days?.Days.Where(d => d.Energy.Kwh is not null).MaxBy(d => d.Energy.Kwh);
 
+    /// <summary>Énergie du total rattachée à aucun jour : intervalles non continus à cheval sur minuit (§11.3, §11.4).</summary>
+    public decimal? Unattributed => Days is { Total.Kwh: { } total } days ? total - days.Days.Sum(d => d.Energy.Kwh ?? 0) : null;
+
     public decimal Scale => Hours is null ? Charts.Scale(Highest?.Energy.Kwh ?? 0, 0.1m) : Charts.Scale(Peak?.PowerW ?? 0, 50m);
 
     public string Unit => Hours is null ? "kWh" : "W";
 
     public string Format(decimal value) => Hours is null ? Ui.Kwh(value) : Ui.Watts(value);
 
-    /// <summary>Graphique et sa description textuelle (REQ-ACC01) : échelle, maximum et nombre de trous.</summary>
+    /// <summary>Graphique et son résumé chiffré (REQ-ACC05) : échelle, maximum et nombre de trous ; si Drawable.</summary>
     public IHtmlContent Chart()
     {
         if (Hours is not null)
@@ -77,9 +94,12 @@ public sealed record EnergyPage(EnergyRange Range, Guid? Requested, EnergySummar
             return Charts.Power([.. Hours.Curve.Select(p => p.PowerW)], Scale, gaps,
                 $"Puissance moyenne par tranche de 5 min sur les {Range.Label}, de 0 à {Ui.Watts(Scale)} W : pic {Ui.Watts(Peak!.PowerW!.Value)} W, {count} sans relevé.");
         }
-        var missing = Days!.Days.Count(d => d.Energy.Kwh is null) switch { 0 => "aucun jour", 1 => "1 jour", var n => $"{n} jours" };
+        var missing = Days!.Days.Count(d => d.Energy.Kwh is null) switch
+        {
+            0 => "aucun jour non mesuré", 1 => "1 jour non mesuré", var n => $"{n} jours non mesurés",
+        };
         return Charts.Days(Days.Days, Scale,
-            $"Consommation par jour sur les {Range.Label}, de 0 à {Ui.Kwh(Scale)} kWh : jour le plus élevé {Ui.Kwh(Highest!.Energy.Kwh!.Value)} kWh, {missing} sans relevé.");
+            $"Consommation par jour sur les {Range.Label}, de 0 à {Ui.Kwh(Scale)} kWh : jour le plus élevé {Ui.Kwh(Highest!.Energy.Kwh!.Value)} kWh, {missing}.");
     }
 
     /// <summary>Repères de l'axe horizontal : toutes les 6 h, ou chaque jour (un sur cinq sur 30 jours).</summary>
@@ -89,21 +109,41 @@ public sealed record EnergyPage(EnergyRange Range, Guid? Requested, EnergySummar
             : (Days.Days.Count - 1 - i) % 5 == 0 ? d.Date.ToString("dd/MM", Ui.French) : "")];
 
     public string Coverage => Hours is { } hours
-        ? $"Puissance relevée sur {(int)(hours.PowerCoverage * 100)} % des {Range.Label}."
+        ? $"Puissance relevée sur {(hours.PowerCoverage is > 0 and < 0.01 ? "moins de 1" : (int)(hours.PowerCoverage * 100))} % des {Range.Label}."
         : $"{Days!.Days.Count(d => d.Energy.Complete) switch { 0 => "Aucun jour", 1 => "1 jour", var n => $"{n} jours" }} sur {Days.Days.Count} sans trou de collecte, jour en cours compris.";
 
-    /// <summary>Plage horaire : « de 11:00 à 11:10 » aujourd'hui, « du 02/12 12:00 au 03/12 10:00 » sinon.</summary>
+    /// <summary>
+    /// Plage horaire bornée à maintenant : « de 11:00 à 11:10 » aujourd'hui, « le 02/12 de 14:00 à 15:00 » un autre jour,
+    /// « du 02/12 12:00 au 03/12 10:00 » sur deux jours.
+    /// </summary>
     public string Span(DateTimeOffset from, DateTimeOffset to)
     {
-        var today = Now.Local(Zone, "dd/MM");
-        return from.Local(Zone, "dd/MM") == today && to.Local(Zone, "dd/MM") == today
-            ? $"de {from.Local(Zone, "HH:mm")} à {to.Local(Zone, "HH:mm")}"
-            : $"du {from.Local(Zone, "dd/MM HH:mm")} au {to.Local(Zone, "dd/MM HH:mm")}";
+        to = to > Now ? Now : to;
+        var day = from.Local(Zone, "dd/MM");
+        var hours = $"de {from.Local(Zone, "HH:mm")} à {to.Local(Zone, "HH:mm")}";
+        return to.Local(Zone, "dd/MM") != day ? $"du {from.Local(Zone, "dd/MM HH:mm")} au {to.Local(Zone, "dd/MM HH:mm")}"
+            : day == Now.Local(Zone, "dd/MM") ? hours : $"le {day} {hours}";
     }
 
     public string Span(Range gap) => Span(Hours!.Curve[gap.Start].At, Hours.Curve[gap.End.Value - 1].At + Periods.CurveStep);
 
-    public static string State(EnergyDay day) => day.Energy.Kwh is null ? "pas de relevé"
+    /// <summary>Alternative tabulaire de la courbe (REQ-ACC05) : une ligne par tranche relevée ou en cours, une par trou.</summary>
+    public IEnumerable<(string Slot, string Value)> Rows()
+    {
+        var curve = Hours!.Curve;
+        var gaps = Gaps.ToDictionary(g => g.Start.Value);
+        for (var i = 0; i < curve.Count; i++)
+            if (gaps.TryGetValue(i, out var gap))
+            {
+                yield return (Span(gap), "pas de relevé");
+                i = gap.End.Value - 1;
+            }
+            else
+                yield return (Span(curve[i].At, curve[i].At + Periods.CurveStep), curve[i].PowerW is { } w ? $"{Ui.Watts(w)} W" : "en cours");
+    }
+
+    /// <summary>État d'un jour ; sans énergie attribuée, il est « non mesuré », même s'il a des relevés (§11.4).</summary>
+    public static string State(EnergyDay day) => day.Energy.Kwh is null ? "non mesuré"
         : (day.InProgress ? day.Energy.Complete ? "en cours" : "en cours, partiel" : day.Energy.Complete ? "complet" : "partiel")
           + (day.Energy.HasEstimate ? $", dont {Ui.Kwh(day.Energy.EstimatedKwh)} kWh estimés" : "");
 

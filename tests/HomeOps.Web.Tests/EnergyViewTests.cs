@@ -25,9 +25,12 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
 
     private static readonly DateTimeOffset Now = At(3, 12, 0);
 
-    private async Task<(TestApp App, HttpClient Admin)> AdminAsync()
+    private const string NoCurve = "Pas encore de courbe : aucune tranche de 5 min n’est relevée sans interruption, comme dans les premières minutes de collecte.",
+        NoBars = "Pas de graphique : aucune consommation n’a pu être rattachée à un jour précis, les relevés étant trop espacés.";
+
+    private async Task<(TestApp App, HttpClient Admin)> AdminAsync(TestClock? clock = null)
     {
-        var app = await TestApp.CreateAsync(pg, clock: new TestClock(Now));
+        var app = await TestApp.CreateAsync(pg, clock: clock ?? new TestClock(Now));
         var admin = app.Browser();
         await app.InitializeAsync(admin);
         await TestApp.LoginAsync(admin);
@@ -148,12 +151,20 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("Puissance actuelle 120 W dernier relevé à l'instant", page);
         Assert.Contains("Pic 120 W moyenne sur 5 min, de 10:00 à 10:05", page);
         Assert.Contains("Puissance relevée sur 7 % des 24 dernières heures.", page);
-        Assert.Contains("Pas de relevé du 02/12 12:00 au 03/12 10:00", page);
-        Assert.Contains("Pas de relevé de 11:00 à 11:10", page);
+        Assert.Contains("Valeurs du graphique Tranche Puissance moyenne du 02/12 12:00 au 03/12 10:00 pas de relevé de 10:00 à 10:05 120 W", page);
+        Assert.Contains("de 10:55 à 11:00 120 W de 11:00 à 11:10 pas de relevé de 11:10 à 11:15 120 W", page);
+        Assert.Contains("de 11:55 à 12:00 120 W Coût estimatif", page);
         Assert.Contains("aria-current=\"page\" href=\"/energy?period=24h\"", html);
         Assert.Matches("<svg [^>]*role=\"img\" aria-label=\"Puissance moyenne par tranche de 5 min sur les 24 dernières heures, de 0 à 200 W : pic 120 W, 2 périodes sans relevé.\"", html);
         Assert.Equal(2, ChartGaps().Count(html));
         Assert.DoesNotContain("répartis par estimation", page);
+        // Tracé : deux plages mesurées (10:00 et 11:10, tranches 264 et 278 à 40 = 120 W sur 200), jamais ramené à zéro.
+        var line = ChartLine().Match(html).Groups[1].Value;
+        Assert.Equal(2, line.Count(c => c == 'M'));
+        Assert.StartsWith("M2640 40H2650V40", line);
+        Assert.Contains("M2780 40H2790", line);
+        Assert.DoesNotContain("V100", line);
+        Assert.DoesNotContain(" style=", html);
     }
 
     [Fact]
@@ -171,12 +182,16 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("Coût estimé ≈ 1,08 € au tarif actuel de 0,25 €/kWh, hors abonnement", page);
         Assert.Contains("Jour le plus élevé 2,88 kWh mer. 02/12", page);
         Assert.Contains("2 jours sur 7 sans trou de collecte, jour en cours compris.", page);
-        Assert.Contains("ven. 27/11 — pas de relevé", page);
+        Assert.Contains("ven. 27/11 — non mesuré", page);
         Assert.Contains("mar. 01/12 0,006 kWh partiel, dont 0,002 kWh estimés", page);
         Assert.Contains("mer. 02/12 2,88 kWh complet, dont 0,004 kWh estimés", page);
         Assert.Contains("jeu. 03/12 1,438 kWh en cours, dont 0,002 kWh estimés", page);
-        Assert.Matches("aria-label=\"Consommation par jour sur les 7 derniers jours, de 0 à 5 kWh : jour le plus élevé 2,88 kWh, 4 jours sans relevé.\"", html);
+        Assert.Matches("aria-label=\"Consommation par jour sur les 7 derniers jours, de 0 à 5 kWh : jour le plus élevé 2,88 kWh, 4 jours non mesurés.\"", html);
         Assert.Equal(4, ChartGaps().Count(html));
+        Assert.Equal(1, ChartPartial().Count(html));
+        Assert.Equal(3, ChartEstimated().Count(html));
+        Assert.Contains("Non mesuré", page);
+        Assert.DoesNotContain(" style=", html);
         Assert.Contains("aria-current=\"page\" href=\"/energy?period=7d\"", html);
 
         var month = await TextAsync(admin, "/energy?period=30d");
@@ -257,6 +272,40 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("0,22 kWh", detail);
     }
 
+    /// <summary>Mesure périmée hors des bornes des tranches (revue) : le dernier trou finit maintenant, pas à la fin de sa tranche.</summary>
+    [Fact]
+    public async Task A_trailing_gap_never_ends_in_the_future()
+    {
+        var (app, admin) = await AdminAsync(new TestClock(At(3, 12, 2)));
+        await using var _ = app;
+        var source = await SourceAsync(app);
+        await SeedAsync(app, source, 120, (At(3, 10, 0), At(3, 11, 50)));
+
+        var page = await TextAsync(admin, "/energy");
+
+        Assert.Contains("Mesure périmée", page);
+        Assert.Contains("de 11:55 à 12:02 pas de relevé", page);
+        Assert.DoesNotContain("12:05", page);
+    }
+
+    /// <summary>Source tout juste désactivée (revue) : sa dernière valeur reste datée, jamais présentée comme actuelle.</summary>
+    [Fact]
+    public async Task A_disabled_source_never_shows_a_current_power()
+    {
+        var (app, admin) = await AdminAsync();
+        await using var _ = app;
+        var source = await SourceAsync(app, enabled: false);
+        await SeedAsync(app, source, 120, (At(3, 11, 0), At(3, 12, 0)));
+
+        var home = await TextAsync(admin, "/");
+        var detail = await TextAsync(admin, "/energy");
+
+        Assert.Contains("Collecte désactivée", home);
+        Assert.Contains("Puissance actuelle —", home);
+        Assert.Contains("Puissance actuelle —", detail);
+        Assert.DoesNotContain("Puissance actuelle 120 W", home + detail);
+    }
+
     [Fact]
     public async Task Without_a_tariff_no_cost_is_estimated()
     {
@@ -287,6 +336,50 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("Aucun relevé pour l’instant", await TextAsync(admin, "/"));
     }
 
+    /// <summary>
+    /// Deux relevés espacés de 10 min à cheval sur minuit, hors des bornes des tranches : l'énergie est mesurée, mais aucune
+    /// tranche ni aucun jour n'a de valeur à tracer.
+    /// </summary>
+    [Fact]
+    public async Task Measured_energy_without_any_value_to_draw_keeps_the_total_without_a_chart()
+    {
+        var (app, admin) = await AdminAsync();
+        await using var _ = app;
+        var source = await SourceAsync(app);
+        await SeedAsync(app, source, 120, (At(2, 23, 56), At(2, 23, 56)), (At(3, 0, 6), At(3, 0, 6)));
+
+        foreach (var (period, label, message) in new[] { ("24h", "24 dernières heures", NoCurve), ("7d", "7 derniers jours", NoBars) })
+        {
+            var page = await TextAsync(admin, $"/energy?period={period}");
+            Assert.Contains($"Énergie mesurée, partielle 0,02 kWh {label}", page);
+            Assert.Contains(message, page);
+            Assert.Equal(period == "7d", page.Contains("dont 0,02 kWh à cheval sur minuit, sans jour attribué"));
+            Assert.DoesNotContain("role=\"img\"", await (await admin.GetAsync($"/energy?period={period}", Ct)).TextAsync());
+        }
+    }
+
+    /// <summary>
+    /// Premières minutes de collecte (trouvé dans le lab) : le trou qui précède le premier relevé touche la seule tranche relevée,
+    /// la page ne parle pas de relevés interrompus ; une fois deux tranches relevées, la couverture n'est pas arrondie à « 0 % ».
+    /// </summary>
+    [Fact]
+    public async Task The_first_minutes_of_collection_are_neither_interrupted_nor_at_zero_percent()
+    {
+        var clock = new TestClock(At(3, 11, 50));
+        var (app, admin) = await AdminAsync(clock);
+        await using var _ = app;
+        var source = await SourceAsync(app);
+        await SeedAsync(app, source, 120, (At(3, 11, 46), At(3, 12, 0)));
+
+        var page = await TextAsync(admin, "/energy");
+        Assert.Contains("Énergie mesurée, partielle 0,008 kWh 24 dernières heures", page);
+        Assert.Contains(NoCurve, page);
+        Assert.DoesNotContain("role=\"img\"", await (await admin.GetAsync("/energy", Ct)).TextAsync());
+
+        clock.Now = At(3, 12, 0);
+        Assert.Contains("Puissance relevée sur moins de 1 % des 24 dernières heures.", await TextAsync(admin, "/energy"));
+    }
+
     [Fact]
     public async Task The_api_returns_bounded_series_and_refuses_unknown_periods_sources_and_other_principals()
     {
@@ -299,7 +392,6 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         var points = day.GetProperty("power").GetProperty("points");
         Assert.Equal("24h", day.GetProperty("period").GetString());
         Assert.Equal(288, points.GetArrayLength());
-        Assert.InRange(points.GetArrayLength(), 1, 300);
         Assert.Equal(JsonValueKind.Null, points[0].GetProperty("powerW").ValueKind);
         Assert.Equal(120m, points[points.GetArrayLength() - 1].GetProperty("powerW").GetDecimal());
         Assert.Equal(0.24m, day.GetProperty("energy").GetProperty("kwh").GetDecimal());
@@ -318,8 +410,19 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.True(week.GetProperty("days")[6].GetProperty("inProgress").GetBoolean());
         Assert.Equal(30, (await ApiAsync(admin, "?period=30d")).GetProperty("days").GetArrayLength());
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/energy?period=1y", Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/energy?sourceId={Guid.NewGuid()}", Ct)).StatusCode);
+        Assert.EndsWith("Z", day.GetProperty("generatedAt").GetString());
+        Assert.EndsWith("Z", points[0].GetProperty("at").GetString());
+        Assert.EndsWith("Z", day.GetProperty("now").GetProperty("observedAt").GetString());
+
+        var invalid = await admin.GetAsync("/api/energy?period=1y", Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("ENERGY_QUERY_INVALID", JsonDocument.Parse(await invalid.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/energy?sourceId=pas-un-guid", Ct)).StatusCode);
+        var unknown = await admin.GetAsync($"/api/energy?sourceId={Guid.NewGuid()}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("ENERGY_SOURCE_NOT_FOUND", JsonDocument.Parse(await unknown.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("code").GetString());
+        Assert.Equal("no-store", (await admin.GetAsync("/api/energy", Ct)).Headers.CacheControl?.ToString());
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/energy?source={Guid.NewGuid()}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Browser().GetAsync("/api/energy", Ct)).StatusCode);
         Assert.StartsWith("/auth/login", (await app.Browser().GetAsync("/energy", Ct)).Location());
@@ -340,6 +443,15 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Equal(1000m, Charts.Scale(1000m, 50m));
         Assert.Equal(2500m, Charts.Scale(2001m, 50m));
     }
+
+    [GeneratedRegex("<path class=\"chart-line\" d=\"([^\"]*)\"")]
+    private static partial Regex ChartLine();
+
+    [GeneratedRegex("class=\"chart-bar chart-partial\"")]
+    private static partial Regex ChartPartial();
+
+    [GeneratedRegex("class=\"chart-estimated\"")]
+    private static partial Regex ChartEstimated();
 
     [GeneratedRegex("<[^>]+>")]
     private static partial Regex Tags();

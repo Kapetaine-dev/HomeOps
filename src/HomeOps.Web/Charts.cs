@@ -9,8 +9,8 @@ namespace HomeOps.Web;
 
 /// <summary>
 /// Graphiques SVG rendus côté serveur, sans script ni style en ligne (CSP). Le tracé s'étire sur la largeur
-/// (preserveAspectRatio="none") ; les libellés restent en HTML autour. Une tranche ou un jour sans relevé est un trou visible,
-/// jamais une valeur zéro (REQ-E04, §12.3).
+/// (preserveAspectRatio="none") ; les libellés restent en HTML autour. Une tranche sans relevé ou un jour non mesuré est un trou
+/// visible, jamais une valeur zéro (REQ-E06, §11.3).
 /// </summary>
 public static class Charts
 {
@@ -68,7 +68,7 @@ public static class Charts
         return Close(svg);
     }
 
-    /// <summary>Une barre par jour : part mesurée, part répartie par estimation au-dessus ; un jour sans relevé est un trou.</summary>
+    /// <summary>Une barre par jour : part mesurée, part répartie par estimation au-dessus ; un jour non mesuré est un trou.</summary>
     public static IHtmlContent Days(IReadOnlyList<EnergyDay> days, decimal scale, string label)
     {
         var svg = Open(days.Count, label);

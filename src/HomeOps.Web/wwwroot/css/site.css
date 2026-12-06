@@ -352,8 +352,14 @@ main form > .btn { margin-top: 4px; }
 @media (forced-colors: active) {
     .chart-svg { forced-color-adjust: none; }
     .chart-line, .chart-partial { stroke: CanvasText; }
-    .chart-area, .chart-partial, .chart-gap { fill: Canvas; }
     .chart-bar { fill: CanvasText; }
+    .chart-area, .chart-partial, .chart-gap { fill: Canvas; }
     .chart-estimated { fill: Highlight; }
     .chart-gap, .chart-grid { stroke: GrayText; }
+    .swatch { forced-color-adjust: none; }
+    .swatch-line, .swatch-bar { background: CanvasText; }
+    .swatch-partial, .swatch-gap { background: Canvas; }
+    .swatch-partial { box-shadow: inset 0 0 0 1.5px CanvasText; }
+    .swatch-estimated { background: Highlight; }
+    .swatch-gap { outline-color: GrayText; }
 }
