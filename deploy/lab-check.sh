@@ -203,6 +203,12 @@ smoke)
     check "énergie : aucune commande reçue par la prise" "$(grep -o '"method":"[A-Z]*","path":"[^"?]*' <<< "$requests" \
         | sed 's/"method":"\([A-Z]*\)","path":"/\1 /' | sort -u | paste -sd,)" "GET /rpc/PM1.GetStatus,GET /rpc/Shelly.GetDeviceInfo"
     check "énergie : authentification Digest seulement" "$(grep -o '"authorization":"[A-Za-z]*"' <<< "$requests" | sort -u | cut -d'"' -f4)" Digest
+    # Consultation (REC21, REC23, simulées) : carte, détail et API à travers le proxy, données simulées signalées.
+    check "énergie : carte de la vue d'ensemble" "$(web "$base/" | grep -o 'href="/energy"' | head -1)" 'href="/energy"'
+    check "énergie : détail, données simulées signalées" "$(web "$base/energy" | grep -o 'Données simulées' | head -1)" "Données simulées"
+    api=$(web "$base/api/energy")
+    check "énergie : API, source simulée et énergie mesurée" \
+        "$(grep -o '"simulated":[a-z]*' <<< "$api") $(grep -cE '"energy":\{"kwh":[0-9.]+' <<< "$api")" '"simulated":true 1'
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"

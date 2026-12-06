@@ -310,3 +310,50 @@ main form > .btn { margin-top: 4px; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
 .timeline li { display: grid; gap: 2px; font-size: 14px; }
 .timeline time { color: var(--muted); font: 500 12.5px "Geist Mono", monospace; }
+
+/* Énergie (L4.3) : faits, graphiques SVG étirés à traits constants, libellés en HTML, légende et valeurs */
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.card-head.with-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stats dd.stat-sub, .energy-facts dd.stat-sub { margin-top: 2px; color: var(--muted); font: 400 12.5px/1.4 "Geist", system-ui, sans-serif; letter-spacing: 0; }
+.stats .unit { color: var(--muted); font-size: 15px; font-weight: 500; letter-spacing: 0; }
+.energy-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 0; }
+.energy-facts dt { color: var(--muted); font-size: 13px; }
+.energy-facts dd { margin: 2px 0 0; font: 600 20px "Geist Mono", monospace; letter-spacing: -.02em; }
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 200px auto; gap: 6px 10px; }
+.chart-y { display: flex; flex-direction: column; justify-content: space-between; height: 214px; margin: -7px 0; text-align: right; }
+.chart-y, .chart-x { color: var(--muted); font: 500 11.5px/14px "Geist Mono", monospace; }
+.chart-plot { height: 200px; }
+.chart-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart-x { grid-column: 2; display: flex; justify-content: space-between; }
+.chart-x.chart-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; }
+.chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-area { fill: var(--accent-soft); }
+.chart-line { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart-gap { fill: var(--surface-2); stroke: var(--field-line); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.chart-bar { fill: var(--accent-text); }
+.chart-partial { fill: var(--accent-soft); stroke: var(--accent-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.chart-estimated { fill: var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 12.5px; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 14px; height: 10px; border-radius: 3px; }
+.swatch-line { height: 3px; background: var(--accent-text); }
+.swatch-bar { background: var(--accent-text); }
+.swatch-partial { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+.swatch-estimated { background: var(--warn); }
+.swatch-gap { background: var(--surface-2); outline: 1px dashed var(--field-line); outline-offset: -1px; }
+.values summary { cursor: pointer; color: var(--accent-text); font-weight: 600; font-size: 14px; }
+.values[open] summary { margin-bottom: 10px; }
+.values ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.values table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.values th, .values td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.values thead th { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.values td:nth-child(2) { font-family: "Geist Mono", monospace; white-space: nowrap; }
+.sources .row { grid-template-columns: minmax(0, 1fr); }
+@media (forced-colors: active) {
+    .chart-svg { forced-color-adjust: none; }
+    .chart-line, .chart-partial { stroke: CanvasText; }
+    .chart-area, .chart-partial, .chart-gap { fill: Canvas; }
+    .chart-bar { fill: CanvasText; }
+    .chart-estimated { fill: Highlight; }
+    .chart-gap, .chart-grid { stroke: GrayText; }
+}

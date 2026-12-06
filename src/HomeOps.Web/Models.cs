@@ -82,12 +82,12 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
 }
 
 /// <summary>
-/// Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker, courriels et mode de
-/// récupération.
+/// Vue d'ensemble (spec §12.1) : services et leur état, incidents actifs, collecte du worker, courriels, mode de
+/// récupération et carte énergie (énergie du jour de la source des Réglages).
 /// </summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
     IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone,
-    DateTimeOffset? Recovery);
+    DateTimeOffset? Recovery, EnergySummary? Energy, EnergyTotal? EnergyToday);
 
 /// <summary>Réglages de l'instance modifiables dans l'interface (spec §12.1, REG-01 à REG-03) ; le relais SMTP reste au déploiement.</summary>
 public sealed class SettingsForm

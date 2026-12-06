@@ -1,0 +1,19 @@
+@model EnergySummary
+@* Qualité de la source (REQ-U07) : simulée, mesure périmée, collecte désactivée. *@
+@if (Model.Simulated || Model.Stale || !Model.Source.Enabled)
+{
+    <p class="badges">
+        @if (Model.Simulated)
+        {
+            <span class="badge badge-busy">Données simulées</span>
+        }
+        @if (Model.Stale)
+        {
+            <span class="badge badge-warn">Mesure périmée</span>
+        }
+        @if (!Model.Source.Enabled)
+        {
+            <span class="badge badge-paused">Collecte désactivée</span>
+        }
+    </p>
+}
