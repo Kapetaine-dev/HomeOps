@@ -149,7 +149,7 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("Énergie mesurée, partielle 0,24 kWh 24 dernières heures", page);
         Assert.Contains("Coût estimé ≈ 0,06 € au tarif actuel de 0,25 €/kWh, hors abonnement", page);
         Assert.Contains("Puissance actuelle 120 W dernier relevé à l'instant", page);
-        Assert.Contains("Pic 120 W moyenne sur 5 min, de 10:00 à 10:05", page);
+        Assert.Contains("Pic 120 W moyenne de 10:00 à 10:05", page);
         Assert.Contains("Puissance relevée sur 7 % des 24 dernières heures.", page);
         Assert.Contains("Valeurs du graphique Tranche Puissance moyenne du 02/12 12:00 au 03/12 10:00 pas de relevé de 10:00 à 10:05 120 W", page);
         Assert.Contains("de 10:55 à 11:00 120 W de 11:00 à 11:10 pas de relevé de 11:10 à 11:15 120 W", page);
@@ -191,12 +191,16 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Equal(1, ChartPartial().Count(html));
         Assert.Equal(3, ChartEstimated().Count(html));
         Assert.Contains("Non mesuré", page);
+        // Jours abrégés sans point : sept repères tiennent sans se toucher sur 320 px (vu dans le lab).
+        Assert.Contains("0 ven sam dim lun mar mer jeu Jour complet", page);
         Assert.DoesNotContain(" style=", html);
         Assert.Contains("aria-current=\"page\" href=\"/energy?period=7d\"", html);
 
         var month = await TextAsync(admin, "/energy?period=30d");
         Assert.Contains("Énergie mesurée, partielle 4,324 kWh 30 derniers jours", month);
         Assert.Contains("2 jours sur 30 sans trou de collecte, jour en cours compris.", month);
+        // Un repère par semaine, finissant aujourd'hui : cinq dates de 35 px tiennent sans se chevaucher sur 320 px (vu dans le lab).
+        Assert.Contains("0 05/11 12/11 19/11 26/11 03/12 Jour complet", month);
     }
 
     [Fact]
@@ -360,7 +364,8 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
 
     /// <summary>
     /// Premières minutes de collecte (trouvé dans le lab) : le trou qui précède le premier relevé touche la seule tranche relevée,
-    /// la page ne parle pas de relevés interrompus ; une fois deux tranches relevées, la couverture n'est pas arrondie à « 0 % ».
+    /// la page ne parle pas de relevés interrompus ; le pic d'une tranche en cours est daté jusqu'à maintenant, sans se dire sur 5 min ;
+    /// une fois deux tranches relevées, la couverture n'est pas arrondie à « 0 % ».
     /// </summary>
     [Fact]
     public async Task The_first_minutes_of_collection_are_neither_interrupted_nor_at_zero_percent()
@@ -375,6 +380,9 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         Assert.Contains("Énergie mesurée, partielle 0,008 kWh 24 dernières heures", page);
         Assert.Contains(NoCurve, page);
         Assert.DoesNotContain("role=\"img\"", await (await admin.GetAsync("/energy", Ct)).TextAsync());
+
+        clock.Now = At(3, 11, 53);
+        Assert.Contains("Pic 120 W moyenne de 11:50 à 11:53", await TextAsync(admin, "/energy"));
 
         clock.Now = At(3, 12, 0);
         Assert.Contains("Puissance relevée sur moins de 1 % des 24 dernières heures.", await TextAsync(admin, "/energy"));

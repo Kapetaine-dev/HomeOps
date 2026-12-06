@@ -124,6 +124,10 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-095 | 0.4.0 | Revue | Défaut mineur (P3) | Jour à relevés sans énergie attribuable affiché « pas de relevé » au lieu de non mesuré (§11.4) ; part du total rattachée à aucun jour non expliquée | — | #20 (`aeec426`) |
 | ANO-096 | 0.4.0 | Revue | Défaut mineur (P3) | Contraste forcé : barre partielle affichée pleine (ordre des règles) et pastilles de légende invisibles | — | #20 (`aeec426`) |
 | ANO-097 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : tracé SVG non vérifié (trous tracés à zéro et parts estimées absentes non détectés), assertion redondante ; références de la spec fausses dans trois commentaires | — | #20 (`aeec426`) |
+| ANO-098 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Axe des jours sur écran étroit : sur 30 jours, dates calées sur le bord gauche de colonnes de 8 px (décalées d'un jour et demi), chevauchées à 320 px, la dernière hors de la carte ; sur 7 jours, « mar.mer. » accolés à 320 px | — | #20 (`PENDING`) |
+| ANO-099 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Pic d'une tranche en cours présenté « moyenne sur 5 min, de 00:00 à 00:02 » | — | #20 (`PENDING`) |
+| ANO-100 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Tranche relevée isolée entre deux trous invisible sur mobile : segment de 0,7 px sans extrémités | — | #20 (`PENDING`) |
+| ANO-101 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes : continuité de l'intervalle qui enjambe un relevé en échec (ARB-R41, avant commit), preuve de lisibilité mobile rangée sous REC23, REC25 absent du suivi, registre des arbitrages hors ordre (ARB-R40 avant ARB-R39) | — | #20 (`PENDING`) |
 
 ## Fiches détaillées
 

@@ -40,7 +40,7 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   - `GET /api/energy` (période, source facultative) : puissance, énergie, coût et qualité, 289 points ou 30 jours au plus,
     erreurs en Problem Details ; aucune route de commande de la prise.
 
-**Correctifs** (trouvés par la revue indépendante et les tests, avant fusion) : ANO-071 à ANO-097.
+**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-101.
 
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 

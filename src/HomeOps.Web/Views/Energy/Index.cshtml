@@ -76,7 +76,7 @@ else
             <div>
                 <dt>Pic</dt>
                 <dd>@Ui.Watts(peak) <span class="unit">W</span></dd>
-                <dd class="stat-sub">moyenne sur 5 min, @Model.Span(point.At, point.At + Periods.CurveStep)</dd>
+                <dd class="stat-sub">moyenne @Model.Span(point.At, point.At + Periods.CurveStep)</dd>
             </div>
         }
         @if (Model.Highest is { Energy.Kwh: { } highest } day)

@@ -102,11 +102,11 @@ public sealed record EnergyPage(EnergyRange Range, Guid? Requested, EnergySummar
             $"Consommation par jour sur les {Range.Label}, de 0 à {Ui.Kwh(Scale)} kWh : jour le plus élevé {Ui.Kwh(Highest!.Energy.Kwh!.Value)} kWh, {missing}.");
     }
 
-    /// <summary>Repères de l'axe horizontal : toutes les 6 h, ou chaque jour (un sur cinq sur 30 jours).</summary>
+    /// <summary>Repères de l'axe horizontal, lisibles sur 320 px : toutes les 6 h, chaque jour abrégé sans point, un par semaine sur 30 jours.</summary>
     public IReadOnlyList<string> Ticks => Hours is { } hours
         ? [.. Enumerable.Range(0, 5).Select(k => (hours.Curve[0].At + TimeSpan.FromHours(6 * k)).Local(Zone, "HH:mm"))]
-        : [.. Days!.Days.Select((d, i) => Days.Days.Count <= 7 ? d.Date.ToString("ddd", Ui.French)
-            : (Days.Days.Count - 1 - i) % 5 == 0 ? d.Date.ToString("dd/MM", Ui.French) : "")];
+        : [.. Days!.Days.Select((d, i) => Days.Days.Count <= 7 ? d.Date.ToString("ddd", Ui.French).TrimEnd('.')
+            : (Days.Days.Count - 1 - i) % 7 == 0 ? d.Date.ToString("dd/MM", Ui.French) : "")];
 
     public string Coverage => Hours is { } hours
         ? $"Puissance relevée sur {(hours.PowerCoverage is > 0 and < 0.01 ? "moins de 1" : (int)(hours.PowerCoverage * 100))} % des {Range.Label}."
