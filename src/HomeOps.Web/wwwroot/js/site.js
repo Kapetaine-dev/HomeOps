@@ -51,3 +51,84 @@ if (tracked) {
     };
     setTimeout(poll, 2000);
 }
+
+// Actualisation automatique de la synthèse (REQ-ACC06, REQ-U03, REQ-ECO02) : un seul appel groupé, rendu par le serveur,
+// suspendu en pause ou onglet masqué et relancé aussitôt au retour. La synthèse reçue est fusionnée en place : seuls les
+// textes, attributs et blocs changés sont touchés, les autres nœuds gardent leur identité, donc le focus et la sélection ;
+// une session expirée ou révoquée recharge la page, qui mène à la connexion ou à l'activation.
+const region = document.querySelector('[data-refresh]');
+const bar = document.querySelector('.refresh');
+if (region && bar) {
+    const state = bar.querySelector('.refresh-state');
+    const news = bar.querySelector('[data-refresh-news]');
+    const every = Number(region.dataset.every) * 1000;
+    let paused = false, timer = 0, turn = 0;
+    const show = (text, failed = false) => {
+        if (state.textContent !== text) state.textContent = text;
+        bar.toggleAttribute('data-failed', failed);
+    };
+    const plan = () => {
+        clearTimeout(timer);
+        if (!paused && !document.hidden) timer = setTimeout(refresh, every);
+    };
+    const keyOf = element => element.id ? `#${CSS.escape(element.id)}`
+        : element.hasAttribute('href') ? `[href="${CSS.escape(element.getAttribute('href'))}"]` : null;
+    const merge = (old, fresh) => {
+        const before = [...old.childNodes], after = [...fresh.childNodes];
+        if (before.length !== after.length) old.replaceChildren(...after);
+        else before.forEach((node, i) => morph(node, after[i]));
+    };
+    const morph = (old, fresh) => {
+        if (old.isEqualNode(fresh)) return;
+        if (old.nodeName !== fresh.nodeName) old.replaceWith(fresh);
+        else if (old.nodeType !== Node.ELEMENT_NODE) old.nodeValue = fresh.nodeValue;
+        else {
+            for (const { name } of [...old.attributes]) if (!fresh.hasAttribute(name)) old.removeAttribute(name);
+            for (const { name, value } of fresh.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+            merge(old, fresh);
+        }
+    };
+    const swap = fresh => {
+        const key = region.contains(document.activeElement) ? keyOf(document.activeElement) : null;
+        merge(region, fresh);
+        // Secours : l'élément actif a disparu avec un bloc remplacé, le focus va à son homologue (même id ou même adresse).
+        if (key && !region.contains(document.activeElement)) region.querySelector(key)?.focus({ preventScroll: true });
+        if (fresh.dataset.announce !== region.dataset.announce) news.textContent = region.dataset.announce = fresh.dataset.announce;
+    };
+    const refresh = async () => {
+        const mine = ++turn;
+        try {
+            const response = await fetch(region.dataset.refresh,
+                { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(every) });
+            if (response.type === 'opaqueredirect' || response.status === 401) {
+                location.reload();
+                return;
+            }
+            const fresh = response.ok
+                && new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-refresh]');
+            if (mine !== turn) return; // pause ou onglet masqué entre-temps : rien n'est remplacé
+            if (!fresh) throw new Error(`HTTP ${response.status}`);
+            swap(fresh);
+            show('Actualisation automatique');
+        } catch {
+            if (mine !== turn) return;
+            show(`Actualisation impossible : nouvel essai dans ${every / 1000} s`, true);
+        }
+        plan();
+    };
+    bar.querySelector('button').addEventListener('click', () => {
+        paused = !paused;
+        turn++;
+        bar.toggleAttribute('data-paused', paused);
+        show(paused ? 'Actualisation en pause' : 'Actualisation automatique');
+        if (paused) clearTimeout(timer);
+        else refresh();
+    });
+    document.addEventListener('visibilitychange', () => {
+        turn++;
+        if (document.hidden) clearTimeout(timer);
+        else if (!paused) refresh();
+    });
+    bar.hidden = false;
+    plan();
+}

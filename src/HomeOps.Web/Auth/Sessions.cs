@@ -43,7 +43,8 @@ public sealed class Sessions(HomeOpsDbContext db, Secrets secrets, TimeProvider 
         });
     }
 
-    public async Task<AuthSession?> FindValidAsync(HttpContext http, PrincipalType type, CancellationToken ct)
+    /// <summary>Session valide ; une activité de l'administrateur repousse son inactivité, pas une actualisation automatique (touch).</summary>
+    public async Task<AuthSession?> FindValidAsync(HttpContext http, PrincipalType type, bool touch, CancellationToken ct)
     {
         if (Hash(http, type) is not { } hash) return null;
         var now = clock.GetUtcNow();
@@ -52,7 +53,7 @@ public sealed class Sessions(HomeOpsDbContext db, Secrets secrets, TimeProvider 
         if (session is null || session.RevokedAt is not null || now >= session.ExpiresAt) return null;
         if (type == PrincipalType.Kiosk && session.CredentialVersion != secrets.KioskVersion()) return null;
 
-        if (type == PrincipalType.Admin && now - session.LastSeenAt >= ActivityWriteInterval)
+        if (touch && type == PrincipalType.Admin && now - session.LastSeenAt >= ActivityWriteInterval)
         {
             var expires = now + AdminIdle < session.AbsoluteExpiresAt ? now + AdminIdle : session.AbsoluteExpiresAt;
             await db.AuthSessions.Where(s => s.IdHash == hash)

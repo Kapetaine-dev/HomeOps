@@ -7,7 +7,8 @@
 #            par la procédure locale, worker arrêté, saisie incomplète refusée sans démarrer de worker ; redémarrage de la
 #            cible exécuté une seule fois et journal conservé (REC17 à REC20) ; prise simulée (REC21, REC22, simulées faute
 #            de prise réelle) : mode simulé affiché, mot de passe refusé puis prise testée hors historique et enregistrée,
-#            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande).
+#            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande) ; kiosque
+#            activé par son secret : synthèse réduite avec l'énergie simulée, sans adresse, administration fermée (REC04).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
 #            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
 #            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
@@ -22,15 +23,16 @@ compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profi
 base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
-jar=$(mktemp)
-trap 'rm -f "$jar"' EXIT
+jar=$(mktemp) kiosk_jar=$(mktemp)
+trap 'rm -f "$jar" "$kiosk_jar"' EXIT
 
 check() {
     if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
 }
 web() { curl -sk --max-time 10 -b "$jar" -c "$jar" "$@"; }
 status() { web -o /dev/null -w '%{http_code}' "$@"; }
-token() { web "$base$1" | sed -n '/__RequestVerificationToken/{s/.*value="\([^"]*\)".*/\1/p;q}'; } # premier jeton de la page
+token() { "${2:-web}" "$base$1" | sed -n '/__RequestVerificationToken/{s/.*value="\([^"]*\)".*/\1/p;q}'; } # premier jeton de la page
+kiosk() { curl -sk --max-time 10 -b "$kiosk_jar" -c "$kiosk_jar" "$@"; } # navigateur du kiosque, distinct de l'administrateur
 ready() {
     compose exec -T web bash -c \
         'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3' | cut -d' ' -f2
@@ -209,6 +211,18 @@ smoke)
     api=$(web "$base/api/energy")
     check "énergie : API, source simulée et énergie mesurée" \
         "$(grep -o '"simulated":[a-z]*' <<< "$api") $(grep -cE '"energy":\{"kwh":[0-9.]+' <<< "$api")" '"simulated":true 1'
+    # Kiosque (REC04 ; REC23, simulée) : session distincte, synthèse réduite calculée par le serveur, adresse du service absente.
+    kiosk_token=$(token /kiosk/activate kiosk)
+    check "kiosque : activation par son secret" "$(kiosk -o /dev/null -w '%{http_code}' \
+        --data-urlencode "KioskSecret@deploy/secrets/kiosk_secret" --data-urlencode "__RequestVerificationToken=$kiosk_token" \
+        "$base/kiosk/activate")" 302
+    check "kiosque : API, service et énergie simulée" "$(kiosk "$base/api/kiosk" | grep -o '"name":"Proxy"\|"simulated":true' | paste -sd' ')" \
+        '"name":"Proxy" "simulated":true'
+    fragment=$(kiosk "$base/kiosk/summary")
+    check "kiosque : synthèse réduite, sans adresse ni lien d'administration" "$(grep -o 'Données simulées' <<< "$fragment" | head -1) \
+$(grep -cE 'localhost|href="/(services|energy|settings)' <<< "$fragment" || true)" "Données simulées 0"
+    check "kiosque : administration fermée" "$(kiosk -o /dev/null -w '%{redirect_url}' "$base/summary")" \
+        "$base/auth/login?returnUrl=%2Fsummary"
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"

@@ -1,0 +1,9 @@
+@* Actualisation automatique de la synthèse (REQ-ACC06, REQ-U03), menée par js/site.js et masquée sans script. L'état n'est
+   annoncé qu'à ses transitions ; l'heure des données est dans la synthèse ; la ligne cachée annonce les changements utiles. *@
+<div class="refresh" hidden>
+    <p class="refresh-state" role="status">Actualisation automatique</p>
+    <button type="button" class="btn btn-quiet btn-sm">
+        <span class="when-running">@Ui.Icon(Ui.Pause, 16)Pause</span><span class="when-paused">@Ui.Icon(Ui.Play, 16)Reprendre</span>
+    </button>
+    <p class="sr-only" role="status" data-refresh-news></p>
+</div>

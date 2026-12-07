@@ -1,0 +1,58 @@
+@model DashboardPage
+@* Synthèse réduite du kiosque (spec §12.1, REQ-U06) : noms, mode, disponibilité, incidents, avertissements, dernière
+   actualisation et énergie ; jamais de notes, d'adresses, de détails Docker, de secrets, de commandes ni de lien vers
+   l'administration. Rendue dans la page puis seule par GET /kiosk/summary (js/site.js). *@
+<div class="refresh-region" data-refresh="/kiosk/summary" data-every="@DashboardPage.RefreshSeconds" data-announce="@Model.Announcement">
+    <partial name="_Lede" />
+    @if (Model.Recovery is not null)
+    {
+        <p class="alert alert-warn">Instance restaurée : courriels et commandes suspendus jusqu’au rapprochement par l’exploitant.</p>
+    }
+    @if (!Model.WorkerAlive)
+    {
+        <p class="alert alert-warn">Collecte interrompue : les états affichés peuvent être périmés.</p>
+    }
+    @if (Model.MailFailing)
+    {
+        <p class="alert alert-warn">Courriels en difficulté : une alerte peut ne pas être partie.</p>
+    }
+    @if (Model.Services.Count == 0)
+    {
+        <section class="card empty" aria-labelledby="vide">
+            @Ui.Icon(Ui.Pulse, 28)
+            <h2 id="vide">Aucun service surveillé</h2>
+            <p>La synthèse s'affichera ici dès qu'un service sera ajouté.</p>
+        </section>
+    }
+    else
+    {
+        <partial name="_Stats" model="Model" />
+        <section aria-labelledby="titre-services" class="stack-sm">
+            <h2 id="titre-services" class="section-title">Services</h2>
+            <ul class="svc-grid">
+                @foreach (var service in Model.Services)
+                {
+                    var status = Model.Statuses[service.Id];
+                    var (initials, tint) = Ui.Tile(service.Name);
+                    <li class="svc-card">
+                        <span class="tile tint-@tint" aria-hidden="true">@initials</span>
+                        <span class="row-name">@service.Name</span>
+                        <partial name="~/Views/Services/_Availability.cshtml" model="(status, service.Mode)" />
+                        <span class="svc-reason">@status.Reason@(status.ObservedAt is { } at ? $" · {Ui.Ago(at, Model.Now)}" : "")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    <section class="card stack" aria-labelledby="titre-energie">
+        <h2 id="titre-energie">Énergie</h2>
+        @if (Model.Energy is null)
+        {
+            <p>Suivi énergétique non configuré.</p>
+        }
+        else
+        {
+            <partial name="_EnergyFacts" model="Model" />
+        }
+    </section>
+</div>

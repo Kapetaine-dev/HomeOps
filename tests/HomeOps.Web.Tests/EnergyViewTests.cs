@@ -16,14 +16,15 @@ namespace HomeOps.Web.Tests;
 public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private const string Plug = "shellypmminig3-84fce63957f0", OldPlug = "shellypmminig3-000000000001";
+    internal const string Plug = "shellypmminig3-84fce63957f0";
+    private const string OldPlug = "shellypmminig3-000000000001";
     private static readonly TimeSpan Step = TimeSpan.FromMinutes(2);
 
     /// <summary>Heure de Paris en décembre (UTC+1), en UTC comme timestamptz l'exige.</summary>
-    private static DateTimeOffset At(int day, int hour, int minute) =>
+    internal static DateTimeOffset At(int day, int hour, int minute) =>
         new DateTimeOffset(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(1)).ToUniversalTime();
 
-    private static readonly DateTimeOffset Now = At(3, 12, 0);
+    internal static readonly DateTimeOffset Now = At(3, 12, 0);
 
     private const string NoCurve = "Pas encore de courbe : aucune tranche de 5 min n’est relevée sans interruption, comme dans les premières minutes de collecte.",
         NoBars = "Pas de graphique : aucune consommation n’a pu être rattachée à un jour précis, les relevés étant trop espacés.";
@@ -37,7 +38,7 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
         return (app, admin);
     }
 
-    private static async Task<Guid> SourceAsync(TestApp app, string identity = Plug, EnergySourceKind kind = EnergySourceKind.Real,
+    internal static async Task<Guid> SourceAsync(TestApp app, string identity = Plug, EnergySourceKind kind = EnergySourceKind.Real,
         bool enabled = true, decimal? tariff = 0.25m, DateTimeOffset? configuredAt = null)
     {
         await using var db = app.Db();
@@ -55,7 +56,7 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
     /// Relevés valides toutes les 2 min (collecte continue) sur chaque segment, à puissance constante ; entre deux segments,
     /// un intervalle non continu porte l'énergie du trou, comme l'ingestion (Readings).
     /// </summary>
-    private static async Task SeedAsync(TestApp app, Guid sourceId, decimal powerW, params (DateTimeOffset From, DateTimeOffset To)[] segments)
+    internal static async Task SeedAsync(TestApp app, Guid sourceId, decimal powerW, params (DateTimeOffset From, DateTimeOffset To)[] segments)
     {
         await using var db = app.Db();
         var epoch = new EnergyEpoch { Id = Guid.CreateVersion7(), SourceId = sourceId, StartedAt = segments[0].From, Reason = EpochReason.FirstReference };
@@ -84,7 +85,7 @@ public sealed partial class EnergyViewTests(PostgresFixture pg) : IClassFixture<
     }
 
     /// <summary>Texte visible de la page : balises retirées, espaces réduits.</summary>
-    private static async Task<string> TextAsync(HttpClient admin, string path)
+    internal static async Task<string> TextAsync(HttpClient admin, string path)
     {
         var response = await admin.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

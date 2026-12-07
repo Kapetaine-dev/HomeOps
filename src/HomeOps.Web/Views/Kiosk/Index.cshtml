@@ -1,12 +1,9 @@
+@model DashboardPage
 @{
     ViewData["Title"] = "Kiosque";
 }
-<div class="page-head">
+<div class="page-head with-actions">
     <h1>Kiosque</h1>
-    <p>Disponibilité des services, en lecture seule</p>
+    <partial name="_Refresh" />
 </div>
-<section class="card empty" aria-labelledby="vide">
-    @Ui.Icon(Ui.Pulse, 28)
-    <h2 id="vide">Aucun service surveillé</h2>
-    <p>La synthèse s'affichera ici dès qu'un service sera ajouté.</p>
-</section>
+<partial name="_Summary" model="Model" />

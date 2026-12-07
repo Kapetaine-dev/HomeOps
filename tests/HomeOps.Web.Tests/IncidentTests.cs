@@ -85,7 +85,7 @@ public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFi
 
         Assert.Contains($"/incidents/{incident.Id}?status=active&service={serviceId}", active);
         Assert.Contains("Aucun incident pour ces filtres", resolved);
-        Assert.Contains("1 incident actif", await (await admin.GetAsync("/", Ct)).TextAsync());
+        Assert.Contains("1 service · 1 incident actif", await EnergyViewTests.TextAsync(admin, "/"));
     }
 
     [Fact]

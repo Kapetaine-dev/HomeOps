@@ -33,6 +33,8 @@ public static class Ui
     public const string Alert = "M12 4l9 16H3zM12 10v4M12 17h.01";
     public const string Sliders = "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4";
     public const string Bolt = "M13 3 5 13h6l-1 8 8-10h-6z";
+    public const string Pause = "M9 5v14M15 5v14";
+    public const string Play = "M7 5l12 7-12 7z";
 
     /// <summary>Vignette d'un service (spec §12.5) : initiales et teinte locale déterministe, sans image externe.</summary>
     public static (string Initials, int Tint) Tile(string name)
@@ -73,6 +75,9 @@ public static class Ui
     /// <summary>Date et heure dans le fuseau de l'instance : « 01/12/2026 08:35 ».</summary>
     public static string Local(this DateTimeOffset value, TimeZoneInfo zone, string format = "dd/MM/yyyy HH:mm") =>
         TimeZoneInfo.ConvertTime(value, zone).ToString(format, French);
+
+    /// <summary>Instant UTC de l'attribut datetime de &lt;time&gt; : « 2026-12-03T11:00:15Z ».</summary>
+    public static string Iso(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Âge lisible d'une observation : « à l'instant », « il y a 42 s », « il y a 5 min ».</summary>
     public static string Ago(DateTimeOffset at, DateTimeOffset now) => (now - at) switch
