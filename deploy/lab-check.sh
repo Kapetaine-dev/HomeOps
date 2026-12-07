@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
-#   smoke    lab vierge lancé : santé, en-têtes, initialisation, connexion, sonde TCP exécutée par le worker, courriel de
-#            test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
+#   smoke    lab vierge lancé : santé, en-têtes, PWA, initialisation, connexion, sonde TCP exécutée par le worker, courriel
+#            de test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
 #            routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
 #            exécutés par le worker, protection conservée, levée du verrou d'une issue rendue indéterminée en base (simulée)
 #            par la procédure locale, worker arrêté, saisie incomplète refusée sans démarrer de worker ; redémarrage de la
@@ -64,6 +64,10 @@ health() {
     check "readiness interne (base, schéma, worker)" "$(ready)" 200
     check "santé fermée au proxy" "$(status "$base/health/ready")" 404
     check "en-tête CSP" "$(web -o /dev/null -D - "$base/setup" | grep -ci '^content-security-policy: default-src')" 1
+    # PWA (REQ-U04) : servie par le proxy, sans session.
+    check "PWA : manifeste, service worker et page hors ligne" "$(for p in manifest.webmanifest sw.js offline.html; do
+        curl -sk --max-time 10 -o /dev/null -w '%{http_code} %{content_type};' "$base/$p"; done)" \
+        "200 application/manifest+json;200 text/javascript;200 text/html;"
 }
 access() {
     check "initialisation fermée" "$(status "$base/setup")" 404
