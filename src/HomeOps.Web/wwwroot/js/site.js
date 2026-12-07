@@ -8,8 +8,16 @@ document.querySelectorAll('.reveal').forEach(button => {
     });
 });
 
-// Choix de thème local (avant connexion) : appliqué et mémorisé dans ce navigateur, sans envoi au serveur.
+// Couleur de la barre du navigateur et de l'application installée : le fond du thème affiché (REQ-U08).
 const root = document.documentElement;
+const tint = document.querySelector('meta[name="theme-color"]');
+const paint = () => { if (tint) tint.content = getComputedStyle(root).getPropertyValue('--bg').trim(); };
+paint();
+
+// PWA (REQ-U04, REQ-U05) : le service worker ne garde que la page hors ligne et ses ressources anonymes (sw.js).
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* sans mode hors ligne */ });
+
+// Choix de thème local (avant connexion) : appliqué et mémorisé dans ce navigateur, sans envoi au serveur.
 if (root.dataset.themeScope === 'local') {
     const picks = document.querySelectorAll('[data-theme-pick]');
     const press = () => picks.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === root.dataset.theme)));
@@ -17,6 +25,7 @@ if (root.dataset.themeScope === 'local') {
         root.dataset.theme = button.dataset.themePick;
         try { localStorage.setItem('homeops-theme', button.dataset.themePick); } catch { /* sans mémoire */ }
         press();
+        paint();
     }));
     press();
 }

@@ -134,6 +134,12 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-105 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : « 1 incident actif » satisfait par le seul attribut d'annonce ; absences du kiosque non discriminantes sans incident actif (la synthèse administrateur ne montrait pas non plus la sonde) ; smoke « 0 localhost » vrai par construction dans le JSON | — | #21 (`7d85cb4`) |
 | ANO-106 | 0.4.0 | Revue | Défaut mineur (P3) | État de l'actualisation en 16 px au lieu de 13 px : règle `.page-head p` plus spécifique | — | #21 (`7d85cb4`) |
 | ANO-107 | 0.4.0 | Revue | Défaut mineur (P3) | Commentaire de la période d'actualisation inexact (§16 cité à tort) ; ligne d'en-tête des deux synthèses et extraction du jeton du smoke dupliquées | — | #21 (`7d85cb4`) |
+| ANO-108 | 0.4.0 | Revue | Dégradation (P2) | Page hors ligne : rien ne réessayait, un écran sans personne (kiosque redémarré avant le réseau) restait « injoignable » ; « Réessayer » et la marque menaient à `/`, donc le kiosque à la connexion administrateur, et l'adresse demandée était perdue | — | PRL45 |
+| ANO-109 | 0.4.0 | Revue | Défaut mineur (P3) | Installation du service worker par le cache HTTP du navigateur : une page hors ligne modifiée pouvait être recopiée dans sa version périmée, jamais rafraîchie ensuite | — | PRL45 |
+| ANO-110 | 0.4.0 | Revue | Défaut mineur (P3) | Nom du cache à changer à la main quand la page hors ligne change, sans contrôle : un oubli gardait l'ancienne page indéfiniment | — | PRL45 |
+| ANO-111 | 0.4.0 | Revue | Défaut mineur (P3) | Tests du service worker contournables : une écriture en cache sous un autre nom ou dans la branche des navigations, ou une synchronisation écrite autrement, restait verte | — | PRL45 |
+| ANO-112 | 0.4.0 | Revue | Défaut mineur (P3) | Page hors ligne sans lien d'évitement et animée quel que soit le réglage de mouvement (REQ-ACC07), contrairement à ce qu'affirmait l'échantillon RGAA | — | PRL45 |
+| ANO-113 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes ou incomplètes : installabilité et HTTPS affirmés sans contrôle, acceptation du certificat par Edge non décrite, captures dites relues par un humain, édition de service absente de l'échantillon, critère 3.3 présenté comme ciblé par la spec, écran du kiosque omis du journal des versions, contrôle PWA absent de l'en-tête du smoke | — | PRL45 |
 
 ## Fiches détaillées
 

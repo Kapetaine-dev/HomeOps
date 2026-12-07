@@ -49,8 +49,20 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     connexion ou l'activation quand la session tombe ;
   - l'actualisation automatique ne repousse pas l'inactivité de 30 min de la session administrateur (DEC03), même celle
     d'un kiosque ouvert dans le même navigateur.
+- PWA, mobile et accessibilité (ARB-R45 à ARB-R47) :
+  - manifeste et icônes servis par l'application, sans session ; aucune erreur d'installabilité relevée par Chromium en
+    HTTPS, l'installation sur téléphone restant à vérifier ; la navigation web reste le parcours de référence ; couleur de
+    la barre du navigateur suivant le thème affiché ;
+  - service worker réduit à la page hors ligne et à ses ressources anonymes : aucune réponse authentifiée, commande ni
+    secret en cache ; réseau coupé ou serveur arrêté derrière le proxy, une navigation affiche « HomeOps est injoignable »,
+    qui se recharge seule à l'adresse demandée au retour du serveur, kiosque compris ; aucune action n'est mise en file ni
+    rejouée ;
+  - échantillon RGAA dans les trois thèmes : contrastes, clavier, focus, 320 px, zoom 200 %, formulaires, mouvement réduit,
+    kiosque ([accessibilite.md](Docs/Preuves/accessibilite.md)) ; lecteur d'écran, iPhone et écran du kiosque réels à faire ;
+  - guide d'exploitation : le certificat HTTPS doit être approuvé par chaque appareil, faute de quoi ni page hors ligne ni
+    installation.
 
-**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-107.
+**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-113.
 
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 
