@@ -128,12 +128,12 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-099 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Pic d'une tranche en cours présenté « moyenne sur 5 min, de 00:00 à 00:02 » | — | #20 (`99bd52f`) |
 | ANO-100 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Tranche relevée isolée entre deux trous invisible sur mobile : segment de 0,7 px sans extrémités | — | #20 (`99bd52f`) |
 | ANO-101 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes : continuité de l'intervalle qui enjambe un relevé en échec (ARB-R41, avant commit), preuve de lisibilité mobile rangée sous REC23, REC25 absent du suivi, registre des arbitrages hors ordre (ARB-R40 avant ARB-R39) | — | #20 (`99bd52f`) |
-| ANO-102 | 0.4.0 | Revue | Sécurité (P1) | Kiosque ouvert dans le navigateur de l'administrateur : son actualisation toutes les 15 s repoussait l'inactivité de la session administrateur, qui ne tombait plus qu'à la limite de 12 h (DEC03 contourné) ; fiche ci-dessous | — | PR à ouvrir |
-| ANO-103 | 0.4.0 | Revue | Dégradation (P2) | Vue d'ensemble : les blocs « Services » et énergie, dont l'âge des relevés change à chaque passage, étaient remplacés toutes les 15 s ; le focus remis sur la copie du lien était réannoncé par le lecteur d'écran, la sélection perdue (REQ-U03, §16) | — | PR à ouvrir |
-| ANO-104 | 0.4.0 | Revue | Défaut mineur (P3) | Actualisation sans délai maximal : un proxy qui accepte la connexion sans répondre figeait l'actualisation, toujours affichée « automatique » | — | PR à ouvrir |
-| ANO-105 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : « 1 incident actif » satisfait par le seul attribut d'annonce ; absences du kiosque non discriminantes sans incident actif (la synthèse administrateur ne montrait pas non plus la sonde) ; smoke « 0 localhost » vrai par construction dans le JSON | — | PR à ouvrir |
-| ANO-106 | 0.4.0 | Revue | Défaut mineur (P3) | État de l'actualisation en 16 px au lieu de 13 px : règle `.page-head p` plus spécifique | — | PR à ouvrir |
-| ANO-107 | 0.4.0 | Revue | Défaut mineur (P3) | Commentaire de la période d'actualisation inexact (§16 cité à tort) ; ligne d'en-tête des deux synthèses et extraction du jeton du smoke dupliquées | — | PR à ouvrir |
+| ANO-102 | 0.4.0 | Revue | Sécurité (P1) | Kiosque ouvert dans le navigateur de l'administrateur : son actualisation toutes les 15 s repoussait l'inactivité de la session administrateur, qui ne tombait plus qu'à la limite de 12 h (DEC03 contourné) ; fiche ci-dessous | — | #21 (`7d85cb4`) |
+| ANO-103 | 0.4.0 | Revue | Dégradation (P2) | Vue d'ensemble : les blocs « Services » et énergie, dont l'âge des relevés change à chaque passage, étaient remplacés toutes les 15 s ; le focus remis sur la copie du lien était réannoncé par le lecteur d'écran, la sélection perdue (REQ-U03, §16) | — | #21 (`7d85cb4`) |
+| ANO-104 | 0.4.0 | Revue | Défaut mineur (P3) | Actualisation sans délai maximal : un proxy qui accepte la connexion sans répondre figeait l'actualisation, toujours affichée « automatique » | — | #21 (`7d85cb4`) |
+| ANO-105 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : « 1 incident actif » satisfait par le seul attribut d'annonce ; absences du kiosque non discriminantes sans incident actif (la synthèse administrateur ne montrait pas non plus la sonde) ; smoke « 0 localhost » vrai par construction dans le JSON | — | #21 (`7d85cb4`) |
+| ANO-106 | 0.4.0 | Revue | Défaut mineur (P3) | État de l'actualisation en 16 px au lieu de 13 px : règle `.page-head p` plus spécifique | — | #21 (`7d85cb4`) |
+| ANO-107 | 0.4.0 | Revue | Défaut mineur (P3) | Commentaire de la période d'actualisation inexact (§16 cité à tort) ; ligne d'en-tête des deux synthèses et extraction du jeton du smoke dupliquées | — | #21 (`7d85cb4`) |
 
 ## Fiches détaillées
 
@@ -299,5 +299,5 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | L'authentification par défaut, celle de l'administrateur, s'exécute à chaque requête ; seules les routes marquées `[BackgroundRefresh]` ne comptent pas comme activité, et les routes interrogées du kiosque ne l'étaient pas |
 | Correctif | `[BackgroundRefresh]` sur `GET /kiosk/summary` et `GET /api/kiosk` |
 | Non-régression | `SessionTests.A_kiosk_refreshing_in_the_admin_browser_does_not_extend_the_admin_session`, vérifié en échec sans le correctif (09:50 au lieu de 09:30) |
-| Livraison | PR à ouvrir ; version 0.4.0 |
+| Livraison | PR #21, commit `7d85cb4` ; version 0.4.0 |
 | Statut | Corrigée et vérifiée sur la branche |
