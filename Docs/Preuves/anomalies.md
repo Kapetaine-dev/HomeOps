@@ -140,6 +140,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-111 | 0.4.0 | Revue | Défaut mineur (P3) | Tests du service worker contournables : une écriture en cache sous un autre nom ou dans la branche des navigations, ou une synchronisation écrite autrement, restait verte | — | #22 (`2314541`) |
 | ANO-112 | 0.4.0 | Revue | Défaut mineur (P3) | Page hors ligne sans lien d'évitement et animée quel que soit le réglage de mouvement (REQ-ACC07), contrairement à ce qu'affirmait l'échantillon RGAA | — | #22 (`2314541`) |
 | ANO-113 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes ou incomplètes : installabilité et HTTPS affirmés sans contrôle, acceptation du certificat par Edge non décrite, captures dites relues par un humain, édition de service absente de l'échantillon, critère 3.3 présenté comme ciblé par la spec, écran du kiosque omis du journal des versions, contrôle PWA absent de l'en-tête du smoke | — | #22 (`2314541`) |
+| ANO-114 | 0.4.0 | Relecture | Défaut mineur (P3) | Preuve inexacte : REC25 annonçait cinq fichiers en cache, six depuis l'ajout du script de la page hors ligne (ANO-108) | #22 (`7dc5b2f`) | PRV040 |
 
 ## Fiches détaillées
 

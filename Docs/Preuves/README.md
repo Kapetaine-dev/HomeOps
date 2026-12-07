@@ -44,8 +44,8 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 | Jeu de tests unitaires couvrant une fonctionnalité | P11 | Unitaires : `TargetTests`, `SmtpSettingsTests` ; intégration sur PostgreSQL réel : `ObservationTests` (REC12) | fait ; tests unitaires purs à renforcer |
 | Mesures de sécurité | P12 | Spec §15 ; politique réseau, sessions, CSP, CodeQL, Grype ; fiche ANO-016 ; connecteur Docker (mTLS épinglé, liste, conteneurs HomeOps refusés) | en cours : synthèse OWASP en L5 |
 | Accessibilité | P12 | [accessibilite.md](accessibilite.md) : échantillon RGAA dans les trois thèmes (contrastes, clavier, focus, 320 px, zoom, formulaires, mouvement, kiosque) | en cours : lecteur d'écran et téléphone réels |
-| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md) ; tags et releases GitHub `v0.1.0`, `v0.2.0`, `v0.3.0` | fait |
-| Dernière version fonctionnelle | P10 | `main`, version 0.3.0 | en cours |
+| Historique des versions | P22 | [CHANGELOG.md](../../CHANGELOG.md) ; tags et releases GitHub `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0` | fait |
+| Dernière version fonctionnelle | P10 | `main`, version 0.4.0 | en cours |
 | Cahier de recette | P13 | Spec §20.2 et [recette.md](recette.md) | en cours |
 | Plan de correction des bogues | P13 | [anomalies.md](anomalies.md) | en cours |
 | Manuels de déploiement, d'utilisation, de mise à jour | P14 | README (développement, sauvegarde) ; [guide d'exploitation](../Guide-exploitation.md) (réseau, secrets, sauvegarde, restauration, opérations UNKNOWN, mises à jour) | en cours : guide utilisateur et installation sur le matériel réel en L5 |

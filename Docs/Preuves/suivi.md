@@ -35,19 +35,19 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L4.2 Source et relevés ; spec v1.9 et MPD v1.5 | 2026-12-05 | 2026-12-05 | PR #19 | REC21–REC24 (simulé), REC26 |
 | L4.3 Consultation de l'énergie | 2026-12-06 | 2026-12-07 | PR #20 | REC21, REC23, REC24 (simulé), REC25 (en partie) |
 | L4.4 Kiosque et actualisation | 2026-12-07 | 2026-12-07 | PR #21 | REC03, REC04, REC25 et REC32 (en partie) |
-| L4.5 PWA, mobile, accessibilité | 2026-12-07 | — | PR #22 · version 0.4.0 | REC25, REC32 (en partie) |
+| L4.5 PWA, mobile, accessibilité | 2026-12-07 | 2026-12-07 | PR #22 · **version 0.4.0** | REC25, REC32 (en partie) |
 | L5 Exploitation | — | — | prévu · version 1.0.0 | REC26–REC36 |
 
 ## Indicateurs
 
-| Indicateur | 0.1.0 | 0.2.0 | 0.3.0 | Cible |
-|---|---|---|---|---|
-| Recettes vertes (sur 36) | 4 | 12 | 16 | 36 à la version 1.0.0 |
-| Méthodes de test automatisé | 34 | 110 (147 cas) | 168 (236 cas) | croissance à chaque étape |
-| Pull requests fusionnées avec CI verte (cumul) | 2 sur 2 | 8 sur 8 | 13 sur 13 | 100 % |
-| Exécutions CI en échec sur `main` | 2 (`54082ae`, `d6f9bbd`) | 0 | 0 | 0, garanti par la protection de `main` |
-| Anomalies consignées et corrigées (par version) | 9, présentes sur `main` | 23, toutes avant fusion | 38, toutes avant la version (ANO-060 : limite connue de L3.3, corrigée en L3.4) | corrigées avant fusion |
-| Anomalies P1 ouvertes | 0 | 0 | 0 | 0 |
-| Anomalies en production | — | — | — | aucun déploiement réel à ce jour |
-| Durée de l'exercice de restauration (CI) | 13 s | 13–14 s | 13–14 s, avec rapprochement | RTO 60 min (DEC13) |
-| Vulnérabilités critiques des images | 0 non traitée, 2 exceptions motivées | 0 non traitée, 2 exceptions motivées | 0 non traitée, 2 exceptions motivées (image `connector` comprise) | 0 non traitée (bloquant en CI) ; exceptions dans `.grype.yaml` |
+| Indicateur | 0.1.0 | 0.2.0 | 0.3.0 | 0.4.0 | Cible |
+|---|---|---|---|---|---|
+| Recettes vertes (sur 36) | 4 | 12 | 16 | 17, et 4 sur simulateur | 36 à la version 1.0.0 |
+| Méthodes de test automatisé | 34 | 110 (147 cas) | 168 (236 cas) | 251 (351 cas) | croissance à chaque étape |
+| Pull requests fusionnées avec CI verte (cumul) | 2 sur 2 | 8 sur 8 | 13 sur 13 | 19 sur 19 | 100 % |
+| Exécutions CI en échec sur `main` | 2 (`54082ae`, `d6f9bbd`) | 0 | 0 | 0 | 0, garanti par la protection de `main` |
+| Anomalies consignées et corrigées (par version) | 9, présentes sur `main` | 23, toutes avant fusion | 38, toutes avant la version (ANO-060 : limite connue de L3.3, corrigée en L3.4) | 44 : 43 avant fusion, ANO-114 (preuve de REC25) avec la version | corrigées avant fusion |
+| Anomalies P1 ouvertes | 0 | 0 | 0 | 0 | 0 |
+| Anomalies en production | — | — | — | — | aucun déploiement réel à ce jour |
+| Durée de l'exercice de restauration (CI) | 13 s | 13–14 s | 13–14 s, avec rapprochement | 13–14 s | RTO 60 min (DEC13) |
+| Vulnérabilités critiques des images | 0 non traitée, 2 exceptions motivées | 0 non traitée, 2 exceptions motivées | 0 non traitée, 2 exceptions motivées (image `connector` comprise) | 0 non traitée, 2 exceptions motivées (image `pm1-sim` comprise) | 0 non traitée (bloquant en CI) ; exceptions dans `.grype.yaml` |
