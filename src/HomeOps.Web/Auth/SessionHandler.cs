@@ -17,6 +17,14 @@ public sealed class SessionSchemeOptions : AuthenticationSchemeOptions
     public PrincipalType PrincipalType { get; set; }
 }
 
+/// <summary>
+/// Route d'actualisation automatique (vue d'ensemble, kiosque) : elle ne compte pas comme une activité, même si le navigateur
+/// porte aussi le cookie administrateur, sans quoi un onglet resté ouvert garderait la session administrateur au-delà de
+/// 30 min d'inactivité (DEC03).
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class BackgroundRefreshAttribute : Attribute;
+
 /// <summary>Principal et cookie distincts pour l'administrateur et le kiosque (REQ-A08).</summary>
 public sealed class SessionHandler(IOptionsMonitor<SessionSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, Sessions sessions)
     : AuthenticationHandler<SessionSchemeOptions>(options, logger, encoder)
@@ -25,7 +33,8 @@ public sealed class SessionHandler(IOptionsMonitor<SessionSchemeOptions> options
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var session = await sessions.FindValidAsync(Context, Options.PrincipalType, Context.RequestAborted);
+        var touch = Context.GetEndpoint()?.Metadata.GetMetadata<BackgroundRefreshAttribute>() is null;
+        var session = await sessions.FindValidAsync(Context, Options.PrincipalType, touch, Context.RequestAborted);
         if (session is null) return AuthenticateResult.NoResult();
         Claim[] claims = [new(ClaimTypes.Role, Scheme.Name), new(StartedClaim, session.CreatedAt.ToString("O"))];
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));

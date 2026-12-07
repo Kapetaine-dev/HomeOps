@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Web.Tests;
 
-/// <summary>REC03 : expiration, déconnexion, changement de mot de passe et récupération locale (REQ-A05 à REQ-A07, REQ-A10).</summary>
+/// <summary>
+/// REC03 : expiration, déconnexion, changement de mot de passe et récupération locale (REQ-A05 à REQ-A07, REQ-A10) ; l'actualisation
+/// automatique ne repousse pas l'inactivité (DEC03).
+/// </summary>
 public sealed class SessionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private const string NewPassword = "un tout nouveau mot de passe";
@@ -74,6 +77,52 @@ public sealed class SessionTests(PostgresFixture pg) : IClassFixture<PostgresFix
 
         Assert.Equal("/auth/login?returnUrl=%2F", change.Location());
         Assert.Equal(hash, await db.AdminAccounts.Select(a => a.PasswordHash).SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Automatic_refresh_does_not_extend_the_admin_session()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.Zero));
+        await using var app = await TestApp.CreateAsync(pg, clock: clock);
+        await app.InitializeAsync(app.Browser());
+        var browser = await LoggedInAsync(app);
+        var start = clock.Now;
+        await using var db = app.Db();
+        Task<DateTimeOffset> ExpiresAsync() => db.AuthSessions.AsNoTracking().Select(s => s.ExpiresAt).SingleAsync(Ct);
+
+        clock.Now = start.AddMinutes(20);
+        var poll = await browser.GetAsync("/summary", Ct);
+        Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+        Assert.Equal("no-store", poll.Headers.CacheControl?.ToString());
+        Assert.Contains("<time datetime=\"2026-12-07T09:20:00Z\">", await poll.TextAsync());
+        Assert.Equal(start.AddMinutes(30), await ExpiresAsync());
+
+        var home = await browser.GetAsync("/", Ct);
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+        Assert.Contains("data-refresh=\"/summary\"", await home.TextAsync());
+        Assert.Equal(start.AddMinutes(50), await ExpiresAsync());
+
+        clock.Now = start.AddMinutes(51);
+        Assert.Equal("/auth/login?returnUrl=%2Fsummary", (await browser.GetAsync("/summary", Ct)).Location());
+    }
+
+    [Fact]
+    public async Task A_kiosk_refreshing_in_the_admin_browser_does_not_extend_the_admin_session()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.Zero));
+        await using var app = await TestApp.CreateAsync(pg, clock: clock);
+        await app.InitializeAsync(app.Browser());
+        var browser = await LoggedInAsync(app);
+        Assert.Equal("/kiosk", (await browser.PostFormAsync("/kiosk/activate", new() { ["KioskSecret"] = TestApp.KioskSecret })).Location());
+        var start = clock.Now;
+
+        clock.Now = start.AddMinutes(20);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/kiosk/summary", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/kiosk", Ct)).StatusCode);
+
+        await using var db = app.Db();
+        Assert.Equal(start.AddMinutes(30), await db.AuthSessions.AsNoTracking()
+            .Where(s => s.PrincipalType == PrincipalType.Admin).Select(s => s.ExpiresAt).SingleAsync(Ct));
     }
 
     [Fact]

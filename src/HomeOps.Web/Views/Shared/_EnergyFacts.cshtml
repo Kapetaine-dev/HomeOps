@@ -1,0 +1,31 @@
+@model DashboardPage
+@* Synthèse énergie de la vue d'ensemble et du kiosque (spec §12.1) : qualité, puissance actuelle, énergie du jour, coût
+   estimatif et fraîcheur ; ni adresse ni identité de la prise. *@
+@{
+    var energy = Model.Energy!;
+    var today = Model.EnergyToday!;
+}
+<partial name="_EnergyBadges" model="energy" />
+<dl class="energy-facts">
+    <div>
+        <dt>Puissance actuelle</dt>
+        <dd>@(energy.CurrentW is { } power ? $"{Ui.Watts(power)} W" : "—")</dd>
+    </div>
+    <div>
+        <dt>Aujourd’hui</dt>
+        <dd>@(today.Kwh is { } kwh ? $"{Ui.Kwh(kwh)} kWh{(today.Complete ? "" : ", partiel")}" : "—")</dd>
+    </div>
+    <div>
+        <dt>Coût estimé</dt>
+        @if (energy.TariffEurPerKwh is null)
+        {
+            <dd class="stat-sub">tarif non renseigné</dd>
+        }
+        else
+        {
+            <dd>@(energy.Cost(today.Kwh) is { } cost ? $"≈ {Ui.Euros(cost)} €" : "—")</dd>
+            <dd class="stat-sub">au tarif actuel, hors abonnement</dd>
+        }
+    </div>
+</dl>
+<p class="help">@Ui.Capitalize(energy.Freshness(Model.Now, Model.Zone))</p>

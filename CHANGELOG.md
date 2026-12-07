@@ -39,8 +39,18 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     jamais additionnées ;
   - `GET /api/energy` (période, source facultative) : puissance, énergie, coût et qualité, 289 points ou 30 jours au plus,
     erreurs en Problem Details ; aucune route de commande de la prise.
+- Kiosque et actualisation automatique (ARB-R42) :
+  - kiosque réel : synthèse réduite calculée par le serveur (services avec mode et disponibilité, incidents actifs,
+    avertissements, dernière actualisation, énergie et ses badges), sans notes, adresses, sondes, détails Docker, identité
+    de la prise ni lien vers l'administration ; `GET /api/kiosk` sert la même synthèse en JSON, dates UTC en Z ;
+  - vue d'ensemble et kiosque actualisés toutes les 15 s par un seul fragment HTML rendu par le serveur (`GET /summary`,
+    `GET /kiosk/summary`, jamais mis en cache) : pause, heure de la dernière mise à jour, arrêt onglet masqué et reprise au
+    retour, focus gardé, annonce vocale des seuls changements de comptes et d'avertissements, page rechargée vers la
+    connexion ou l'activation quand la session tombe ;
+  - l'actualisation automatique ne repousse pas l'inactivité de 30 min de la session administrateur (DEC03), même celle
+    d'un kiosque ouvert dans le même navigateur.
 
-**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-101.
+**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-107.
 
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 

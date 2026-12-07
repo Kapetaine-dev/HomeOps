@@ -3,6 +3,7 @@ using HomeOps.Data;
 using HomeOps.Data.Energy;
 using HomeOps.Data.Monitoring;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Web;
 
@@ -87,7 +88,45 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
 /// </summary>
 public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDictionary<Guid, ServiceStatus> Statuses,
     IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone,
-    DateTimeOffset? Recovery, EnergySummary? Energy, EnergyTotal? EnergyToday);
+    DateTimeOffset? Recovery, EnergySummary? Energy, EnergyTotal? EnergyToday)
+{
+    /// <summary>Période de l'actualisation automatique : la synthèse entière est relue en un seul appel groupé (REQ-ECO02).</summary>
+    public const int RefreshSeconds = 15;
+
+    public int Count(Availability availability) => Services.Count(s => Statuses[s.Id].Availability == availability);
+
+    /// <summary>
+    /// Transition utile annoncée au lecteur d'écran quand elle change (§16) : décompte et avertissements, jamais toute la synthèse.
+    /// </summary>
+    public string Announcement => string.Join(" ; ", new[]
+    {
+        $"{Plural(Count(Availability.Available), "disponible")}, {Plural(Count(Availability.Unavailable), "indisponible")}, " +
+        $"{Plural(Count(Availability.Unknown), "inconnu")}",
+        Ui.ActiveIncidents(ActiveIncidents.Count).ToLowerInvariant(),
+        WorkerAlive ? null : "collecte interrompue",
+        MailFailing ? "courriels en difficulté" : null,
+        Recovery is null ? null : "instance en mode de récupération",
+    }.OfType<string>());
+
+    private static string Plural(int count, string word) => $"{count} {word}{(count > 1 ? "s" : "")}";
+
+    /// <summary>Synthèse calculée côté serveur, pour la vue d'ensemble et, réduite, pour le kiosque (REQ-U06).</summary>
+    public static async Task<DashboardPage> LoadAsync(HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var services = await db.Services.AsNoTracking().OrderBy(s => s.NormalizedName).ToListAsync(ct);
+        var incidents = await (
+            from i in db.Incidents.AsNoTracking().Active()
+            join p in db.Probes on i.ProbeId equals p.Id
+            join s in db.Services on p.ServiceId equals s.Id
+            orderby i.OpenedAt descending, i.Id descending
+            select new IncidentRow(i, s.Id, s.Name, p.Name)).ToListAsync(ct);
+        var energy = await db.SummaryAsync(null, now, ct);
+        var today = energy is null ? null : (await db.DaysAsync(energy.Source.Id, 1, now, ct)).Total;
+        return new DashboardPage(services, await db.StatusesAsync([.. services.Select(s => s.Id)], now, ct), incidents,
+            await db.IsAliveAsync(now, ct), await db.IsFailingAsync(now, ct), now, await db.ZoneAsync(ct), await db.RecoverySinceAsync(ct),
+            energy, today);
+    }
+}
 
 /// <summary>Réglages de l'instance modifiables dans l'interface (spec §12.1, REG-01 à REG-03) ; le relais SMTP reste au déploiement.</summary>
 public sealed class SettingsForm

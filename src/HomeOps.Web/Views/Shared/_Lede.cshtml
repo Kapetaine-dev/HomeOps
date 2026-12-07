@@ -1,0 +1,6 @@
+@model DashboardPage
+@* Ligne d'en-tête commune aux synthèses de la vue d'ensemble et du kiosque : comptes et heure des données. *@
+<p class="lede">
+    @Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @Ui.ActiveIncidents(Model.ActiveIncidents.Count)
+    · mis à jour à <time datetime="@Ui.Iso(Model.Now)">@Model.Now.Local(Model.Zone, "HH:mm:ss")</time>
+</p>

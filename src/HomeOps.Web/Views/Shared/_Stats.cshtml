@@ -1,0 +1,7 @@
+@model DashboardPage
+@using HomeOps.Data.Monitoring
+<dl class="stats">
+    <div><dt>Disponibles</dt><dd>@Model.Count(Availability.Available)</dd></div>
+    <div><dt>Indisponibles</dt><dd>@Model.Count(Availability.Unavailable)</dd></div>
+    <div><dt>Inconnus</dt><dd>@Model.Count(Availability.Unknown)</dd></div>
+</dl>
