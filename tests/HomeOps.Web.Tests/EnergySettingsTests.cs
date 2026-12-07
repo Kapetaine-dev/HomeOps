@@ -332,9 +332,12 @@ public sealed class EnergySettingsTests(PostgresFixture pg) : IClassFixture<Post
         await using var _ = app;
 
         var routes = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Select(e => e.RoutePattern.RawText ?? "").ToList();
+            .Select(e => $"{string.Join(",", e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])} {e.RoutePattern.RawText?.TrimStart('/')}")
+            .ToList();
 
-        Assert.Equal(["settings/energy", "settings/energy/test"], routes.Where(r => r.Contains("energy", StringComparison.OrdinalIgnoreCase)).Order());
+        // Seules écritures : les Réglages ; la consultation (L4.3, spec §12.4 et §14.1) est en lecture seule.
+        Assert.Equal(["GET api/energy", "GET energy", "POST settings/energy", "POST settings/energy/test"],
+            routes.Where(r => r.Contains("energy", StringComparison.OrdinalIgnoreCase)).Order());
         Assert.DoesNotContain(routes, r => r.Contains("switch", StringComparison.OrdinalIgnoreCase) || r.Contains("reset", StringComparison.OrdinalIgnoreCase)
             || r.Contains("rpc", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(admin, "/settings/energy/switch", Form(0))).StatusCode);

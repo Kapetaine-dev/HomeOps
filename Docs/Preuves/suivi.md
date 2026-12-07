@@ -33,7 +33,8 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L3.4 Levée d'un UNKNOWN, rapprochement après restauration, guide ; MPD v1.4 | 2026-12-04 | 2026-12-04 | PR #16 · **version 0.3.0** | REC20, REC29 (en partie) |
 | L4.1 Calculs énergétiques | 2026-12-04 | 2026-12-04 | PR #18 | REC22–REC24 (calculs), REC26 (énergie) |
 | L4.2 Source et relevés ; spec v1.9 et MPD v1.5 | 2026-12-05 | 2026-12-05 | PR #19 | REC21–REC24 (simulé), REC26 |
-| L4.3 à L4.5 Consultation, kiosque et actualisation, PWA et accessibilité | — | — | prévu · version 0.4.0 | REC23–REC25, REC32 |
+| L4.3 Consultation de l'énergie | 2026-12-06 | — | PR #20 | REC21, REC23, REC24 (simulé), REC25 (en partie) |
+| L4.4 et L4.5 Kiosque et actualisation, PWA et accessibilité | — | — | prévu · version 0.4.0 | REC25, REC32 |
 | L5 Exploitation | — | — | prévu · version 1.0.0 | REC26–REC36 |
 
 ## Indicateurs

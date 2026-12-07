@@ -32,6 +32,7 @@ public static class Ui
     public const string Back = "M15 18l-6-6 6-6";
     public const string Alert = "M12 4l9 16H3zM12 10v4M12 17h.01";
     public const string Sliders = "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4";
+    public const string Bolt = "M13 3 5 13h6l-1 8 8-10h-6z";
 
     /// <summary>Vignette d'un service (spec §12.5) : initiales et teinte locale déterministe, sans image externe.</summary>
     public static (string Initials, int Tint) Tile(string name)
@@ -43,6 +44,23 @@ public static class Ui
     }
 
     public static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+
+    /// <summary>Puissance en W, une décimale au plus.</summary>
+    public static string Watts(decimal value) => value.ToString("0.#", French);
+
+    /// <summary>Énergie en kWh, trois décimales si nécessaire (spec §11.3).</summary>
+    public static string Kwh(decimal value) => value.ToString("0.###", French);
+
+    /// <summary>Coût estimatif arrondi à deux décimales, à l'affichage seulement (REQ-E08).</summary>
+    public static string Euros(decimal cost) => Tariff.Display(cost).ToString("0.00", French);
+
+    /// <summary>Tarif en €/kWh, quatre décimales au plus.</summary>
+    public static string Rate(decimal eurPerKwh) => eurPerKwh.ToString("0.####", French);
+
+    /// <summary>Jour abrégé : « mer. 02/12 ».</summary>
+    public static string Day(DateOnly day) => day.ToString("ddd dd/MM", French);
+
+    public static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpper(text[0], French) + text[1..];
 
     /// <summary>Période lisible : « 30 s », « 5 min », « 24 h ».</summary>
     public static string Every(int seconds) => seconds switch

@@ -1,0 +1,57 @@
+@model DashboardPage
+@* Carte énergie (spec §12.1) : source des Réglages, puissance actuelle, énergie du jour et coût estimatif. *@
+@{
+    var energy = Model.Energy;
+}
+<section class="card stack" aria-labelledby="titre-carte-energie">
+    <div class="card-head with-actions">
+        <div>
+            <h2 id="titre-carte-energie">Énergie</h2>
+            @if (energy is not null)
+            {
+                <p>@EnergySummary.Describe(energy.Source)</p>
+            }
+        </div>
+        @if (energy is not null)
+        {
+            <a class="btn btn-quiet btn-sm" href="/energy">@Ui.Icon(Ui.Bolt)Voir le détail</a>
+        }
+    </div>
+    @if (energy is null)
+    {
+        <p>Prise non configurée : associez une prise Shelly pour suivre la consommation.</p>
+        <p><a class="btn btn-primary" href="/settings#titre-energie">@Ui.Icon(Ui.Sliders)Configurer la prise</a></p>
+    }
+    else
+    {
+        var today = Model.EnergyToday!;
+        <partial name="_EnergyBadges" model="energy" />
+        <dl class="energy-facts">
+            <div>
+                <dt>Puissance actuelle</dt>
+                <dd>@(energy.CurrentW is { } power ? $"{Ui.Watts(power)} W" : "—")</dd>
+            </div>
+            <div>
+                <dt>Aujourd’hui</dt>
+                <dd>@(today.Kwh is { } kwh ? $"{Ui.Kwh(kwh)} kWh{(today.Complete ? "" : ", partiel")}" : "—")</dd>
+            </div>
+            <div>
+                <dt>Coût estimé</dt>
+                @if (energy.TariffEurPerKwh is null)
+                {
+                    <dd class="stat-sub">tarif non renseigné</dd>
+                }
+                else
+                {
+                    <dd>@(energy.Cost(today.Kwh) is { } cost ? $"≈ {Ui.Euros(cost)} €" : "—")</dd>
+                    <dd class="stat-sub">au tarif actuel, hors abonnement</dd>
+                }
+            </div>
+        </dl>
+        <p class="help">@Ui.Capitalize(energy.Freshness(Model.Now, Model.Zone))</p>
+        @if (!energy.Source.Enabled)
+        {
+            <p><a href="/settings#titre-energie">Réactiver dans les réglages</a></p>
+        }
+    }
+</section>

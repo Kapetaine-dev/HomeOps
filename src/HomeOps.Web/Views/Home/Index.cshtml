@@ -36,6 +36,10 @@ else
         <div><dt>Indisponibles</dt><dd>@count(Availability.Unavailable)</dd></div>
         <div><dt>Inconnus</dt><dd>@count(Availability.Unknown)</dd></div>
     </dl>
+}
+<partial name="_Energy" model="Model" />
+@if (Model.Services.Count > 0)
+{
     <section aria-labelledby="titre-services" class="stack-sm">
         <h2 id="titre-services" class="section-title">Services</h2>
         <ul class="svc-grid">

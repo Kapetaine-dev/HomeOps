@@ -115,6 +115,19 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-086 | 0.4.0 | Revue | Défaut mineur (P3) | Tarif ou puissance maximale non modifiables prise hors ligne : chaque enregistrement exigeait un test | — | #19 (`d3dcb78`) |
 | ANO-087 | 0.4.0 | Revue | Défaut mineur (P3) | Aucune contrainte en base : une source active sans adresse ni puissance maximale restait possible (`ck_energy_source_enabled`) | — | #19 (`d3dcb78`) |
 | ANO-088 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : retrait du mot de passe testé en échec seulement, simulateur sans contrôle du nonce ni de l'algorithme, contrôle du lab toujours vrai (« aucun delta sur un relevé écarté ») | — | #19 (`d3dcb78`) |
+| ANO-089 | 0.4.0 | Relecture, lab, revue | Blocage d'usage (P1) | Détail énergie en erreur 500 quand l'énergie est connue sans aucune tranche ni aucun jour à tracer : premières minutes après l'activation, collecte manquée à minuit (§11.4), prise en échec un relevé sur deux. Total gardé, graphique remplacé par un message | — | #20 (`aeec426`) |
+| ANO-090 | 0.4.0 | Relecture, revue | Défaut mineur (P3) | `GET /api/energy` hors contrat : dates en `+00:00` au lieu de `Z` (§14.2), erreurs sans corps Problem Details ni code métier (§14.3), réponse sans `no-store` | — | #20 (`aeec426`) |
+| ANO-091 | 0.4.0 | Lab | Défaut mineur (P3) | Premières minutes de collecte : le détail 24 h annonçait des relevés « trop interrompus », puis une couverture de « 0 % » à côté d'une courbe | — | #20 (`aeec426`) |
+| ANO-092 | 0.4.0 | Revue | Défaut mineur (P3) | Mesure périmée : le dernier trou finissait dans le futur (« de 11:55 à 12:05 » à 12:02) | — | #20 (`aeec426`) |
+| ANO-093 | 0.4.0 | Revue | Défaut mineur (P3) | Source tout juste désactivée : « Collecte désactivée » et une puissance actuelle affichées ensemble pendant 125 s au plus | — | #20 (`aeec426`) |
+| ANO-094 | 0.4.0 | Revue | Défaut mineur (P3) | Détail 24 h sans alternative tabulaire (REQ-ACC05) : « Valeurs du graphique » ne listait que les trous | — | #20 (`aeec426`) |
+| ANO-095 | 0.4.0 | Revue | Défaut mineur (P3) | Jour à relevés sans énergie attribuable affiché « pas de relevé » au lieu de non mesuré (§11.4) ; part du total rattachée à aucun jour non expliquée | — | #20 (`aeec426`) |
+| ANO-096 | 0.4.0 | Revue | Défaut mineur (P3) | Contraste forcé : barre partielle affichée pleine (ordre des règles) et pastilles de légende invisibles | — | #20 (`aeec426`) |
+| ANO-097 | 0.4.0 | Revue | Défaut mineur (P3) | Tests en deçà : tracé SVG non vérifié (trous tracés à zéro et parts estimées absentes non détectés), assertion redondante ; références de la spec fausses dans trois commentaires | — | #20 (`aeec426`) |
+| ANO-098 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Axe des jours sur écran étroit : sur 30 jours, dates calées sur le bord gauche de colonnes de 8 px (décalées d'un jour et demi), chevauchées à 320 px, la dernière hors de la carte ; sur 7 jours, « mar.mer. » accolés à 320 px | — | #20 (`99bd52f`) |
+| ANO-099 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Pic d'une tranche en cours présenté « moyenne sur 5 min, de 00:00 à 00:02 » | — | #20 (`99bd52f`) |
+| ANO-100 | 0.4.0 | Navigateur (vérification visuelle) | Défaut mineur (P3) | Tranche relevée isolée entre deux trous invisible sur mobile : segment de 0,7 px sans extrémités | — | #20 (`99bd52f`) |
+| ANO-101 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes : continuité de l'intervalle qui enjambe un relevé en échec (ARB-R41, avant commit), preuve de lisibilité mobile rangée sous REC23, REC25 absent du suivi, registre des arbitrages hors ordre (ARB-R40 avant ARB-R39) | — | #20 (`99bd52f`) |
 
 ## Fiches détaillées
 

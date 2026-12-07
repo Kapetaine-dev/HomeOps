@@ -1,0 +1,175 @@
+@model EnergyPage
+@using HomeOps.Data.Energy
+@{
+    ViewData["Title"] = "Énergie";
+    var summary = Model.Summary;
+}
+@if (summary is null)
+{
+    <div class="page-head">
+        <h1>Énergie</h1>
+        <p>Puissance, consommation et coût estimatif d’une prise connectée</p>
+    </div>
+    <section class="card empty" aria-labelledby="vide">
+        @Ui.Icon(Ui.Bolt, 28)
+        <h2 id="vide">Suivi énergétique non configuré</h2>
+        <p>Associez une prise Shelly dans les réglages pour suivre la puissance, l’énergie et le coût estimé.</p>
+        <a class="btn btn-primary" href="/settings#titre-energie">@Ui.Icon(Ui.Sliders)Configurer la prise</a>
+    </section>
+}
+else
+{
+    var total = Model.Total!;
+    <div class="page-head with-actions">
+        <div>
+            <h1>Énergie</h1>
+            <p>@EnergySummary.Describe(summary.Source)</p>
+        </div>
+        <nav class="pills" aria-label="Période">
+            @foreach (var range in EnergyRange.All)
+            {
+                <a aria-current="@(range == Model.Range ? "page" : null)" href="@Model.Link(range)">@range.Short</a>
+            }
+        </nav>
+    </div>
+    <partial name="_EnergyBadges" model="summary" />
+    <dl class="stats">
+        <div>
+            <dt>@(total.Complete ? "Énergie consommée" : "Énergie mesurée, partielle")</dt>
+            @if (total.Kwh is { } kwh)
+            {
+                <dd>@Ui.Kwh(kwh) <span class="unit">kWh</span></dd>
+            }
+            else
+            {
+                <dd>—</dd>
+            }
+            <dd class="stat-sub">@Model.Range.Label</dd>
+            @if (total.HasEstimate)
+            {
+                <dd class="stat-sub">dont @Ui.Kwh(total.EstimatedKwh) kWh répartis par estimation</dd>
+            }
+            @if (Model.Unattributed is > 0 and var unattributed)
+            {
+                <dd class="stat-sub">dont @Ui.Kwh(unattributed) kWh à cheval sur minuit, sans jour attribué</dd>
+            }
+        </div>
+        <div>
+            <dt>Coût estimé</dt>
+            <dd>@(summary.Cost(total.Kwh) is { } cost ? $"≈ {Ui.Euros(cost)} €" : "—")</dd>
+            <dd class="stat-sub">@(summary.TariffEurPerKwh is { } rate ? $"au tarif actuel de {Ui.Rate(rate)} €/kWh, hors abonnement" : "tarif non renseigné")</dd>
+        </div>
+        <div>
+            <dt>Puissance actuelle</dt>
+            @if (summary.CurrentW is { } power)
+            {
+                <dd>@Ui.Watts(power) <span class="unit">W</span></dd>
+            }
+            else
+            {
+                <dd>—</dd>
+            }
+            <dd class="stat-sub">@summary.Freshness(Model.Now, Model.Zone)</dd>
+        </div>
+        @if (Model.Peak is { PowerW: { } peak } point)
+        {
+            <div>
+                <dt>Pic</dt>
+                <dd>@Ui.Watts(peak) <span class="unit">W</span></dd>
+                <dd class="stat-sub">moyenne @Model.Span(point.At, point.At + Periods.CurveStep)</dd>
+            </div>
+        }
+        @if (Model.Highest is { Energy.Kwh: { } highest } day)
+        {
+            <div>
+                <dt>Jour le plus élevé</dt>
+                <dd>@Ui.Kwh(highest) <span class="unit">kWh</span></dd>
+                <dd class="stat-sub">@Ui.Day(day.Date)</dd>
+            </div>
+        }
+    </dl>
+    @if (Model.Empty)
+    {
+        <p class="card empty">Aucune donnée sur cette période : l’historique est conservé 30 jours.</p>
+    }
+    else if (!Model.Drawable)
+    {
+        <p class="card empty">@Model.NoChart</p>
+    }
+    else
+    {
+        <section class="card stack" aria-labelledby="titre-graphique">
+            <h2 id="titre-graphique">@(Model.Hours is null ? "Consommation par jour" : "Puissance moyenne par tranche de 5 min")</h2>
+            <div class="chart">
+                <div class="chart-y" aria-hidden="true">
+                    <span>@Model.Format(Model.Scale) @Model.Unit</span><span>@Model.Format(Model.Scale / 2)</span><span>0</span>
+                </div>
+                <div class="chart-plot">@Model.Chart()</div>
+                <div class="chart-x@(Model.Hours is null ? " chart-days" : "")" aria-hidden="true">
+                    @foreach (var tick in Model.Ticks)
+                    {
+                        <span>@tick</span>
+                    }
+                </div>
+            </div>
+            <ul class="legend">
+                @if (Model.Hours is null)
+                {
+                    <li><span class="swatch swatch-bar"></span>Jour complet</li>
+                    <li><span class="swatch swatch-partial"></span>Jour partiel</li>
+                    <li><span class="swatch swatch-estimated"></span>Part répartie par estimation</li>
+                }
+                else
+                {
+                    <li><span class="swatch swatch-line"></span>Puissance moyenne</li>
+                }
+                <li><span class="swatch swatch-gap"></span>@(Model.Hours is null ? "Non mesuré" : "Sans relevé")</li>
+            </ul>
+            <p class="help">@Model.Coverage</p>
+            <details class="values">
+                <summary>Valeurs du graphique</summary>
+                @if (Model.Days is { } days)
+                {
+                    <table>
+                        <thead><tr><th scope="col">Jour</th><th scope="col">Énergie</th><th scope="col">État</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in days.Days)
+                            {
+                                <tr>
+                                    <th scope="row">@Ui.Day(row.Date)</th>
+                                    <td>@(row.Energy.Kwh is { } value ? $"{Ui.Kwh(value)} kWh" : "—")</td>
+                                    <td>@EnergyPage.State(row)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table>
+                        <thead><tr><th scope="col">Tranche</th><th scope="col">Puissance moyenne</th></tr></thead>
+                        <tbody>
+                            @foreach (var (slot, value) in Model.Rows())
+                            {
+                                <tr><th scope="row">@slot</th><td>@value</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </details>
+        </section>
+    }
+    <p class="help">Coût estimatif au tarif actuel, hors abonnement et taxes fixes : il ne remplace pas la facture. Une période sans relevé reste vide, jamais comptée à zéro.</p>
+    @if (Model.Others.Count > 0)
+    {
+        <section aria-labelledby="titre-sources" class="stack-sm">
+            <h2 id="titre-sources" class="section-title">Autres sources</h2>
+            <ul class="list sources">
+                @foreach (var other in Model.Others)
+                {
+                    <li><a class="row" href="@Model.Link(Model.Range, other.Id)"><span class="row-name">@EnergySummary.Describe(other)</span></a></li>
+                }
+            </ul>
+        </section>
+    }
+}
