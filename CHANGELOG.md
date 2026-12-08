@@ -13,6 +13,19 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   (REC25, REC32, ARB-R48) : fermé au réseau par défaut ; `HOMEOPS_LAB_ADDRESS`, adresse IP du poste, le publie sur
   cette seule adresse avec un certificat pour elle, servi aussi sans SNI ; autorité du lab servie sur `/lab-ca.crt`,
   vérifiée par le smoke test ; procédure, pare-feu et retrait de l'autorité dans le guide d'exploitation, §2 (#24).
+- Accès distant par Tailscale (L5.1, REC25, ARB-R50 et ARB-R51) :
+  - conteneur `tailscale`, à la demande (profil `vpn`), image figée par digest : nœud du tailnet de l'exploitant,
+    certificat public de son nom, aucun journal envoyé à Tailscale, rien de publié sur l'hôte ni sur Internet ;
+  - le proxy l'écoute sur le seul réseau `vpn` et ne croit `X-Forwarded-For` et `-Proto` que de son adresse ; le Web reçoit
+    une seule adresse, sans en-tête d'identité Tailscale ;
+  - smoke test de l'accès simulé, Funnel absent de la configuration ; image scannée par la CI ;
+  - guide d'exploitation §8 : mise en place, recette depuis l'iPhone, fermeture, PC de la maison (#25).
+
+**Correctifs**
+- App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
+  rechargée seule au retour du réseau ; jamais rejoué. Il laissait l'app sur la page d'erreur du navigateur, sans bouton
+  (ANO-124, ARB-R53, trouvé à la recette sur l'iPhone). Une adresse réservée aux formulaires, lue, mène à l'accueil au lieu
+  d'une page vide (ANO-125). `Referrer-Policy` : `same-origin` (#25).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

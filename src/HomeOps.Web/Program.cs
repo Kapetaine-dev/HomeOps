@@ -110,12 +110,22 @@ app.Use((http, next) =>
     var headers = http.Response.Headers;
     headers.ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
     headers.XContentTypeOptions = "nosniff";
-    headers["Referrer-Policy"] = "no-referrer";
+    // Adresse de la page transmise à HomeOps seul : le service worker y revient après un formulaire envoyé hors réseau.
+    headers["Referrer-Policy"] = "same-origin";
     return next(http);
 });
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 app.UseStaticFiles();
+// Adresse réservée aux formulaires, lue : page réaffichée après un refus puis rechargée, au retour du réseau notamment
+// (ANO-125). L'accueil plutôt qu'une page vide.
+app.UseStatusCodePages(context =>
+{
+    var http = context.HttpContext;
+    if (http.Response.StatusCode == StatusCodes.Status405MethodNotAllowed && HttpMethods.IsGet(http.Request.Method))
+        http.Response.Redirect("/");
+    return Task.CompletedTask;
+});
 app.UseRouting();
 app.Use(async (http, next) =>
 {

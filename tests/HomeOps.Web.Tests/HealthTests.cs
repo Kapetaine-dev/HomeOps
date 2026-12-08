@@ -74,6 +74,7 @@ public sealed class HealthTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Contains("default-src 'self'", csp);
         Assert.Contains("frame-ancestors 'none'", csp);
         Assert.Equal("nosniff", Assert.Single(page.Headers.GetValues("X-Content-Type-Options")));
-        Assert.Equal("no-referrer", Assert.Single(page.Headers.GetValues("Referrer-Policy")));
+        // Adresse de la page envoyée à HomeOps seul, jamais aux autres sites (ARB-R53).
+        Assert.Equal("same-origin", Assert.Single(page.Headers.GetValues("Referrer-Policy")));
     }
 }
