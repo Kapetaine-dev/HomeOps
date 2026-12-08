@@ -39,6 +39,7 @@ deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, connecteur, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
   lab/Caddyfile                       Reverse proxy HTTPS du lab
+  lab/tailscale-serve.json            Accès distant par Tailscale : publication réservée au tailnet
   backup/homeops-backup.sh            Sauvegarde chiffrée et restauration
   new-lab-secrets.ps1                 Génère les secrets, la clé de sauvegarde et les certificats du lab (hors dépôt)
   lab-check.sh                        Smoke test et exercice de restauration du lab
@@ -154,7 +155,7 @@ dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
 Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
-locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone ou autre PC du réseau local : guide d'exploitation, §2 ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
+locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone par Tailscale : guide d'exploitation, §8 ; autre appareil du réseau local : §2 ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
 par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
 
 ```powershell

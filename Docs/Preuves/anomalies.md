@@ -146,6 +146,10 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-117 | Non publié | Revue | Défaut mineur (P3) | Guide : fermeture mêlant la session administrateur (règle de pare-feu) et celle de `docker compose` (variable) ; dans l'une, accès refusé, dans l'autre, variable gardée qui rouvre le lab au prochain `up` | — | #24 (`c00cac0`) |
 | ANO-118 | Non publié | Revue | Défaut mineur (P3) | Preuves incohérentes : REC25 attendait encore le téléphone « via le VPN », l'écart du Wi-Fi annoncé par le guide n'était pas dans la recette, REC32 citée sans mise à jour | — | #24 (`c00cac0`) |
 | ANO-119 | Non publié | Revue | Défaut mineur (P3) | `deploy/lab-check.sh` lancé avec `HOMEOPS_LAB_ADDRESS` encore définie : proxy recréé sur la seule adresse du réseau local, contrôles par la boucle locale en échec | — | #24 (`c00cac0`) |
+| ANO-120 | Non publié | Revue | Défaut mineur (P3) | Accord de l'utilisateur pour télécharger l'image `tailscale/tailscale` non consigné, alors que la CI la tire dès le premier push (règle des téléchargements) | — | — |
+| ANO-121 | Non publié | Revue | Défaut mineur (P3) | Recette depuis l'iPhone (guide §8) incomplète pour REC25 : ni page masquée, ni thème choisi avant connexion (local, sans écriture serveur) distingué du thème persisté de l'administrateur | — | — |
+| ANO-122 | Non publié | Revue | Défaut mineur (P3) | Guide et preuves inexacts : certificat dit `*.ts.net` (Tailscale certifie le seul nom du nœud), smoke dit vérifier toutes les règles de l'accès distant, NordVPN dit sans effet sans essai, `ts_authkey` absente du tableau des secrets alors que le script « crée ceux qui manquent » | — | — |
+| ANO-123 | Non publié | Revue | Défaut mineur (P3) | Smoke : conteneur tailscale démarré, `vpn-check` réclame la même adresse fixe et le premier contrôle échoue sans explication (valeur vide) | — | — |
 
 ## Fiches détaillées
 

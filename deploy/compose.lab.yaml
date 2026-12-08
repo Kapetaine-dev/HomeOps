@@ -15,6 +15,8 @@ x-proxy-subnet: &proxy-subnet 172.30.89.0/24
 x-back-subnet: &back-subnet 172.30.88.0/24
 # Réseau de pilotage : worker et connecteur seulement (spec §3.2).
 x-control-subnet: &control-subnet 172.30.91.0/24
+# Réseau de l'accès distant : conteneur tailscale et proxy seulement (guide, §8).
+x-vpn-subnet: &vpn-subnet 172.30.92.0/24
 
 # Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
 # « cibles » du lab, port 443 et port 80 de la prise (spec §11.2) ; les réseaux de HomeOps restent refusés même si une
@@ -26,6 +28,7 @@ x-targets: &targets
   HomeOps__Targets__Denied__0: *back-subnet
   HomeOps__Targets__Denied__1: *proxy-subnet
   HomeOps__Targets__Denied__2: *control-subnet
+  HomeOps__Targets__Denied__3: *vpn-subnet
 
 # Courriels du lab : relais de capture sans TLS, admis seulement avec HomeOps:Environment=lab (spec §9, §18.3).
 x-mail: &mail
@@ -40,6 +43,13 @@ x-mail: &mail
 # HomeOps:Environment=lab, jamais additionnés aux relevés réels.
 x-energy: &energy
   HomeOps__Energy__Simulated: "true"
+
+# Contrôles de l'accès distant (lab-check.sh) : curl de l'image du proxy sur le réseau vpn, conteneur tailscale arrêté.
+x-vpn-check: &vpn-check
+  image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+  profiles: [ops]
+  labels: { homeops.component: vpn-check }
+  entrypoint: [curl]
 
 x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
@@ -150,8 +160,39 @@ services:
     networks:
       front: {}
       targets: { ipv4_address: 172.30.90.10 } # cible du smoke test : TCP 443
+      vpn: { ipv4_address: 172.30.92.10 } # écoute HTTP 8080 du conteneur tailscale
     depends_on:
       web: { condition: service_healthy }
+
+  # Accès distant par Tailscale (guide, §8), à la demande : profil vpn. Le nœud « homeops-lab » du tailnet termine TLS avec
+  # le certificat public de son nom et transmet au proxy, sans port publié sur l'hôte ni route vers les réseaux de HomeOps.
+  # Mode réseau en espace utilisateur : aucune capacité. Clé d'authentification lue une seule fois, état gardé dans le
+  # volume, aucun journal envoyé à Tailscale.
+  tailscale:
+    labels: { homeops.component: tailscale }
+    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    profiles: [vpn]
+    environment:
+      TS_HOSTNAME: homeops-lab
+      TS_AUTHKEY: file:/run/secrets/ts_authkey
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_TAILSCALED_EXTRA_ARGS: --no-logs-no-support
+    secrets: [ts_authkey]
+    volumes:
+      - ./lab/tailscale-serve.json:/config/serve.json:ro
+      - tailscale-data:/var/lib/tailscale
+    read_only: true
+    tmpfs: [/tmp, /var/run/tailscale] # socket, et son lien pour la commande tailscale
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      vpn: { ipv4_address: 172.30.92.20 } # seule adresse crue par le proxy
+    depends_on:
+      proxy: { condition: service_started }
 
   # Relais SMTP de capture (spec §18.3) : messages consultables sur http://localhost:58025 et par son API (smoke test).
   # Image figée par digest ; construite par l'action « Build docker images » de axllent/mailpit (provenance vérifiée) ;
@@ -219,6 +260,15 @@ services:
     secrets: [connector_cert, worker_cert, worker_key]
     networks: [control]
 
+  # À l'adresse du conteneur tailscale, seule crue par le proxy ; puis à une autre adresse du même réseau.
+  vpn-check:
+    <<: *vpn-check
+    networks:
+      vpn: { ipv4_address: 172.30.92.20 }
+  vpn-intruder:
+    <<: *vpn-check
+    networks: [vpn]
+
 networks:
   back:
     ipam:
@@ -233,6 +283,9 @@ networks:
   control:
     ipam:
       config: [{ subnet: *control-subnet }]
+  vpn:
+    ipam:
+      config: [{ subnet: *vpn-subnet }]
 
 secrets:
   db_admin_password:
@@ -257,9 +310,13 @@ secrets:
     file: ./secrets/worker_cert
   worker_key:
     file: ./secrets/worker_key
+  # Clé d'authentification Tailscale, créée par l'exploitant (guide, §8) : jamais affichée.
+  ts_authkey:
+    file: ./secrets/ts_authkey
 
 volumes:
   db-data:
   web-keys:
   proxy-data:
   connector-data:
+  tailscale-data:

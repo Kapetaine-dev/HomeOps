@@ -8,7 +8,9 @@
 #            cible exécuté une seule fois et journal conservé (REC17 à REC20) ; prise simulée (REC21, REC22, simulées faute
 #            de prise réelle) : mode simulé affiché, mot de passe refusé puis prise testée hors historique et enregistrée,
 #            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande) ; kiosque
-#            activé par son secret : synthèse réduite avec l'énergie simulée, sans adresse, administration fermée (REC04).
+#            activé par son secret : synthèse réduite avec l'énergie simulée, sans adresse, administration fermée (REC04) ;
+#            accès distant simulé, conteneur tailscale arrêté : Funnel absent, santé fermée, écoute réservée au réseau
+#            vpn, adresse et protocole du client crus du seul conteneur tailscale, dernière adresse seule (REC25).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
 #            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
 #            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
@@ -80,6 +82,37 @@ health() {
         curl -s --ssl-no-revoke --max-time 10 --cacert "$ca" -o /dev/null -w '%{http_code};' "https://$h:8443/manifest.webmanifest"
     done)" "200;200;"
 }
+# Accès distant (guide, §8) : le proxy reçoit le conteneur tailscale en HTTP sur le réseau vpn. Simulé à son adresse
+# (vpn-check), conteneur arrêté, puis à une autre (vpn-intruder). L'adresse du client se lit au limiteur des connexions,
+# 10 par minute et par adresse : 21 essais en moins d'une minute tiennent dans au plus deux fenêtres, dont l'une en compte
+# au moins 11. La chaîne de deux adresses simule un relais qui ajouterait au lieu de remplacer : seule la dernière compte.
+remote() {
+    local host=homeops-lab.exemple.ts.net
+    if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=tailscale)" ]; then
+        echo "ÉCHEC  accès distant : conteneur tailscale démarré, à arrêter (docker compose stop tailscale)"; exit 1
+    fi
+    vpn() { compose run --rm -T "$@"; }
+    logins() { # service, puis X-Forwarded-For de l'essai n (format printf) : limité ou libre
+        local args=() codes i
+        for i in $(seq 21); do
+            # shellcheck disable=SC2059
+            args+=(--next -s -m 10 -o /dev/null -w '%{http_code} ' -X POST -H "Host: $host"
+                -H "X-Forwarded-For: $(printf "$2" "$i")" http://proxy:8080/auth/login)
+        done
+        codes=$(vpn "$1" "${args[@]:1}")
+        [[ $codes == *429* ]] && echo limité || echo libre
+    }
+    hsts() { vpn "$1" -s -m 10 -o /dev/null -D - -H "Host: $host" -H 'X-Forwarded-Proto: https' http://proxy:8080/auth/login |
+        grep -ci '^strict-transport-security' || true; }
+    check "accès distant : Funnel absent de la configuration" "$(grep -c AllowFunnel deploy/lab/tailscale-serve.json || true)" 0
+    check "accès distant : santé fermée" "$(vpn vpn-check -s -m 10 -o /dev/null -w '%{http_code}' http://proxy:8080/health/ready)" 404
+    check "accès distant : écoute fermée aux autres réseaux"         "$(compose exec -T target curl -s -m 5 -o /dev/null -w '%{http_code}' http://proxy:8080/ || echo " $?")" "000 7"
+    check "accès distant : adresse du client crue du conteneur tailscale" "$(logins vpn-check '100.64.1.%d')" libre
+    check "accès distant : limite par client maintenue" "$(logins vpn-check 100.64.2.1)" limité
+    check "accès distant : seule l'adresse ajoutée par le conteneur tailscale compte" "$(logins vpn-check '100.64.4.%d, 100.64.4.1')" limité
+    check "accès distant : adresse forgée ignorée hors du conteneur tailscale" "$(logins vpn-intruder '100.64.3.%d')" limité
+    check "accès distant : protocole cru du seul conteneur tailscale" "$(hsts vpn-check) $(hsts vpn-intruder)" "1 0"
+}
 access() {
     check "initialisation fermée" "$(status "$base/setup")" 404
     check "connexion" "$(status --data-urlencode "Login=Admin" --data-urlencode "Password=$password" \
@@ -94,6 +127,7 @@ smoke)
         --data-urlencode "Password=$password" --data-urlencode "Confirmation=$password" \
         --data-urlencode "__RequestVerificationToken=$(token /setup)" "$base/setup")" 201
     access
+    remote
     service=$(web -o /dev/null -w '%{redirect_url}' --data-urlencode "Name=Proxy" --data-urlencode "Address=https://localhost" \
         --data-urlencode "__RequestVerificationToken=$(token /services/new)" "$base/services" | sed 's#.*/##')
     check "sonde ajoutée" "$(status --data-urlencode "Name=TCP 443" --data-urlencode "Type=Tcp" --data-urlencode "Target=172.30.90.10" \

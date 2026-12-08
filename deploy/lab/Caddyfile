@@ -5,6 +5,21 @@
 	skip_install_trust
 	# Un appareil qui joint le lab par son adresse IP n'envoie pas de SNI : il reçoit le certificat de cette adresse.
 	default_sni {$HOMEOPS_LAB_ADDRESS}
+	# Accès distant (guide, §8) : seul le conteneur tailscale, à son adresse fixe, est cru pour X-Forwarded-For et -Proto.
+	servers 172.30.92.10:8080 {
+		trusted_proxies static 172.30.92.20/32
+		trusted_proxies_strict
+	}
+}
+
+# Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs. Le Web reçoit une seule adresse,
+# celle du client, et aucun en-tête d'identité Tailscale.
+(homeops) {
+	respond /health/* 404
+	reverse_proxy web:8080 {
+		header_up X-Forwarded-For {client_ip}
+		header_up -Tailscale-*
+	}
 }
 
 https://localhost, https://{$HOMEOPS_LAB_ADDRESS} {
@@ -18,7 +33,11 @@ https://localhost, https://{$HOMEOPS_LAB_ADDRESS} {
 			hide *.key
 		}
 	}
-	# Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs.
-	respond /health/* 404
-	reverse_proxy web:8080
+	import homeops
+}
+
+# Accès distant : le conteneur tailscale termine TLS (certificat public du nom du nœud) et transmet ici, sur le seul réseau vpn.
+http://:8080 {
+	bind 172.30.92.10
+	import homeops
 }
