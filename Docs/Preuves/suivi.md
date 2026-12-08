@@ -36,6 +36,7 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L4.3 Consultation de l'énergie | 2026-12-06 | 2026-12-07 | PR #20 | REC21, REC23, REC24 (simulé), REC25 (en partie) |
 | L4.4 Kiosque et actualisation | 2026-12-07 | 2026-12-07 | PR #21 | REC03, REC04, REC25 et REC32 (en partie) |
 | L4.5 PWA, mobile, accessibilité | 2026-12-07 | 2026-12-07 | PR #22 · **version 0.4.0** | REC25, REC32 (en partie) |
+| Lab ouvert au réseau local, pour les essais sur vrais appareils | 2026-12-08 | — | PR #24 | REC25, REC32 (moyens) |
 | L5 Exploitation | — | — | prévu · version 1.0.0 | REC26–REC36 |
 
 ## Indicateurs

@@ -134,16 +134,19 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # Seul point d'entrée des navigateurs : https://localhost:8443.
+  # Seul point d'entrée des navigateurs : https://localhost:8443. HOMEOPS_LAB_ADDRESS, adresse IP du poste, le publie à
+  # la place sur cette seule adresse, certificat compris, pour les appareils du réseau local (guide, §2).
   proxy:
     labels: { homeops.component: proxy }
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     profiles: [app]
+    environment:
+      HOMEOPS_LAB_ADDRESS: ${HOMEOPS_LAB_ADDRESS:-127.0.0.1}
     volumes:
       - ./lab/Caddyfile:/etc/caddy/Caddyfile:ro
       - proxy-data:/data
     ports:
-      - "127.0.0.1:8443:443"
+      - "${HOMEOPS_LAB_ADDRESS:-127.0.0.1}:8443:443"
     networks:
       front: {}
       targets: { ipv4_address: 172.30.90.10 } # cible du smoke test : TCP 443
