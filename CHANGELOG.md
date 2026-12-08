@@ -19,7 +19,7 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   - le proxy l'écoute sur le seul réseau `vpn` et ne croit `X-Forwarded-For` et `-Proto` que de son adresse ; le Web reçoit
     une seule adresse, sans en-tête d'identité Tailscale ;
   - smoke test de l'accès simulé, Funnel absent de la configuration ; image scannée par la CI ;
-  - guide d'exploitation §8 : mise en place, recette depuis l'iPhone, fermeture, PC de la maison.
+  - guide d'exploitation §8 : mise en place, recette depuis l'iPhone, fermeture, PC de la maison (#25).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

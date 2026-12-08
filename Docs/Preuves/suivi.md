@@ -38,7 +38,7 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L4.5 PWA, mobile, accessibilité | 2026-12-07 | 2026-12-07 | PR #22 · **version 0.4.0** | REC25, REC32 (en partie) |
 | Lab ouvert au réseau local, pour les essais sur vrais appareils | 2026-12-08 | 2026-12-08 | PR #24 | REC25, REC32 (moyens) |
 | L5 Exploitation | 2026-12-08 | — | en cours · version 1.0.0 prévue | REC25–REC36 |
-| L5.1 Accès distant par Tailscale | 2026-12-08 | — | en cours | REC25 |
+| L5.1 Accès distant par Tailscale | 2026-12-08 | — | PR #25 (en cours) | REC25 |
 
 ## Indicateurs
 
