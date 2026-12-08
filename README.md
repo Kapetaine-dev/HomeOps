@@ -7,7 +7,7 @@ suivi de consommation électrique via une prise compatible. Une instance par dé
 un seul compte administrateur.
 
 Ce dépôt contient la **conception** du projet (périmètre, spécification, schémas,
-maquettes) et le **code** en cours de réalisation (lots L1 à L3 livrés, version 0.3.0).
+maquettes) et le **code** en cours de réalisation (lots L1 à L4 livrés, version 0.4.0).
 
 ## Structure
 
@@ -117,7 +117,7 @@ Après une restauration, le mode de récupération retient commandes et courriel
 interventions restaurées du journal du connecteur et le lève (`end-recovery`) : une commande restaurée n'est jamais
 renvoyée.
 
-Lot L4 « Énergie et interfaces » en cours. Suivi énergétique facultatif par une prise Shelly à compteur PM1 (spec §11),
+Lot L4 « Énergie et interfaces » terminé (7 décembre 2026, version 0.4.0). Suivi énergétique facultatif par une prise Shelly à compteur PM1 (spec §11),
 réglé dans l'écran Réglages : adresse sur le réseau local, mot de passe de l'utilisateur admin de la prise, tarif unique et
 puissance maximale du matériel. Le worker teste la prise à l'activation et quand son adresse ou son mot de passe change
 (identité et puissance du moment, rien dans l'historique) ; une autre prise ouvre un nouvel historique, et désactiver garde
@@ -127,6 +127,9 @@ l'historique. Il la lit toutes les
 lecture seule et la sauvegarde le restaure avec les clés. L'adresse de la prise et son port 80 doivent être autorisés par
 `HomeOps:Targets`. Mode simulé (`HomeOps:Energy:Simulated=true`, admis seulement avec `HomeOps:Environment=lab`) : sources
 et relevés marqués « simulé », jamais additionnés aux relevés réels ; le lab fournit une prise simulée (`pm1`).
+Consultation de l'énergie sur la vue d'ensemble, dans `/energy` et par `GET /api/energy` ; kiosque réel et vue
+d'ensemble actualisés toutes les 15 s ; PWA (manifeste, icônes) dont le service worker ne garde aucune donnée authentifiée et
+affiche une page hors ligne ; échantillon RGAA dans `Docs/Preuves/accessibilite.md`.
 
 CI à chaque push sur `main`, pull request et chaque lundi : restauration verrouillée, compilation,
 tests, CodeQL, images, SBOM et scan Grype de toutes les images (vulnérabilité critique bloquante),

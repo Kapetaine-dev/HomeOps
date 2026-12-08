@@ -88,6 +88,8 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-05 | Recette sur simulateur faute de prise (ARB-R34) | Accord en séance (« pas de prise pour le moment ! simule ») | REC21 à REC24 signalées « simulé » |
 | 2026-12-05 | L4.2 Source et relevés | Accord en séance, sous condition de CI verte (« Oui, si CI verte ») | PR #19 fusionnée après CI verte |
 | 2026-12-06 | Lancement de L4.3 Consultation | Accord en séance (« Si OK : lance L4.3 ») | L4.3 démarrée |
+| 2026-12-07 | L4.4 Kiosque et actualisation | Accord en séance (« Oui, fusionne #21 ») | PR #21 fusionnée |
+| 2026-12-07 | L4.5 PWA, mobile, accessibilité | Accord en séance (« Oui, fusionne #22 ») | PR #22 fusionnée |
 
 ## Écarts à reporter dans la spécification et le dossier
 

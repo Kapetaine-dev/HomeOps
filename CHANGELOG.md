@@ -8,6 +8,11 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 
 ## [Non publié]
 
+## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
+
+Commit `7dc5b2f` · migration `20261205191523_EnergyCheck` (MPD v1.5, spec v1.9) · recettes REC26, REC21 à REC24 sur
+simulateur, REC25 et REC32 partielles · 251 méthodes de test (351 cas), CI verte.
+
 **Ajouts**
 - Calculs énergétiques, domaine partagé sans interface (`HomeOps.Data.Energy`, ARB-R27 à ARB-R31) :
   - relevés validés : première référence, remise à zéro du compteur sans delta, relevés invalides ou en erreur sans delta, intervalles impossibles écartés ;
@@ -38,7 +43,7 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   - badges « Données simulées », « Mesure périmée », « Collecte désactivée » ; autres sources consultables une à une,
     jamais additionnées ;
   - `GET /api/energy` (période, source facultative) : puissance, énergie, coût et qualité, 289 points ou 30 jours au plus,
-    erreurs en Problem Details ; aucune route de commande de la prise.
+    erreurs en Problem Details ; aucune route de commande de la prise (#20).
 - Kiosque et actualisation automatique (ARB-R42) :
   - kiosque réel : synthèse réduite calculée par le serveur (services avec mode et disponibilité, incidents actifs,
     avertissements, dernière actualisation, énergie et ses badges), sans notes, adresses, sondes, détails Docker, identité
@@ -48,7 +53,7 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     retour, focus gardé, annonce vocale des seuls changements de comptes et d'avertissements, page rechargée vers la
     connexion ou l'activation quand la session tombe ;
   - l'actualisation automatique ne repousse pas l'inactivité de 30 min de la session administrateur (DEC03), même celle
-    d'un kiosque ouvert dans le même navigateur.
+    d'un kiosque ouvert dans le même navigateur (#21).
 - PWA, mobile et accessibilité (ARB-R45 à ARB-R47) :
   - manifeste et icônes servis par l'application, sans session ; aucune erreur d'installabilité relevée par Chromium en
     HTTPS, l'installation sur téléphone restant à vérifier ; la navigation web reste le parcours de référence ; couleur de
@@ -60,9 +65,29 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   - échantillon RGAA dans les trois thèmes : contrastes, clavier, focus, 320 px, zoom 200 %, formulaires, mouvement réduit,
     kiosque ([accessibilite.md](Docs/Preuves/accessibilite.md)) ; lecteur d'écran, iPhone et écran du kiosque réels à faire ;
   - guide d'exploitation : le certificat HTTPS doit être approuvé par chaque appareil, faute de quoi ni page hors ligne ni
-    installation.
+    installation (#22).
 
-**Correctifs** (trouvés par la revue indépendante, les tests et la vérification visuelle, avant fusion) : ANO-071 à ANO-113.
+**Changements**
+- Worker sur l'image aspnet, avec le cadre partagé d'ASP.NET Core au lieu du paquet `Microsoft.Extensions.Hosting`, pour
+  déchiffrer le mot de passe de la prise (ARB-R33, #19).
+
+**Correctifs** (trouvés par les revues indépendantes, les tests et les vérifications visuelles, avant fusion) : ANO-071 à
+ANO-113 (fiches ANO-080 : retour à une prise connue, ANO-081 : mot de passe de la prise, ANO-102 : inactivité contournée
+par le kiosque) ; ANO-114, une preuve inexacte de REC25, est corrigée avec la version.
+
+**Compatibilité** : une migration additive ; le worker monte les clés Data Protection du Web en lecture seule
+(`HomeOps:DataProtectionKeysPath`) ; suivi énergétique facultatif, l'adresse de la prise et son port 80 devant être
+autorisés par `HomeOps:Targets` ; mode simulé (`HomeOps:Energy:Simulated`) admis seulement dans le lab ; certificat HTTPS
+de l'instance à approuver sur chaque appareil pour la PWA (guide d'exploitation, §2).
+
+**Limites** : REC21 à REC24 prouvées sur la prise simulée, recette sur une vraie prise à faire (ARB-R34) ; lecteur
+d'écran, installation sur iPhone via le VPN et écran réel du kiosque à vérifier (REC25 et REC32 partielles) ; une PWA
+installée s'ouvre sur la vue d'ensemble, le kiosque reste un onglet ouvert sur `/kiosk` (ARB-R47).
+
+**Retour arrière** : le Web et le worker 0.3.0 refusent le schéma 0.4.0 (REQ-DEP02) ; revenir à 0.3.0 en restaurant,
+avec ses images, la sauvegarde prise avant la mise à jour (guide d'exploitation, §6). Le service worker de 0.4.0 reste
+actif dans les navigateurs, sans effet sur les pages puisque le réseau passe d'abord, jusqu'à l'effacement des données du
+site (ARB-R47).
 
 ## [0.3.0] — 2026-12-04 — Lot L3 « Pilotage »
 
