@@ -141,11 +141,11 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-112 | 0.4.0 | Revue | Défaut mineur (P3) | Page hors ligne sans lien d'évitement et animée quel que soit le réglage de mouvement (REQ-ACC07), contrairement à ce qu'affirmait l'échantillon RGAA | — | #22 (`2314541`) |
 | ANO-113 | 0.4.0 | Revue | Défaut mineur (P3) | Preuves inexactes ou incomplètes : installabilité et HTTPS affirmés sans contrôle, acceptation du certificat par Edge non décrite, captures dites relues par un humain, édition de service absente de l'échantillon, critère 3.3 présenté comme ciblé par la spec, écran du kiosque omis du journal des versions, contrôle PWA absent de l'en-tête du smoke | — | #22 (`2314541`) |
 | ANO-114 | 0.4.0 | Relecture | Défaut mineur (P3) | Preuve inexacte : REC25 annonçait cinq fichiers en cache, six depuis l'ajout du script de la page hors ligne (ANO-108) | #22 (`7dc5b2f`) | #23 (`4b17b91`) |
-| ANO-115 | Non publié | Test | Défaut mineur (P3) | Contrôle du certificat du lab en échec sous Windows : Schannel, pile TLS du curl de Git Bash, exige une liste de révocation que l'autorité locale ne publie pas (curl, code 60) ; `--ssl-no-revoke`, sans effet avec OpenSSL, et contre-épreuve par une autre autorité refusée | — | #24 |
-| ANO-116 | Non publié | Revue | Sécurité (P1) | Guide : la règle de pare-feu « sous-réseau local, profil privé » présentée comme la limite d'exposition, alors que la règle « Docker Desktop Backend » laisse tout entrer en profil public : lab ouvert à tout le Wi-Fi d'un réseau public | — | #24 |
-| ANO-117 | Non publié | Revue | Défaut mineur (P3) | Guide : fermeture mêlant la session administrateur (règle de pare-feu) et celle de `docker compose` (variable) ; dans l'une, accès refusé, dans l'autre, variable gardée qui rouvre le lab au prochain `up` | — | #24 |
-| ANO-118 | Non publié | Revue | Défaut mineur (P3) | Preuves incohérentes : REC25 attendait encore le téléphone « via le VPN », l'écart du Wi-Fi annoncé par le guide n'était pas dans la recette, REC32 citée sans mise à jour | — | #24 |
-| ANO-119 | Non publié | Revue | Défaut mineur (P3) | `deploy/lab-check.sh` lancé avec `HOMEOPS_LAB_ADDRESS` encore définie : proxy recréé sur la seule adresse du réseau local, contrôles par la boucle locale en échec | — | #24 |
+| ANO-115 | Non publié | Test | Défaut mineur (P3) | Contrôle du certificat du lab en échec sous Windows : Schannel, pile TLS du curl de Git Bash, exige une liste de révocation que l'autorité locale ne publie pas (curl, code 60) ; `--ssl-no-revoke`, sans effet avec OpenSSL, et contre-épreuve par une autre autorité refusée | — | #24 (`c00cac0`) |
+| ANO-116 | Non publié | Revue | Sécurité (P1) | Guide : la règle de pare-feu « sous-réseau local, profil privé » présentée comme la limite d'exposition, alors que la règle « Docker Desktop Backend » laisse tout entrer en profil public : lab ouvert à tout le Wi-Fi d'un réseau public | — | #24 (`c00cac0`) |
+| ANO-117 | Non publié | Revue | Défaut mineur (P3) | Guide : fermeture mêlant la session administrateur (règle de pare-feu) et celle de `docker compose` (variable) ; dans l'une, accès refusé, dans l'autre, variable gardée qui rouvre le lab au prochain `up` | — | #24 (`c00cac0`) |
+| ANO-118 | Non publié | Revue | Défaut mineur (P3) | Preuves incohérentes : REC25 attendait encore le téléphone « via le VPN », l'écart du Wi-Fi annoncé par le guide n'était pas dans la recette, REC32 citée sans mise à jour | — | #24 (`c00cac0`) |
+| ANO-119 | Non publié | Revue | Défaut mineur (P3) | `deploy/lab-check.sh` lancé avec `HOMEOPS_LAB_ADDRESS` encore définie : proxy recréé sur la seule adresse du réseau local, contrôles par la boucle locale en échec | — | #24 (`c00cac0`) |
 
 ## Fiches détaillées
 
@@ -326,5 +326,5 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | L'exposition réelle est l'union des règles d'autorisation : celles de Docker Desktop n'étaient pas comptées ; l'essai par l'interface de WSL ne passait pas par le Wi-Fi |
 | Correctif | Guide, §2 : jamais d'ouverture sur un réseau public, commande qui liste les règles de Docker Desktop, réseau de la maison passé en privé au besoin puis remis ; publication sur la seule adresse du poste, jamais `0.0.0.0` ; ARB-R48 corrigée |
 | Non-régression | Procédure relue ; par défaut le lab reste publié sur la seule boucle locale (smoke test du lab) |
-| Livraison | PR #24 |
+| Livraison | PR #24, commit `c00cac0` |
 | Statut | Corrigée sur la branche |
