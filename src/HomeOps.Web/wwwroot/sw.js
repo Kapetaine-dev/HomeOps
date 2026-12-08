@@ -18,16 +18,20 @@ self.addEventListener('activate', event => {
         .then(() => self.clients.claim()));
 });
 
-// Navigation (GET) : toujours le réseau ; la page hors ligne s'il ne répond pas ou si le proxy ne joint plus le serveur
-// (502, 504) ; les envois de formulaire ne passent pas ici. Ressource gardée : le réseau d'abord, qui rafraîchit la copie ;
-// la copie s'il ne répond pas. Tout le reste : le réseau seul.
+// Navigation : toujours le réseau, sans copie. S'il ne répond pas, ou si le proxy ne joint plus le serveur (502, 504) : page
+// demandée, la page hors ligne à sa place ; formulaire envoyé, jamais rejoué, retour par une lecture (303) à la page de HomeOps
+// qui le portait, à défaut l'accueil, hors ligne à son tour et rechargée seule au retour du réseau. Sinon l'app installée
+// resterait sur la page d'erreur du navigateur, sans bouton pour recharger (ANO-124). Ressource gardée : le réseau d'abord, qui
+// rafraîchit la copie ; la copie s'il ne répond pas. Tout le reste : le réseau seul.
 self.addEventListener('fetch', event => {
     const request = event.request;
-    if (request.method !== 'GET') return;
     if (request.mode === 'navigate') {
-        event.respondWith(fetch(request).then(response => response.status === 502 || response.status === 504 ? offline(response) : response, () => offline()));
+        const back = request.referrer.startsWith(location.origin + '/') ? request.referrer : '/';
+        const failed = request.method === 'GET' ? offline : () => Response.redirect(back, 303);
+        event.respondWith(fetch(request).then(response => response.status === 502 || response.status === 504 ? failed(response) : response, () => failed()));
         return;
     }
+    if (request.method !== 'GET') return;
     const url = new URL(request.url);
     if (url.origin !== location.origin || !kept.includes(url.pathname)) return;
     event.respondWith(fetch(request).then(response => {

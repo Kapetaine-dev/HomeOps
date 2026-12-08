@@ -73,14 +73,37 @@ public sealed class PwaTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var page = await Task.WhenAll(new[] { "/offline.html", "/js/offline.js" }.Select(path => anonymous.GetStringAsync(path, Ct)));
         var print = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(page).ReplaceLineEndings("\n"))))[..8];
         Assert.Contains($"const cache = 'homeops-{print}';", script);
-        // Seules les lectures passent par le service worker ; une navigation n'est jamais copiée ; deux écritures en cache, à
-        // l'installation et pour un fichier gardé reçu en entier ; ni synchronisation différée, ni stockage où attendrait une action.
-        Assert.Contains("if (request.method !== 'GET') return;", script);
-        Assert.Contains("event.respondWith(fetch(request).then(response => response.status === 502 || response.status === 504 ? offline(response) : response, () => offline()));", script);
+        // Une navigation n'est jamais copiée : page hors ligne à la place d'une page demandée ; formulaire envoyé une seule fois,
+        // puis retour par une lecture à la page de HomeOps qui le portait, à défaut l'accueil (ANO-124), avant le filtre des
+        // lectures. Hors navigation, seules les lectures passent par le service worker ; deux écritures en cache, à l'installation
+        // et pour un fichier gardé reçu en entier ; ni synchronisation différée, ni stockage où attendrait une action.
+        Assert.Contains("const back = request.referrer.startsWith(location.origin + '/') ? request.referrer : '/';", script);
+        Assert.Contains("const failed = request.method === 'GET' ? offline : () => Response.redirect(back, 303);", script);
+        Assert.Contains("event.respondWith(fetch(request).then(response => response.status === 502 || response.status === 504 ? failed(response) : response, () => failed()));", script);
+        Assert.Equal(2, Regex.Count(script, @"\bfetch\(")); // navigation et fichier gardé, chacun envoyé une fois : aucun nouvel essai
+        Assert.InRange(script.IndexOf("if (request.mode === 'navigate') {"), 0, script.IndexOf("if (request.method !== 'GET') return;"));
         Assert.Contains("if (url.origin !== location.origin || !kept.includes(url.pathname)) return;", script);
         Assert.Contains("if (response.status === 200 && !response.redirected) {", script);
         Assert.Equal(2, Regex.Count(script, @"\.(put|add|addAll)\("));
         Assert.DoesNotMatch(@"\bsync\b|periodicsync|indexedDB|localStorage|postMessage", script);
+    }
+
+    [Fact]
+    public async Task Reading_a_form_only_address_leads_home()
+    {
+        await using var app = await TestApp.CreateAsync(pg);
+        var browser = app.Browser();
+        await app.InitializeAsync(browser);
+        await TestApp.LoginAsync(browser);
+
+        // Page réaffichée après un refus à l'adresse du formulaire, puis relue, au retour du réseau notamment (ANO-125).
+        foreach (var path in new[] { $"/services/{Guid.NewGuid()}/interventions", "/settings/theme", "/auth/logout" })
+        {
+            var response = await browser.GetAsync(path, Ct);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/", response.Location());
+        }
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await browser.PostAsync("/energy", null, Ct)).StatusCode);
     }
 
     [Fact]
