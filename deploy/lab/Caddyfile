@@ -1,11 +1,23 @@
 # Reverse proxy du lab : HTTPS sur https://localhost:8443 (autorité locale de Caddy),
 # X-Forwarded-For et X-Forwarded-Proto transmis au Web, qui ne les croit que de ce réseau.
+# HOMEOPS_LAB_ADDRESS (127.0.0.1 par défaut) : adresse IP du poste, pour les appareils du réseau local (guide, §2).
 {
 	skip_install_trust
+	# Un appareil qui joint le lab par son adresse IP n'envoie pas de SNI : il reçoit le certificat de cette adresse.
+	default_sni {$HOMEOPS_LAB_ADDRESS}
 }
 
-https://localhost {
+https://localhost, https://{$HOMEOPS_LAB_ADDRESS} {
 	tls internal
+	# Certificat public de l'autorité du lab, à approuver sur chaque appareil de test.
+	handle /lab-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server {
+			hide *.key
+		}
+	}
 	# Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs.
 	respond /health/* 404
 	reverse_proxy web:8080

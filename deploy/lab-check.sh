@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Contrôles du lab à travers le reverse proxy (spec §18.4 et §19.2), compte Admin / SMOKE_PASSWORD (aléatoire par défaut) :
-#   smoke    lab vierge lancé : santé, en-têtes, PWA, initialisation, connexion, sonde TCP exécutée par le worker, courriel
-#            de test reçu par le relais de capture ; connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS,
-#            routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
+#   smoke    lab vierge lancé : santé, en-têtes, PWA, autorité du lab et certificat par nom et par adresse IP,
+#            initialisation, connexion, sonde TCP exécutée par le worker, courriel de test reçu par le relais de capture ;
+#            connecteur Docker : liste, conteneurs de HomeOps refusés, identité mTLS, routes, association depuis le Web vérifiée par le worker, arrêt et démarrage confirmés depuis le Web puis
 #            exécutés par le worker, protection conservée, levée du verrou d'une issue rendue indéterminée en base (simulée)
 #            par la procédure locale, worker arrêté, saisie incomplète refusée sans démarrer de worker ; redémarrage de la
 #            cible exécuté une seule fois et journal conservé (REC17 à REC20) ; prise simulée (REC21, REC22, simulées faute
@@ -17,14 +17,15 @@
 #            jamais redémarrée (REC29, en partie).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé sans l'adresse du réseau local (guide, §2)
 
 # MSYS_NO_PATHCONV : sous Git Bash, les chemins des conteneurs passent tels quels à docker.
 compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
 base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
-jar=$(mktemp) kiosk_jar=$(mktemp)
-trap 'rm -f "$jar" "$kiosk_jar"' EXIT
+jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp)
+trap 'rm -f "$jar" "$kiosk_jar" "$ca"' EXIT
 
 check() {
     if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
@@ -68,6 +69,16 @@ health() {
     check "PWA : manifeste, service worker et page hors ligne" "$(for p in manifest.webmanifest sw.js offline.html; do
         curl -sk --max-time 10 -o /dev/null -w '%{http_code} %{content_type};' "$base/$p"; done)" \
         "200 application/manifest+json;200 text/javascript;200 text/html;"
+    # Appareils du réseau local (guide, §2) : autorité servie, puis certificat approuvé par elle, par le nom et par
+    # l'adresse IP (sans SNI, comme un téléphone qui joint le poste par son adresse). --ssl-no-revoke : Schannel (Windows)
+    # exige une liste de révocation que l'autorité locale ne publie pas ; sans effet ailleurs.
+    check "autorité du lab servie" "$(curl -sk --max-time 10 -o "$ca" -w '%{http_code} %{content_type}' "$base/lab-ca.crt")" \
+        "200 application/x-x509-ca-cert"
+    check "autorité servie identique à celle du proxy" \
+        "$(compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt | cmp -s - "$ca" && echo oui)" oui
+    check "certificat approuvé par l'autorité : nom, puis adresse IP" "$(for h in localhost 127.0.0.1; do
+        curl -s --ssl-no-revoke --max-time 10 --cacert "$ca" -o /dev/null -w '%{http_code};' "https://$h:8443/manifest.webmanifest"
+    done)" "200;200;"
 }
 access() {
     check "initialisation fermée" "$(status "$base/setup")" 404

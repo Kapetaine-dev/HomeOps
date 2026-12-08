@@ -8,6 +8,12 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 
 ## [Non publié]
 
+**Ajouts**
+- Lab ouvert à la demande aux appareils du réseau local (iPhone, autre PC) pour la recette sur vrais appareils
+  (REC25, REC32, ARB-R48) : fermé au réseau par défaut ; `HOMEOPS_LAB_ADDRESS`, adresse IP du poste, le publie sur
+  cette seule adresse avec un certificat pour elle, servi aussi sans SNI ; autorité du lab servie sur `/lab-ca.crt`,
+  vérifiée par le smoke test ; procédure, pare-feu et retrait de l'autorité dans le guide d'exploitation, §2 (#24).
+
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 
 Commit `7dc5b2f` · migration `20261205191523_EnergyCheck` (MPD v1.5, spec v1.9) · recettes REC26, REC21 à REC24 sur

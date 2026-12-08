@@ -154,7 +154,7 @@ dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 ```
 
 Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
-locale du lab à accepter ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
+locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone ou autre PC du réseau local : guide d'exploitation, §2 ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
 par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
 
 ```powershell
