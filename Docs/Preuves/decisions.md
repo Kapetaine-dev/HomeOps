@@ -95,6 +95,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-08 | Version 0.4.0 | Accord en séance, sous condition de CI verte (« Oui, si CI verte ») | PR #23 fusionnée |
 | 2026-12-08 | Tag `v0.4.0` et release GitHub | Accord en séance (« Oui, tag et release ») | Release 0.4.0 publiée |
 | 2026-12-08 | Lab ouvert aux appareils du réseau local, en Wi-Fi faute de VPN (ARB-R48) | Accord en séance (« pas encore de vpn […] sinon faudra tester via wifi », puis « Oui, prépare-le ») | Lab et guide, PR #24 |
+| 2026-12-08 | Lab ouvert au réseau local : fusion de la PR #24 | Accord en séance, sous condition de CI verte (« Oui, si CI verte ») | PR #24 fusionnée après CI verte |
 
 ## Écarts à reporter dans la spécification et le dossier
 
