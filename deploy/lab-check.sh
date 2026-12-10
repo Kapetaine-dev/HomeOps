@@ -17,6 +17,10 @@
 #            toujours fermée, connexion, prise relue avec le mot de passe restauré ; mode de récupération : rien d'envoyé ni
 #            de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi, cible
 #            jamais redémarrée (REC29, en partie).
+#   migration lab sain après restore, même SMOKE_PASSWORD (REC31) : schéma plus récent que les images (version précédente
+#            relancée après une migration) : readiness en échec, worker inactif, commande refusée, puis rétabli avec le
+#            schéma attendu ; migration en échec (dernière migration rejouée sur une base qui la porte déjà) : Web et
+#            worker non relancés, base intacte, puis version précédente relancée ; historique remis si un contrôle échoue.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé sans l'adresse du réseau local (guide, §2)
@@ -327,8 +331,60 @@ restore)
     check "levée : courriel restauré revérifié puis envoyé" "$(mails)" 1
     check "rapprochement : cible jamais redémarrée" "$(started "$target")" "$target_started"
     ;;
+migration)
+    : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
+    history='migrations."__EFMigrationsHistory"'
+    future=99991231235959_Future
+    last=$(sql "SELECT max(migration_id) FROM $history WHERE migration_id <> '$future'")
+    product=$(sql "SELECT product_version FROM $history WHERE migration_id = '$last'")
+    # Contrôle en échec : historique remis tel qu'avant et pile relancée, le lab reste utilisable.
+    repair() {
+        sql "DELETE FROM $history WHERE migration_id = '$future';
+            INSERT INTO $history VALUES ('$last', '$product') ON CONFLICT DO NOTHING" > /dev/null
+        compose up -d --wait > /dev/null 2>&1
+    }
+    trap 'rc=$?; rm -f "$jar" "$kiosk_jar" "$ca"; [ $rc = 0 ] || repair' EXIT
+    service=$(sql 'SELECT id FROM service LIMIT 1')
+    access
+    # Retour à la version précédente après une migration (REQ-DEP02, REQ-DEP04) : migrate ne connaît pas la migration plus
+    # récente et n'y touche pas, le Web et le worker relancés la refusent.
+    sql "INSERT INTO $history VALUES ('$future', '$product')" > /dev/null
+    compose up -d --wait --force-recreate migrate web worker
+    check "schéma plus récent : migrate sans effet" "$(sql "SELECT count(*) FROM $history WHERE migration_id > '$last'")" 1
+    check "schéma plus récent : readiness en échec" "$(ready)" 503
+    check "schéma plus récent : cause journalisée par le Web" "$(compose logs web | grep -c 'Schéma de base incompatible avec cette version.' | sed 's/^[1-9][0-9]*$/oui/')" oui
+    worker_refuses() { logs=$(compose logs worker); grep -q 'aucun traitement (REQ-DEP02)' <<< "$logs" &&
+        grep -q 'Interventions : schéma de base incompatible' <<< "$logs" && echo oui; }
+    for _ in $(seq 30); do [ "$(worker_refuses)" = oui ] && break; sleep 1; done
+    check "schéma plus récent : heartbeat et interventions suspendus" "$(worker_refuses) $(sql 'SELECT status FROM worker_heartbeat')" "oui STOPPING"
+    check "schéma plus récent : commande refusée" "$(intervene Start "$(uuid)")" 503
+    check "schéma plus récent : aucune commande en file" "$(sql "SELECT count(*) FROM intervention WHERE state = 'QUEUED'")" 0
+    # Schéma de nouveau attendu (en réel : restauration de la sauvegarde d'avant la mise à jour, guide §6 et §9).
+    sql "DELETE FROM $history WHERE migration_id = '$future'" > /dev/null
+    for _ in $(seq 60); do [ "$(ready)" = 200 ] && compose logs worker | grep -q 'Interventions rétabli' && break; sleep 1; done
+    check "schéma attendu : readiness et interventions rétablies" \
+        "$(ready) $(compose logs worker | grep -q 'Interventions rétabli' && echo oui)" "200 oui"
+
+    # Migration en échec (REQ-DEP04), comme une mise à jour : la dernière migration, rejouée, échoue sur la table qu'elle
+    # crée (42P07) après avoir supprimé une contrainte ; les migrations en attente tiennent dans une seule transaction
+    # (EF Core 9 et plus), la suppression est annulée. La preuve suppose qu'une instruction réussisse avant l'échec.
+    dump() { compose exec -T db pg_dump -U postgres -s --restrict-key=homeops homeops | md5sum; }
+    schema=$(dump)
+    sql "DELETE FROM $history WHERE migration_id = '$last'" > /dev/null
+    compose up -d --force-recreate migrate web worker > /dev/null 2>&1 || true
+    check "migration en échec : migrate en erreur sur la table déjà présente" "$(docker inspect -f '{{.State.ExitCode}}' \
+        "$(compose ps -aq migrate)") $(compose logs migrate | grep -c '42P07: relation .* already exists' | sed 's/^[1-9][0-9]*$/oui/')" "1 oui"
+    check "migration en échec : Web et worker non relancés" "$(compose ps -q --status running web worker | wc -l | tr -d ' ')" 0
+    check "migration en échec : schéma intact" "$(dump)" "$schema"
+    check "migration en échec : migration non inscrite" "$(sql "SELECT count(*) FROM $history WHERE migration_id = '$last'")" 0
+    # Retour à l'état d'avant (en réel : la version précédente, sur la base restée intacte).
+    sql "INSERT INTO $history VALUES ('$last', '$product')" > /dev/null
+    compose up -d --wait
+    health
+    access
+    ;;
 *)
-    echo "usage : deploy/lab-check.sh smoke | restore" >&2
+    echo "usage : deploy/lab-check.sh smoke | restore | migration" >&2
     exit 2
     ;;
 esac
