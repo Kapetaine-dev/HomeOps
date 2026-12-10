@@ -25,6 +25,7 @@ unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé san
 compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
 base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
+[ "$project" != homeops ] || { echo "projet homeops réservé au réel (guide, §9)" >&2; exit 1; }
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
 jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp)
 trap 'rm -f "$jar" "$kiosk_jar" "$ca"' EXIT
@@ -104,7 +105,7 @@ remote() {
     }
     hsts() { vpn "$1" -s -m 10 -o /dev/null -D - -H "Host: $host" -H 'X-Forwarded-Proto: https' http://proxy:8080/auth/login |
         grep -ci '^strict-transport-security' || true; }
-    check "accès distant : Funnel absent de la configuration" "$(grep -c AllowFunnel deploy/lab/tailscale-serve.json || true)" 0
+    check "accès distant : Funnel absent de la configuration" "$(grep -c AllowFunnel deploy/proxy/tailscale-serve.json || true)" 0
     check "accès distant : santé fermée" "$(vpn vpn-check -s -m 10 -o /dev/null -w '%{http_code}' http://proxy:8080/health/ready)" 404
     check "accès distant : écoute fermée aux autres réseaux"         "$(compose exec -T target curl -s -m 5 -o /dev/null -w '%{http_code}' http://proxy:8080/ || echo " $?")" "000 7"
     check "accès distant : adresse du client crue du conteneur tailscale" "$(logins vpn-check '100.64.1.%d')" libre

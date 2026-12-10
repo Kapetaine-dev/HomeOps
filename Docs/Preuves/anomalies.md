@@ -153,6 +153,15 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-124 | 0.4.0 | Recette (iPhone) | Dégradation (P2) | App installée sur l'iPhone : formulaire envoyé hors réseau (confirmation d'un redémarrage, Tailscale coupé), page d'erreur de Safari sans bouton pour recharger, app à fermer ; le service worker ne prenait que les navigations en lecture. Aucune commande partie (vérifié en base) | #22 (`7dc5b2f`) | #25 (`c726f83`) |
 | ANO-125 | Non publié | Revue | Dégradation (P2) | Correctif d'ANO-124 : page réaffichée après un refus à l'adresse d'un formulaire réservée au POST (intervention, association Docker, note d'incident, sonde, mot de passe, réglages) ; un formulaire suivant envoyé hors réseau y ramenait, et sa relecture au retour du réseau donnait un 405 sans contenu : app de nouveau bloquée | — | #25 (`c726f83`) |
 | ANO-126 | Non publié | Revue | Défaut mineur (P3) | `PwaTests` restait vert avec le filtre des lectures remonté en tête du service worker (état d'ANO-124) ; référent d'une autre origine suivi ; preuve de REC25 surévaluée (le test lit le service worker, n'envoie aucun formulaire) ; commentaire ambigu | — | #25 (`c726f83`) |
+| ANO-127 | Non publié | Revue | Dégradation (P2) | Guide §9, étape 3 : image de sauvegarde ni construite (profil `ops` absent) ni essayée ; `tag-release.ps1` figeait les images `:lab` du moment, même plus récentes que celles du lab essayé (constaté : Web du lab sur une image antérieure à `homeops-web:lab`). L'image déployée pouvait ne pas être celle essayée (REQ-DEP01) | — | #31 (`1288414`) |
+| ANO-128 | Non publié | Revue | Dégradation (P2) | Réel lancé depuis l'arbre de travail du dépôt : un changement de branche modifiait son fichier Compose et son Caddyfile au démarrage suivant, sans rapport avec ses images figées | — | #31 (`1288414`) |
+| ANO-129 | Non publié | Revue | Sécurité (P1) | Lab (`localhost:8443`) et réel (`localhost:9443`) sous le même nom : le navigateur leur envoie les mêmes cookies `__Host-HomeOps-*`, si bien que le lab, qui fait tourner des branches en essai, reçoit la session du réel ; fiche | — | #31 (`1288414`) |
+| ANO-130 | Non publié | Revue | Intégrité des données (P1) | Guide §9 : `down -v` dit réparable par une sauvegarde, alors que l'archive ne contient ni le journal du connecteur, ni l'état du nœud Tailscale, ni l'autorité locale du proxy ; restauration du §4 écrite pour le seul lab (clé privée sous `deploy/secrets/`) ; fiche | — | #31 (`1288414`) |
+| ANO-131 | Non publié | Revue | Sécurité (P1) | Secrets d'essai du réel, dont la clé privée de sauvegarde sans phrase de passe, gardés par `new-secrets.ps1 -Real` et donc repris par un réel installé dans le même dépôt : clé privée sur l'hôte, à côté des archives ; fiche | — | #31 (`1288414`) |
+| ANO-132 | Non publié | Revue | Intégrité des données (P1) | `HOMEOPS_BACKUP_DIR` exportée dans une session menait aussi les archives du lab sur le disque du réel, où leur rotation effaçait celles du réel ; `COMPOSE_PROJECT_NAME` remplaçait le nom des deux projets, scripts de contrôle compris ; fiche | — | #31 (`1288414`) |
+| ANO-133 | Non publié | Revue | Défaut mineur (P3) | `real-check.sh` : contrôle de la sauvegarde vert sans nom d'archive (`test -s` sur le dossier) | — | #31 (`1288414`) |
+| ANO-134 | Non publié | Revue | Défaut mineur (P3) | `.env.example` : adresse publique d'exemple (`https://homeops.<tailnet>.ts.net`), invalide telle quelle, refusée au démarrage du Web et du worker | — | #31 (`1288414`) |
+| ANO-135 | Non publié | Revue | Dégradation (P2) | Tâche planifiée de sauvegarde muette en échec : `docker` cherché dans le chemin de la tâche, exécution manquée (PC éteint à 3 h) jamais rattrapée, résultat jamais contrôlé | — | #31 (`1288414`) |
 
 ## Fiches détaillées
 
@@ -334,4 +343,64 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | Guide, §2 : jamais d'ouverture sur un réseau public, commande qui liste les règles de Docker Desktop, réseau de la maison passé en privé au besoin puis remis ; publication sur la seule adresse du poste, jamais `0.0.0.0` ; ARB-R48 corrigée |
 | Non-régression | Procédure relue ; par défaut le lab reste publié sur la seule boucle locale (smoke test du lab) |
 | Livraison | PR #24, commit `c00cac0` |
+| Statut | Corrigée sur la branche |
+
+### ANO-129
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Poste Windows 11, Docker Desktop, lab et réel d'essai démarrés côte à côte |
+| Symptôme | Les cookies ne sont pas isolés par port (RFC 6265, §8.5) : `__Host-HomeOps-Admin`, `__Host-HomeOps-Kiosk` et `__Host-HomeOps-Csrf`, posés par `https://localhost:9443` (réel), partent aussi vers `https://localhost:8443` (lab), et inversement. Le lab, qui fait tourner des branches en essai, reçoit la session d'administration du réel ; une connexion à l'un écrase les cookies de l'autre (déconnexion, jeton anti-falsification refusé) |
+| Reproduction | Noms des cookies (`Sessions.cs`, `Program.cs`) ; proxy du réel publié sous le nom `localhost`, comme celui du lab |
+| Qualification | Sécurité (un environnement d'essai reçoit les jetons du réel) ; P1, fusion suspendue |
+| Cause | Le port distinct ne sépare pas les cookies, seul le nom d'hôte le fait |
+| Correctif | Réel servi sous `https://homeops.localhost:9443` (`HOMEOPS_LOCAL_HOST`, Caddyfile commun) : autre hôte, autres cookies. Le nom `localhost` n'a pas de certificat sur le port du réel : la poignée de main TLS échoue. Guide §9, README (ARB-R55) |
+| Non-régression | `deploy/real-check.sh`, en local et en CI : initialisation servie sous `homeops.localhost`, nom `localhost` refusé sur le port du réel |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-130
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Guide d'exploitation, §3, §4 et §9 |
+| Symptôme | Le guide présentait `down -v` sur le réel comme réparable par une sauvegarde. L'archive ne contient que la base, les clés Data Protection et un manifeste : le journal du connecteur (rapprochement après restauration, sinon `JOURNAL_RESET`), l'état du nœud Tailscale et l'autorité locale du proxy seraient perdus. La restauration du §4 montait la clé privée depuis `deploy/secrets/`, chemin du lab, alors que celle du réel reste hors de l'hôte |
+| Reproduction | Contenu de l'archive (`deploy/backup/homeops-backup.sh`) comparé aux volumes du projet `homeops` |
+| Qualification | Intégrité des données (perte non restaurable en suivant le guide) ; P1, fusion suspendue |
+| Cause | Formule reprise du lab, dont ces volumes sont jetables |
+| Correctif | Guide §9 : jamais de `down -v` sur le réel, avec la liste de ce qu'aucune archive ne contient ; restauration propre au réel, qui ne supprime que le volume de la base, clé privée apportée sur un support amovible ; renvoi depuis le §4 |
+| Non-régression | Commandes du guide jouées sur un réel d'essai, avec une clé d'essai sans phrase de passe : sauvegarde, volume de la base supprimé, restauration (mode de récupération posé), pile relancée saine |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-131
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Poste Windows 11, essai local de `deploy/real-check.sh` |
+| Symptôme | L'essai du réel demande une clé de sauvegarde générée sur le poste, sans phrase de passe, dans `deploy/real/secrets/`. `new-secrets.ps1 -Real` gardait tout fichier existant : un réel installé ensuite dans le même dépôt reprenait ces secrets d'essai, dont la clé privée, posée sur l'hôte à côté des archives qu'elle déchiffre |
+| Reproduction | Après l'essai, `deploy/real/secrets/backup_identity` présente ; `new-secrets.ps1 -Real` relancé ne signalait rien |
+| Qualification | Sécurité (confidentialité des sauvegardes, spec §19.2) ; P1, fusion suspendue |
+| Cause | Secrets d'essai et secrets du réel au même endroit, sans détection |
+| Correctif | `new-secrets.ps1 -Real` refuse tant qu'une clé privée de sauvegarde est présente ; le réel tourne depuis un arbre de travail dédié, aux secrets neufs (ANO-128) ; secrets d'essai supprimés du poste |
+| Non-régression | Refus constaté avec la clé d'essai présente ; CI : clé de test générée après `new-secrets.ps1 -Real` |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-132
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Lab et réel sur le même poste, variables de session PowerShell ou Git Bash |
+| Symptôme | Le lab montait `${HOMEOPS_BACKUP_DIR:-./backups}` : la variable exportée dans une session y menait aussi ses archives, sur le disque du réel, et la rotation (sept archives gardées) y effaçait celles du réel. `COMPOSE_PROJECT_NAME`, prioritaire sur `name:`, remplaçait les noms `homeops` et `homeops-lab` : `lab-check.sh restore`, qui supprime conteneurs et volumes, pouvait viser le réel |
+| Reproduction | Volume de `backup` dans `compose.lab.yaml`, rotation de `homeops-backup.sh`, `project=${COMPOSE_PROJECT_NAME:-homeops-lab}` dans `lab-check.sh` |
+| Qualification | Intégrité des données (sauvegardes ou données du réel supprimées) ; P1, fusion suspendue |
+| Cause | Paramètre du réel lu aussi par le lab ; nom de projet laissé à l'environnement |
+| Correctif | Lab : archives toujours dans `deploy/backups` ; `lab-check.sh` refuse le projet `homeops` ; `real-check.sh` ignore les variables Compose de la session ; ligne de session du réel et tâche planifiée fixent le projet `homeops` |
+| Non-régression | `COMPOSE_PROJECT_NAME=homeops bash deploy/lab-check.sh smoke` refusé avant toute action ; `real-check.sh` vert à côté du lab |
+| Livraison | PR #31, commit `1288414` |
 | Statut | Corrigée sur la branche |
