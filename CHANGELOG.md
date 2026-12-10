@@ -51,6 +51,11 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   sondes, la mémoire et le processeur en charge et au repos, avec un verdict par objectif (REQ-PERF01, 02, 04) qui exige
   aussi zéro erreur, des latences tenues et aucune sonde muette (ANO-141 à ANO-144) ; cible
   à latence contrôlée `/delay/{ms}` du simulateur de prise.
+- Migration et retour arrière (L5.4, REC31, ARB-R60) : `deploy/lab-check.sh migration`, joué par la CI après la
+  restauration. Schéma plus récent que les images (version précédente relancée après une migration) : `migrate` sans
+  effet, readiness en échec, heartbeat et interventions suspendus, commande refusée, puis rétablis avec le schéma attendu.
+  Migration en échec : Web, worker et proxy jamais démarrés, schéma intact, puis version précédente relancée. Guide
+  d'exploitation §6 : retour arrière selon le cas, base intacte ou restauration requise (REQ-DEP04).
 
 **Correctifs**
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis

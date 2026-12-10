@@ -17,6 +17,10 @@
 #            toujours fermée, connexion, prise relue avec le mot de passe restauré ; mode de récupération : rien d'envoyé ni
 #            de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi, cible
 #            jamais redémarrée (REC29, en partie).
+#   migration lab sain après restore, même SMOKE_PASSWORD (REC31) : schéma plus récent que les images (version précédente
+#            relancée après une migration) : readiness en échec, worker inactif, commande refusée, puis rétabli avec le
+#            schéma attendu ; migration en échec (dernière migration rejouée sur une base qui la porte déjà) : Web, worker
+#            et proxy jamais démarrés, base intacte, puis version précédente relancée.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé sans l'adresse du réseau local (guide, §2)
@@ -327,8 +331,49 @@ restore)
     check "levée : courriel restauré revérifié puis envoyé" "$(mails)" 1
     check "rapprochement : cible jamais redémarrée" "$(started "$target")" "$target_started"
     ;;
+migration)
+    : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
+    history='migrations."__EFMigrationsHistory"'
+    last=$(sql "SELECT max(migration_id) FROM $history")
+    product=$(sql "SELECT product_version FROM $history WHERE migration_id = '$last'")
+    service=$(sql 'SELECT id FROM service LIMIT 1')
+    access
+    # Retour à la version précédente après une migration (REQ-DEP02, REQ-DEP04) : migrate ne connaît pas la migration plus
+    # récente et n'y touche pas, le Web et le worker relancés la refusent.
+    sql "INSERT INTO $history VALUES ('99991231235959_Future', '$product')" > /dev/null
+    compose up -d --wait --force-recreate migrate web worker
+    check "schéma plus récent : migrate sans effet" "$(sql "SELECT count(*) FROM $history WHERE migration_id > '$last'")" 1
+    check "schéma plus récent : readiness en échec" "$(ready)" 503
+    for _ in $(seq 30); do compose logs worker | grep -q 'Interventions : schéma' && break; sleep 1; done
+    logs=$(compose logs worker)
+    check "schéma plus récent : heartbeat et interventions suspendus" "$(grep -q 'aucun traitement (REQ-DEP02)' <<< "$logs" && \
+        grep -q 'Interventions : schéma de base incompatible' <<< "$logs" && echo oui)" oui
+    check "schéma plus récent : commande refusée" "$(intervene Start "$(uuid)")" 503
+    check "schéma plus récent : aucune commande en file" "$(sql "SELECT count(*) FROM intervention WHERE state = 'QUEUED'")" 0
+    # Schéma de nouveau attendu (en réel : restauration de la sauvegarde d'avant la mise à jour, guide §6 et §9).
+    sql "DELETE FROM $history WHERE migration_id = '99991231235959_Future'" > /dev/null
+    for _ in $(seq 60); do [ "$(ready)" = 200 ] && break; sleep 1; done
+    check "schéma attendu : readiness rétablie" "$(ready)" 200
+
+    # Migration en échec (REQ-DEP03) : la dernière migration, rejouée, échoue sur ses objets déjà présents ; chaque
+    # migration tient dans une transaction, rien n'est appliqué.
+    compose stop proxy web worker
+    dump() { compose exec -T db pg_dump -U postgres -s --restrict-key=homeops homeops | md5sum; }
+    schema=$(dump)
+    sql "DELETE FROM $history WHERE migration_id = '$last'" > /dev/null
+    compose up -d > /dev/null 2>&1 || true
+    check "migration en échec : migrate en erreur" "$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -aq migrate)")" 1
+    check "migration en échec : Web, worker et proxy non démarrés" "$(compose ps -q --status running web worker proxy | wc -l | tr -d ' ')" 0
+    check "migration en échec : schéma intact" "$(dump)" "$schema"
+    check "migration en échec : migration non inscrite" "$(sql "SELECT count(*) FROM $history WHERE migration_id = '$last'")" 0
+    # Retour à l'état d'avant (en réel : la version précédente, sur la base restée intacte).
+    sql "INSERT INTO $history VALUES ('$last', '$product')" > /dev/null
+    compose up -d --wait
+    health
+    access
+    ;;
 *)
-    echo "usage : deploy/lab-check.sh smoke | restore" >&2
+    echo "usage : deploy/lab-check.sh smoke | restore | migration" >&2
     exit 2
     ;;
 esac

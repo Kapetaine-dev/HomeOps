@@ -41,7 +41,8 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L5.1 Accès distant par Tailscale | 2026-12-08 | 2026-12-08 | PR #25 | REC25 (en partie) |
 | L5.2 Déploiement réel | 2026-12-10 | 2026-12-10 | PR #31 | REC31, REC36 (en partie) |
 | L5 Design Organique | 2026-12-10 | 2026-12-10 | PR #32 | REC25, REC32 (en partie) |
-| L5.3 Jeu de charge et base de 30 jours | 2026-12-10 | — | en cours | REC33 |
+| L5.3 Jeu de charge et base de 30 jours | 2026-12-10 | 2026-12-10 | PR #37 | REC33 |
+| L5.4 Migration et retour arrière | 2026-12-10 | — | en cours | REC31 |
 
 ## Indicateurs
 
