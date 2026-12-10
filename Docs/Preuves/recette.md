@@ -53,7 +53,7 @@ simulée du lab, faute de prise, ARB-R34 ; recette sur une vraie prise à faire)
 | REC30 | Secret factice et dépendance vulnérable : blocage par la chaîne | CI (Grype bloquant : ANO-002), secret scanning et push protection | partiel : scénario complet à exécuter sur une branche de test |
 | REC31 | Lab vierge, configuration distincte, migration échouée, retour arrière | lab vierge : `deploy/lab-check.sh smoke` dans la CI ; `deploy/real-check.sh` dans la CI (L5.2) : réel vierge démarré à côté du lab, services du réel seuls, mêmes images que le lab (empreintes comparées), aucune valeur du lab, réseaux et volumes propres, base jamais publiée, proxy sur la seule boucle locale sous son propre nom (celui du lab refusé), initialisation ouverte, sauvegarde chiffrée et nommée, lab toujours sain ; restauration du réel (guide §9) jouée à la main sur un réel d'essai | partiel : configuration distincte et mêmes images (L5.2) ; migration échouée et retour arrière à venir (L5) |
 | REC32 | Échantillon RGAA, trois thèmes, clavier, lecteur d'écran, 320 px | contrastes vérifiés (socle visuel) ; actualisation (L4.4) : `SessionTests` (heure de mise à jour en `<time>`), navigateur : pause et reprise, focus rendu au lien équivalent, annonce limitée aux changements de comptes (ARB-R43) ; échantillon RGAA (L4.5) : [accessibilite.md](accessibilite.md), trois thèmes, clavier, 320 px, zoom 200 %, kiosque ; page hors ligne corrigée (ANO-112) ; design Organique (L5) : contrastes des nouveaux composants mesurés sans transition dans les trois thèmes (interrupteur sur la carte : piste 3,39:1 à 3,84:1 non coché, 3,86:1 à 14,6:1 coché ; pastille 3,39:1 à 15,72:1, cochée corrigée, ANO-136 ; texte des cartes de thème 13,6:1 au moins) ; décors `aria-hidden`, pouls doublé d'un tableau des valeurs (ANO-140), 320 px | partiel : lecteur d'écran, téléphone et écran du kiosque réels à faire par l'utilisateur, sur l'iPhone et un second PC (lab ouvert au réseau local, ARB-R48) |
-| REC33 | Jeu de charge et base de 30 jours | — | à venir (L5) |
+| REC33 | Jeu de charge et base de 30 jours | `deploy/load-check.sh 10 30 1` (ARB-R59), mesure du 2026-12-10 ci-dessous ; cible à latence contrôlée : `ProbeRunnerTests.The_load_target_answers_after_the_requested_delay` | partiel : objectifs REQ-PERF01, 02 et 04 atteints sur le poste au profil de 2 vCPU émulé ; REQ-PERF03 avec REC34 ; à refaire sur l'hôte réel |
 | REC34 | Trafic, stockage, mesure d'énergie comparative | — | à venir (L5) |
 | REC35 | Arrêt du Web, du worker, de l'alimentation : alerte extérieure | — | à venir (L5) |
 | REC36 | Installation et diagnostic par procédure écrite | guide d'exploitation, §9 (mise en service du réel, L5.2) | partiel : procédure d'installation écrite ; installation sur le PC par l'utilisateur, diagnostic et manuels à venir (L5) |
@@ -63,6 +63,28 @@ simulée du lab, faute de prise, ARB-R34 ; recette sur une vraie prise à faire)
 **Bilan 0.3.0** : 16 recettes vertes, 10 partielles, 10 à venir ; 168 méthodes de test (236 cas), toutes PASS sous Linux (une ignorée sous Windows seulement).
 
 **Bilan 0.4.0** : 17 recettes vertes, 10 partielles, 4 simulées, 5 à venir ; 251 méthodes de test (351 cas), toutes PASS sous Linux (une ignorée sous Windows seulement).
+
+## Jeu de charge (REC33)
+
+Mesure du 2026-12-10 avec le script de la PR #37 après revue, protocole ARB-R59. Poste de développement : AMD Ryzen 7
+5825U, Windows 11, moteur Docker 29.4.0 (Docker Desktop) disposant de 16 processeurs et 6,7 Gio ; base, Web, worker,
+connecteur et proxy épinglés sur 2 processeurs logiques, mémoire non limitée ; PostgreSQL 17.11. Base de 30 jours :
+729 MB, 2 592 098 résultats, 240 incidents, 480 courriels, 176 événements d'audit, 43 201 relevés d'énergie. 20 services,
+60 sondes à 60 s, latences contrôlées vérifiées sonde par sonde ; deux administrateurs et un kiosque relisent la
+synthèse en boucle avec une pause d'1 s (actualisation nominale : 15 s) ; 2 min d'échauffement, 10 min de charge, 30 min
+de repos.
+
+| Objectif (spec §17.1) | Cible | Mesure | Verdict |
+|---|---|---|---|
+| REQ-PERF01 synthèse, p95 côté serveur | < 500 ms, sans erreur | 37,3 ms (n = 1 285 ; administrateur p95 33,8 ms, kiosque 42,6 ms, max 188 ms) ; aucune erreur ; côté client, proxy compris, hors poignée TLS : p95 41,6 ms | atteint |
+| REQ-PERF02 retard p95 de lancement | < 5 s | charge 1,00 s (n = 593, max 1,92 s) ; repos 1,00 s (n = 1 751, max 2,00 s) ; aucun au-delà de 5 s, aucune sonde hors de sa latence ni muette | atteint |
+| REQ-PERF04 mémoire (Web, worker, connecteur, base) | < 2 Gio | maximum 980 Mio en charge, 989 Mio au repos | atteint |
+| REQ-PERF04 processeur moyen au repos | < 25 % des 2 vCPU | 2,5 % (en charge, 5,3 %) | atteint |
+
+Un dépassement durable du retard reste visible : une sonde sans observation depuis 2 × intervalle + délai rend son
+service INCONNU (« Données périmées », spec §7.4). Base après l'essai : 730 MB. Une première mesure complète, avec le
+script d'avant la revue (ANO-142 à ANO-144), donnait des valeurs voisines (p95 30 ms ; 1,00 s ; 1 020 Mio ; 2,5 %).
+Mesure sur le poste, pas sur l'hôte réel.
 
 ## Matrice de compatibilité du connecteur
 

@@ -45,6 +45,12 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     fiche, le tableau des valeurs ; sondes TLS exclues ;
   - incidents : bandeau d'état et chronologie à pastilles ; énergie : pictogramme et période segmentée ; réglages :
     carte Apparence (trois thèmes) et interrupteurs.
+- Jeu de charge (L5.3, REC33, ARB-R59) : `deploy/load-check.sh` monte un lab isolé (`homeops-load`) au profil de
+  2 vCPU, sème une base de 30 jours (60 sondes, 2,6 millions de résultats, incidents, courriels, audit, énergie), charge
+  la synthèse par deux administrateurs et un kiosque, puis mesure la durée côté serveur, le retard de lancement des
+  sondes, la mémoire et le processeur en charge et au repos, avec un verdict par objectif (REQ-PERF01, 02, 04) qui exige
+  aussi zéro erreur, des latences tenues et aucune sonde muette (ANO-141 à ANO-144) ; cible
+  à latence contrôlée `/delay/{ms}` du simulateur de prise.
 
 **Correctifs**
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
