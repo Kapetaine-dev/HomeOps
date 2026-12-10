@@ -1,7 +1,9 @@
 @model SettingsPage
 @using HomeOps.Data
 @using HomeOps.Data.Monitoring
+@inject Appearance Appearance
 @{
+    var (theme, _) = await Appearance.CurrentAsync(Context.RequestAborted);
     ViewData["Title"] = "Réglages";
     var form = Model.Form;
     var smtp = Model.Smtp;
@@ -60,6 +62,22 @@
             <button type="submit" class="btn btn-quiet btn-sm">Envoyer un courriel de test</button>
         </form>
     </section>
+    <section class="card" aria-labelledby="titre-apparence">
+        <div class="card-head">
+            <h2 id="titre-apparence">Apparence</h2>
+            <p>Thème de l’instance, appliqué à toutes les vues, kiosque compris.</p>
+        </div>
+        <form class="theme-cards" role="group" aria-labelledby="titre-apparence" method="post" action="/settings/theme" asp-antiforgery="true">
+            <input type="hidden" name="ReturnUrl" value="/settings">
+            @foreach (var option in Ui.Themes)
+            {
+                <button type="submit" class="theme-card" name="Theme" value="@option.Theme" aria-pressed="@(option.Theme == theme ? "true" : "false")">
+                    <span class="theme-swatch" data-theme="@option.Theme.Css()" aria-hidden="true"><span></span><span></span><span></span></span>
+                    <span class="theme-name">@Ui.Icon(option.Icon, 16)@option.Label</span>
+                </button>
+            }
+        </form>
+    </section>
     <section class="card" aria-labelledby="titre-reglages">
         <div class="card-head">
             <h2 id="titre-reglages">Instance et surveillance</h2>
@@ -78,8 +96,8 @@
             <partial name="_Field" model='new Field("DefaultFailThreshold", "Échecs avant incident", Kind: FieldKind.Number, Value: form.DefaultFailThreshold?.ToString(), Min: 1, Max: 10)' />
             <partial name="_Field" model='new Field("DefaultSuccessThreshold", "Réussites avant rétablissement", Kind: FieldKind.Number, Value: form.DefaultSuccessThreshold?.ToString(), Min: 1, Max: 10)' />
             <partial name="_Field" model='new Field("TlsWarningDays", "Avertissement de certificat (jours)", Kind: FieldKind.Number, Value: form.TlsWarningDays?.ToString(), Min: 1, Max: 90, Help: "Alerte quand la validité restante passe sous ce seuil, une fois par épisode, jusqu’au renouvellement.")' />
-            <label class="check">
-                <input type="checkbox" name="ReduceMotion" value="true" checked="@form.ReduceMotion">
+            <label class="check switch">
+                <input type="checkbox" role="switch" name="ReduceMotion" value="true" checked="@form.ReduceMotion">
                 <span>Réduire les animations pour toutes les vues, kiosque compris</span>
             </label>
             <div class="actions">

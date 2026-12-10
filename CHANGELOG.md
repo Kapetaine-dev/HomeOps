@@ -35,6 +35,16 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     deux fichiers Compose ;
   - guide d'exploitation §9 : mise en service sur le PC de la maison, courriels, sauvegarde quotidienne planifiée et
     contrôlée, restauration, mise à jour et retour arrière par version (#31 ; revue : ANO-127 à ANO-135, ARB-R55).
+- Interface au design « HomeOps Organique » (L5, ARB-R56 à ARB-R58), sans changement de comportement (#32) :
+  - vue d'ensemble et kiosque : services en orbite autour du nom de l'instance jusqu'à 8 services, en grille au-delà
+    et sous 1200 px ; incidents actifs en colonne ; comptes Disponibles, Indisponibles, Inconnus ; anneaux et vague
+    décoratifs, immobiles quand les animations sont réduites ; motif et fraîcheur visibles dans les bulles, grille dès qu'un
+    service porte un mode ou un avertissement de certificat ;
+  - pouls des services : barres des 30 derniers contrôles réels des 24 h (temps de réponse en échelle logarithmique,
+    échec en rouge, non concluant en tiret) dans les cartes, la liste et la fiche, avec une légende chiffrée et, dans la
+    fiche, le tableau des valeurs ; sondes TLS exclues ;
+  - incidents : bandeau d'état et chronologie à pastilles ; énergie : pictogramme et période segmentée ; réglages :
+    carte Apparence (trois thèmes) et interrupteurs.
 
 **Correctifs**
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis

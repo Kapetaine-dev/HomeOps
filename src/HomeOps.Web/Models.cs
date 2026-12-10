@@ -68,6 +68,9 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
 {
     /// <summary>Liaison Docker active du service sélectionné, et saisie à réafficher après un refus.</summary>
     public DockerAssociation? Association { get; init; }
+
+    /// <summary>Derniers contrôles réels des services listés et du service sélectionné, pour les barres de pouls.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Beat>> Beats { get; init; } = new Dictionary<Guid, IReadOnlyList<Beat>>();
     public string? ContainerInput { get; init; }
 
     /// <summary>Dernière intervention de la liaison, conteneur bloqué par une intervention (REQ-D04, REQ-D10).</summary>
@@ -90,8 +93,21 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
     IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone,
     DateTimeOffset? Recovery, EnergySummary? Energy, EnergyTotal? EnergyToday)
 {
+    /// <summary>Services au plus disposés en orbite (design « Organique ») ; au-delà, en grille.</summary>
+    public const int OrbitMax = 8;
+
+    /// <summary>
+    /// Services disposés en orbite sur grand écran : 8 au plus, chacun avec son seul badge de disponibilité ; un mode ou un
+    /// avertissement de certificat ne tiendrait pas dans une bulle avec le motif et la fraîcheur, la grille les montre en entier.
+    /// </summary>
+    public bool Orbit => Services.Count is > 0 and <= OrbitMax
+        && Services.All(s => s.Mode == ServiceMode.Normal && Statuses[s.Id].CertificateExpiresAt is null);
+
     /// <summary>Période de l'actualisation automatique : la synthèse entière est relue en un seul appel groupé (REQ-ECO02).</summary>
     public const int RefreshSeconds = 15;
+
+    /// <summary>Derniers contrôles réels de chaque service, pour les barres de pouls.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Beat>> Beats { get; init; } = new Dictionary<Guid, IReadOnlyList<Beat>>();
 
     public int Count(Availability availability) => Services.Count(s => Statuses[s.Id].Availability == availability);
 
@@ -111,7 +127,7 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
     private static string Plural(int count, string word) => $"{count} {word}{(count > 1 ? "s" : "")}";
 
     /// <summary>Synthèse calculée côté serveur, pour la vue d'ensemble et, réduite, pour le kiosque (REQ-U06).</summary>
-    public static async Task<DashboardPage> LoadAsync(HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<DashboardPage> LoadAsync(HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct, bool beats = true)
     {
         var services = await db.Services.AsNoTracking().OrderBy(s => s.NormalizedName).ToListAsync(ct);
         var incidents = await (
@@ -122,9 +138,10 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
             select new IncidentRow(i, s.Id, s.Name, p.Name)).ToListAsync(ct);
         var energy = await db.SummaryAsync(null, now, ct);
         var today = energy is null ? null : (await db.DaysAsync(energy.Source.Id, 1, now, ct)).Total;
-        return new DashboardPage(services, await db.StatusesAsync([.. services.Select(s => s.Id)], now, ct), incidents,
+        Guid[] ids = [.. services.Select(s => s.Id)];
+        return new DashboardPage(services, await db.StatusesAsync(ids, now, ct), incidents,
             await db.IsAliveAsync(now, ct), await db.IsFailingAsync(now, ct), now, await db.ZoneAsync(ct), await db.RecoverySinceAsync(ct),
-            energy, today);
+            energy, today) { Beats = beats ? await db.PulsesAsync(ids, now, ct) : new Dictionary<Guid, IReadOnlyList<Beat>>() };
     }
 }
 
