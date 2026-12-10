@@ -96,11 +96,22 @@ jobs:
       - name: Lab, smoke test et exercice de restauration
         run: |
           export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
-          pwsh deploy/new-lab-secrets.ps1
+          pwsh deploy/new-secrets.ps1
           $COMPOSE up -d --wait
           export SMOKE_PASSWORD=$(openssl rand -hex 16)
           bash deploy/lab-check.sh smoke
           bash deploy/lab-check.sh restore
+      # Réel vierge à côté du lab, sans accès distant : images du lab figées, secrets propres, clé de sauvegarde de test
+      # générée sur l'hôte (en réel, hors de l'hôte).
+      - name: Réel à côté du lab
+        run: |
+          export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
+          export HOMEOPS_VERSION=ci HOMEOPS_TARGET_NETWORK=192.168.1.0/24 HOMEOPS_BACKUP_DIR=$RUNNER_TEMP/real-backups
+          pwsh deploy/tag-release.ps1 -Version $HOMEOPS_VERSION
+          pwsh deploy/new-secrets.ps1 -Real
+          ssh-keygen -q -t ed25519 -N "" -C homeops-backup-ci -f deploy/real/secrets/backup_identity
+          mkdir -p "$HOMEOPS_BACKUP_DIR"
+          bash deploy/real-check.sh || { docker compose -f deploy/real/compose.yaml logs; exit 1; }
       - name: Journaux du lab
         if: failure()
         run: $COMPOSE logs

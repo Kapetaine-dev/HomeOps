@@ -18,10 +18,13 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+  # Lab et réel : une seule PR par image pour les deux fichiers Compose, qui gardent les mêmes images (real-check.sh).
   - package-ecosystem: docker-compose
-    directory: /deploy
+    directories: [/deploy, /deploy/real]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    groups:
+      images: { group-by: dependency-name, patterns: ["*"] }
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
