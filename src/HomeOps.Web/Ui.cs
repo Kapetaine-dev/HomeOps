@@ -249,8 +249,9 @@ public static class Ui
 
     /// <summary>
     /// Pouls d'un service : une barre par contrôle réel, la plus récente à droite, hauteur logarithmique rapportée à la plus
-    /// longue durée affichée (un délai dépassé n'écrase pas les contrôles ordinaires), échec en rouge, contrôle non concluant en gris, emplacement sans contrôle en simple trait. Décoratif :
-    /// l'état est dit par un texte voisin et, sur la fiche, par la légende chiffrée.
+    /// longue durée affichée (un délai dépassé n'écrase pas les contrôles ordinaires) ; échec en rouge ; contrôle non
+    /// concluant en tiret flottant, distinct par la forme ; emplacement sans contrôle en trait au sol. Décoratif : l'état est
+    /// dit par un texte voisin et, sur la fiche, par la légende chiffrée et le tableau des valeurs.
     /// </summary>
     public static IHtmlContent Beats(IReadOnlyList<Beat> beats, int count)
     {
@@ -266,14 +267,22 @@ public static class Ui
                 continue;
             }
             var beat = shown[slot];
+            if (beat.Outcome == ProbeOutcome.ErrorInternal)
+            {
+                svg.Append($"""<rect class="pulse-unknown" x="{i * 4}" y="8" width="2.5" height="4"/>""");
+                continue;
+            }
             var height = Math.Round(Math.Max(3, 20 * Math.Log(1 + beat.DurationMs) / Math.Log(1 + longest)), 1);
-            var css = beat.Outcome switch { ProbeOutcome.Pass => "pulse-bar", ProbeOutcome.Fail => "pulse-bar pulse-fail", _ => "pulse-bar pulse-unknown" };
-            svg.Append($"""<rect class="{css}" x="{i * 4}" y="{Num(20 - height)}" width="2.5" height="{Num(height)}"/>""");
+            svg.Append($"""<rect class="{(beat.Outcome == ProbeOutcome.Fail ? "pulse-bar pulse-fail" : "pulse-bar")}" x="{i * 4}" y="{Num(20 - height)}" width="2.5" height="{Num(height)}"/>""");
         }
         return new HtmlString(svg.Append("</svg>").ToString());
 
         static string Num(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Issue d'un contrôle dans le tableau des valeurs du pouls.</summary>
+    public static string BeatOutcome(ProbeOutcome outcome) =>
+        outcome switch { ProbeOutcome.Pass => "réussi", ProbeOutcome.Fail => "échec", _ => "non concluant" };
 
     /// <summary>Légende du pouls : « le plus long 120 ms · 2 échecs », ou l'absence de contrôle.</summary>
     public static string BeatsSummary(IReadOnlyList<Beat> beats)
@@ -312,10 +321,15 @@ public sealed record Field(string Name, string Label, string Autocomplete = "off
 /// <summary>Thème et réduction des animations choisis pour l'instance (REQ-U08) ; clair par défaut avant l'initialisation.</summary>
 public sealed class Appearance(HomeOpsDbContext db)
 {
+    private (Theme Theme, bool ReduceMotion)? current;
+
+    /// <summary>Thème et réduction des animations de l'instance, lus une fois par requête (gabarit et page des réglages).</summary>
     public async Task<(Theme Theme, bool ReduceMotion)> CurrentAsync(CancellationToken ct)
     {
+        if (current is { } known)
+            return known;
         var settings = await db.InstanceSettings.AsNoTracking()
             .Select(s => new { s.ThemeDefault, s.ReduceMotion }).FirstOrDefaultAsync(ct);
-        return settings is null ? (Theme.Light, false) : (settings.ThemeDefault, settings.ReduceMotion);
+        return (current = settings is null ? (Theme.Light, false) : (settings.ThemeDefault, settings.ReduceMotion)).Value;
     }
 }

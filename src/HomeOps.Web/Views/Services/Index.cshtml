@@ -89,6 +89,25 @@
                         <figcaption>Temps de réponse des derniers contrôles <strong class="mono">@(beats.Count > 0 ? $"dernier : {beats[^1].DurationMs} ms" : "—")</strong></figcaption>
                         @Ui.Beats(beats, HomeOps.Data.Monitoring.Pulses.Count)
                         <p class="help">@Ui.BeatsSummary(beats)</p>
+                        @if (beats.Count > 0)
+                        {
+                            <details class="values">
+                                <summary>Valeurs du graphique</summary>
+                                <table>
+                                    <thead><tr><th scope="col">Heure</th><th scope="col">Durée</th><th scope="col">Issue</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var beat in beats.Reverse())
+                                        {
+                                            <tr>
+                                                <th scope="row"><time datetime="@beat.ObservedAt.ToString("O")">@beat.ObservedAt.Local(Model.Zone, "dd/MM HH:mm:ss")</time></th>
+                                                <td>@beat.DurationMs ms</td>
+                                                <td>@Ui.BeatOutcome(beat.Outcome)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </details>
+                        }
                     </figure>
                 </div>
                 <partial name="_Mode" model="Model" />

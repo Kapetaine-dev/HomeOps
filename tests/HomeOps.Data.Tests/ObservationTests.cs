@@ -91,19 +91,42 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
     }
 
     [Fact]
-    public async Task The_pulse_keeps_the_last_checks_of_active_probes_oldest_first()
+    public async Task The_pulse_merges_the_last_checks_of_active_availability_probes_oldest_first()
     {
         var lab = await LabAsync();
         await lab.SequenceAsync(string.Join(' ', Enumerable.Repeat("PASS", Pulses.Count)) + " FAIL ERROR");
         await using var db = lab.Db();
         var now = T0.AddMinutes(Pulses.Count + 3);
+        // Seconde sonde du service, contrôlée entre les deux derniers contrôles de la première ; une sonde TLS reste hors du
+        // pouls, comme de l'état du service (§8.3).
+        var tcp = new Probe
+        {
+            Id = Guid.NewGuid(), ServiceId = lab.ServiceId, Name = "SSH", Type = ProbeType.Tcp, Target = "192.0.2.10", Port = 22,
+            IntervalSeconds = 60, TimeoutSeconds = 5, FailThreshold = 3, SuccessThreshold = 2,
+        };
+        var tls = new Probe
+        {
+            Id = Guid.NewGuid(), ServiceId = lab.ServiceId, Name = "Certificat", Type = ProbeType.Tls, Target = "192.0.2.10", Port = 443,
+            IntervalSeconds = 3600, TimeoutSeconds = 5, FailThreshold = 1, SuccessThreshold = 1,
+        };
+        db.AddRange(tcp, tls, Result(tcp, T0.AddMinutes(31.5), 7), Result(tls, T0.AddMinutes(32.5), 9));
+        await db.SaveChangesAsync(Ct);
 
         var beats = (await db.PulsesAsync([lab.ServiceId], now, Ct))[lab.ServiceId];
         Assert.Equal(Pulses.Count, beats.Count);
-        Assert.Equal([ProbeOutcome.Pass, ProbeOutcome.Fail, ProbeOutcome.ErrorInternal], beats.TakeLast(3).Select(b => b.Outcome));
+        Assert.Equal(T0.AddMinutes(4).AddSeconds(1), beats[0].ObservedAt);
+        Assert.Equal([(ProbeOutcome.Pass, 0), (ProbeOutcome.Fail, 0), (ProbeOutcome.Fail, 7), (ProbeOutcome.ErrorInternal, 0)],
+            beats.TakeLast(4).Select(b => (b.Outcome, b.DurationMs)));
+        Assert.Contains("JOIN LATERAL", db.Recent([lab.ServiceId], now).ToQueryString()); // au plus 30 lignes lues par sonde, par l'index
         Assert.Empty((await db.PulsesAsync([lab.ServiceId], now.AddDays(2), Ct))[lab.ServiceId]);
         await db.Probes.ExecuteUpdateAsync(s => s.SetProperty(p => p.RetiredAt, now), Ct);
         Assert.Empty((await db.PulsesAsync([lab.ServiceId], now, Ct))[lab.ServiceId]);
+
+        static ProbeResult Result(Probe probe, DateTimeOffset at, int durationMs) => new()
+        {
+            Id = Guid.CreateVersion7(), ExecutionId = Guid.CreateVersion7(), ProbeId = probe.Id, ProbeRevision = probe.Revision,
+            ModeRevision = 1, StartedAt = at, ObservedAt = at, DurationMs = durationMs, Outcome = ProbeOutcome.Fail,
+        };
     }
 
     [Fact]

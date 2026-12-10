@@ -59,7 +59,7 @@ public sealed class KioskController(HomeOpsDbContext db, Sessions sessions, Secr
     public async Task<IActionResult> Snapshot(CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        var page = await DashboardPage.LoadAsync(db, clock.GetUtcNow(), ct);
+        var page = await DashboardPage.LoadAsync(db, clock.GetUtcNow(), ct, beats: false);
         var (energy, today) = (page.Energy, page.EnergyToday);
         return Json(new
         {

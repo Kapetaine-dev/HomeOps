@@ -14,7 +14,7 @@
     {
         <p class="alert alert-warn">Courriels en difficulté : un envoi a échoué, reste incertain ou attend depuis plus de 15 minutes. <a href="/settings">Voir les réglages</a></p>
     }
-    <div class="overview-main@(Model.Services.Count is > 0 and <= 8 ? " is-orbit" : "")">
+    <div class="overview-main@(Model.Orbit ? " is-orbit" : "")">
         <partial name="_Orbit" model="(Model, true)" />
         @if (Model.Services.Count == 0)
         {

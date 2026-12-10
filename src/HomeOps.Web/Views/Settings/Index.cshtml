@@ -68,7 +68,7 @@
             <p>Thème de l’instance, appliqué à toutes les vues, kiosque compris.</p>
         </div>
         <form class="theme-cards" role="group" aria-labelledby="titre-apparence" method="post" action="/settings/theme" asp-antiforgery="true">
-            <input type="hidden" name="returnUrl" value="/settings">
+            <input type="hidden" name="ReturnUrl" value="/settings">
             @foreach (var option in Ui.Themes)
             {
                 <button type="submit" class="theme-card" name="Theme" value="@option.Theme" aria-pressed="@(option.Theme == theme ? "true" : "false")">

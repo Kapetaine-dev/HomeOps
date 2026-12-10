@@ -1,6 +1,6 @@
 @model DashboardPage
-@* Synthèse réduite du kiosque (spec §12.1, REQ-U06) : noms, mode, disponibilité, incidents, avertissements, dernière
-   actualisation et énergie ; jamais de notes, d'adresses, de détails Docker, de secrets, de commandes ni de lien vers
+@* Synthèse réduite du kiosque (spec §12.1, REQ-U06) : nom de l'instance, noms, mode, disponibilité, motif, pouls des
+   derniers contrôles (durées et issues), incidents, avertissements, dernière actualisation et énergie ; jamais de notes, d'adresses, de détails Docker, de secrets, de commandes ni de lien vers
    l'administration. Rendue dans la page puis seule par GET /kiosk/summary (js/site.js). *@
 <div class="refresh-region overview" data-refresh="/kiosk/summary" data-every="@DashboardPage.RefreshSeconds" data-announce="@Model.Announcement">
     @if (Model.Recovery is not null)
@@ -15,7 +15,7 @@
     {
         <p class="alert alert-warn">Courriels en difficulté : une alerte peut ne pas être partie.</p>
     }
-    <div class="overview-main@(Model.Services.Count is > 0 and <= 8 ? " is-orbit" : "")">
+    <div class="overview-main@(Model.Orbit ? " is-orbit" : "")">
         <partial name="_Orbit" model="(Model, false)" />
         @if (Model.Services.Count == 0)
         {

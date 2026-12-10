@@ -428,6 +428,11 @@ main form > .btn { margin-top: 4px; }
 .pulse-bar:nth-child(3n) { animation-delay: -1.6s; }
 .is-down .pulse-bar { animation-duration: 1.2s; }
 .is-paused .pulse-bar, .is-unknown .pulse-bar { animation: none; }
+@media (forced-colors: active) {
+    .pulse rect { fill: CanvasText; }
+    .pulse .pulse-fail { fill: Highlight; }
+    .pulse .pulse-none, .pulse .pulse-unknown { fill: GrayText; }
+}
 @keyframes beat { 50% { transform: scaleY(.78); } }
 @keyframes ping { from { box-shadow: 0 0 0 0 var(--down); } to { box-shadow: 0 0 0 9px transparent; } }
 @keyframes breathe { 50% { opacity: .35; } }
@@ -445,7 +450,8 @@ main form > .btn { margin-top: 4px; }
 a.bubble-in:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .bubble-in .tile { grid-column: 1; grid-row: 1 / span 2; }
 .bubble-name { grid-column: 2; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
-.bubble-in .badges { grid-column: 2; }
+.bubble-in .badges { grid-column: 2; min-width: 0; }
+.bubble-in .badge { max-width: 100%; height: auto; min-height: 26px; padding-block: 3px; white-space: normal; }
 .bubble-in .pulse { grid-column: 3; grid-row: 1 / span 2; width: 52px; height: 22px; }
 .bubble-in .svc-reason { grid-column: 1 / -1; }
 .is-down .bubble-in { box-shadow: inset 0 0 0 1.5px var(--down); }
@@ -496,15 +502,18 @@ a.bubble-in:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
     .is-orbit .lede .sep { display: none; }
     .is-orbit .orbit-list { display: block; position: absolute; inset: 0; }
     .is-orbit .bubble { position: absolute; left: 205px; top: 205px; width: 150px; height: 150px; --a: calc(-90deg + var(--i, 0) * 360deg / var(--n, 1)); transform: rotate(var(--a)) translate(200px) rotate(calc(-1 * var(--a))); }
-    .is-orbit .bubble-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 16px 14px; border-radius: 50%; text-align: center; box-shadow: 0 0 0 1px var(--line), 0 0 0 6px var(--up-soft); }
+    .is-orbit .bubble-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 12px 14px; border-radius: 50%; text-align: center; box-shadow: 0 0 0 1px var(--line), 0 0 0 6px var(--up-soft); }
     .is-orbit .is-down .bubble-in { box-shadow: 0 0 0 1.5px var(--down), 0 0 0 6px var(--down-soft); }
     .is-orbit .is-paused .bubble-in, .is-orbit .is-unknown .bubble-in { box-shadow: 0 0 0 1px var(--line), 0 0 0 6px var(--paused-soft); }
     .is-orbit a.bubble-in:hover .bubble-name { text-decoration: underline; }
     .is-orbit .is-down .bubble-in::before { top: 16px; left: auto; right: 30px; }
-    .is-orbit .bubble .tile { width: 36px; height: 36px; border-radius: 10px; font-size: 14px; }
+    .is-orbit .bubble .tile { display: none; } /* décorative : la place va au motif et à la fraîcheur (REQ-I09) */
     .is-orbit .bubble-name { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
     .is-orbit .bubble .badges { justify-content: center; }
-    .is-orbit .bubble .badge { height: 22px; padding: 0 8px; font-size: 11.5px; }
+    .is-orbit .bubble .badge { height: 20px; min-height: 0; padding: 0 8px; font-size: 11px; white-space: nowrap; }
+    .is-orbit .bubble-in > * { flex-shrink: 0; }
     .is-orbit .bubble .pulse { width: 56px; height: 16px; }
-    .is-orbit .bubble .svc-reason { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .is-orbit .bubble .svc-reason { display: grid; max-width: 120px; font-size: 10.5px; line-height: 1.2; }
+    .is-orbit .bubble .svc-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+    .is-orbit .bubble .svc-reason .sep { display: none; }
 }

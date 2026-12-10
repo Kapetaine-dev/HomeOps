@@ -20,12 +20,14 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     une seule adresse, sans en-tête d'identité Tailscale ;
   - smoke test de l'accès simulé, Funnel absent de la configuration ; image scannée par la CI ;
   - guide d'exploitation §8 : mise en place, recette depuis l'iPhone, fermeture, PC de la maison (#25).
-- Interface au design « HomeOps Organique » (L5, ARB-R54, ARB-R55), sans changement de comportement :
+- Interface au design « HomeOps Organique » (L5, ARB-R54 à ARB-R56), sans changement de comportement (#32) :
   - vue d'ensemble et kiosque : services en orbite autour du nom de l'instance jusqu'à 8 services, en grille au-delà
     et sous 1200 px ; incidents actifs en colonne ; comptes Disponibles, Indisponibles, Inconnus ; anneaux et vague
-    décoratifs, immobiles quand les animations sont réduites ;
+    décoratifs, immobiles quand les animations sont réduites ; motif et fraîcheur visibles dans les bulles, grille dès qu'un
+    service porte un mode ou un avertissement de certificat ;
   - pouls des services : barres des 30 derniers contrôles réels des 24 h (temps de réponse en échelle logarithmique,
-    échec en rouge, non concluant en gris) dans les cartes, la liste et la fiche, avec une légende chiffrée ;
+    échec en rouge, non concluant en tiret) dans les cartes, la liste et la fiche, avec une légende chiffrée et, dans la
+    fiche, le tableau des valeurs ; sondes TLS exclues ;
   - incidents : bandeau d'état et chronologie à pastilles ; énergie : pictogramme et période segmentée ; réglages :
     carte Apparence (trois thèmes) et interrupteurs.
 

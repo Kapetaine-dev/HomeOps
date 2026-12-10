@@ -1,14 +1,15 @@
 @model (DashboardPage Page, bool Admin)
 @using HomeOps.Data.Monitoring
+@using System.Globalization
 @inject SmtpSettings Smtp
-@* Services en orbite autour du disque central (design « Organique ») ; au-delà de 8 services ou sur écran étroit, la même
+@* Services en orbite autour du disque central (design « Organique ») ; au-delà de DashboardPage.OrbitMax services ou sur écran étroit, la même
    liste passe en cartes. Le kiosque n'a aucun lien vers l'administration. *@
 @{
     var page = Model.Page;
     var count = page.Services.Count;
 }
-<section class="orbit @(count > 8 ? "orbit-many" : $"orbit-{count}")" aria-labelledby="titre-services">
-    @if (count is > 0 and <= 8)
+<section class="orbit @(page.Orbit ? $"orbit-{count}" : "orbit-many")" aria-labelledby="titre-services">
+    @if (page.Orbit)
     {
         <svg class="orbit-deco" viewBox="-280 -280 560 560" aria-hidden="true" focusable="false">
             <circle class="ring-outer" r="262" stroke-dasharray="2 10"/>
@@ -17,7 +18,7 @@
                 @for (var i = 0; i < 72; i++)
                 {
                     var length = 8 + Math.Round(22 * Math.Abs(Math.Sin(i * .7) * Math.Cos(i * .23)));
-                    <line y1="-118" y2="@(-118 - length)" transform="rotate(@(i * 5))"/>
+                    <line y1="-118" y2="@((-118 - length).ToString(CultureInfo.InvariantCulture))" transform="rotate(@(i * 5))"/>
                 }
             </g>
         </svg>

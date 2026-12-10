@@ -93,6 +93,16 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
     IReadOnlyList<IncidentRow> ActiveIncidents, bool WorkerAlive, bool MailFailing, DateTimeOffset Now, TimeZoneInfo Zone,
     DateTimeOffset? Recovery, EnergySummary? Energy, EnergyTotal? EnergyToday)
 {
+    /// <summary>Services au plus disposés en orbite (design « Organique ») ; au-delà, en grille.</summary>
+    public const int OrbitMax = 8;
+
+    /// <summary>
+    /// Services disposés en orbite sur grand écran : 8 au plus, chacun avec son seul badge de disponibilité ; un mode ou un
+    /// avertissement de certificat ne tiendrait pas dans une bulle avec le motif et la fraîcheur, la grille les montre en entier.
+    /// </summary>
+    public bool Orbit => Services.Count is > 0 and <= OrbitMax
+        && Services.All(s => s.Mode == ServiceMode.Normal && Statuses[s.Id].CertificateExpiresAt is null);
+
     /// <summary>Période de l'actualisation automatique : la synthèse entière est relue en un seul appel groupé (REQ-ECO02).</summary>
     public const int RefreshSeconds = 15;
 
@@ -117,7 +127,7 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
     private static string Plural(int count, string word) => $"{count} {word}{(count > 1 ? "s" : "")}";
 
     /// <summary>Synthèse calculée côté serveur, pour la vue d'ensemble et, réduite, pour le kiosque (REQ-U06).</summary>
-    public static async Task<DashboardPage> LoadAsync(HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<DashboardPage> LoadAsync(HomeOpsDbContext db, DateTimeOffset now, CancellationToken ct, bool beats = true)
     {
         var services = await db.Services.AsNoTracking().OrderBy(s => s.NormalizedName).ToListAsync(ct);
         var incidents = await (
@@ -131,7 +141,7 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
         Guid[] ids = [.. services.Select(s => s.Id)];
         return new DashboardPage(services, await db.StatusesAsync(ids, now, ct), incidents,
             await db.IsAliveAsync(now, ct), await db.IsFailingAsync(now, ct), now, await db.ZoneAsync(ct), await db.RecoverySinceAsync(ct),
-            energy, today) { Beats = await db.PulsesAsync(ids, now, ct) };
+            energy, today) { Beats = beats ? await db.PulsesAsync(ids, now, ct) : new Dictionary<Guid, IReadOnlyList<Beat>>() };
     }
 }
 

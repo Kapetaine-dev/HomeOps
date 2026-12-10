@@ -4,7 +4,8 @@
     var (initials, tint) = Ui.Tile(Model.Service.Name);
 }
 <span class="tile tint-@tint" aria-hidden="true">@initials</span>
-<span class="bubble-name">@Model.Service.Name</span>
+<span class="bubble-name" title="@Model.Service.Name">@Model.Service.Name</span>
 <partial name="~/Views/Services/_Availability.cshtml" model="(Model.Status, Model.Service.Mode)" />
 @Ui.Beats(Model.Beats, 12)
-<span class="svc-reason">@Model.Status.Reason@(Model.Status.ObservedAt is { } at ? $" · {Ui.Ago(at, Model.Now)}" : "")</span>
+<span class="svc-reason"><span class="svc-why">@Model.Status.Reason</span>@if (Model.Status.ObservedAt is { } at)
+{<span class="sep"> · </span><span class="svc-ago">@Ui.Ago(at, Model.Now)</span>}</span>
