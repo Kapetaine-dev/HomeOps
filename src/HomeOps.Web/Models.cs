@@ -68,6 +68,9 @@ public sealed record ServicesPage(string? Query, int Total, IReadOnlyList<Servic
 {
     /// <summary>Liaison Docker active du service sélectionné, et saisie à réafficher après un refus.</summary>
     public DockerAssociation? Association { get; init; }
+
+    /// <summary>Derniers contrôles réels des services listés et du service sélectionné, pour les barres de pouls.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Beat>> Beats { get; init; } = new Dictionary<Guid, IReadOnlyList<Beat>>();
     public string? ContainerInput { get; init; }
 
     /// <summary>Dernière intervention de la liaison, conteneur bloqué par une intervention (REQ-D04, REQ-D10).</summary>
@@ -92,6 +95,9 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
 {
     /// <summary>Période de l'actualisation automatique : la synthèse entière est relue en un seul appel groupé (REQ-ECO02).</summary>
     public const int RefreshSeconds = 15;
+
+    /// <summary>Derniers contrôles réels de chaque service, pour les barres de pouls.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Beat>> Beats { get; init; } = new Dictionary<Guid, IReadOnlyList<Beat>>();
 
     public int Count(Availability availability) => Services.Count(s => Statuses[s.Id].Availability == availability);
 
@@ -122,9 +128,10 @@ public sealed record DashboardPage(IReadOnlyList<Service> Services, IReadOnlyDic
             select new IncidentRow(i, s.Id, s.Name, p.Name)).ToListAsync(ct);
         var energy = await db.SummaryAsync(null, now, ct);
         var today = energy is null ? null : (await db.DaysAsync(energy.Source.Id, 1, now, ct)).Total;
-        return new DashboardPage(services, await db.StatusesAsync([.. services.Select(s => s.Id)], now, ct), incidents,
+        Guid[] ids = [.. services.Select(s => s.Id)];
+        return new DashboardPage(services, await db.StatusesAsync(ids, now, ct), incidents,
             await db.IsAliveAsync(now, ct), await db.IsFailingAsync(now, ct), now, await db.ZoneAsync(ct), await db.RecoverySinceAsync(ct),
-            energy, today);
+            energy, today) { Beats = await db.PulsesAsync(ids, now, ct) };
     }
 }
 

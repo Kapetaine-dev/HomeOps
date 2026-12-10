@@ -91,6 +91,22 @@ public sealed class ObservationTests(PostgresFixture pg) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task The_pulse_keeps_the_last_checks_of_active_probes_oldest_first()
+    {
+        var lab = await LabAsync();
+        await lab.SequenceAsync(string.Join(' ', Enumerable.Repeat("PASS", Pulses.Count)) + " FAIL ERROR");
+        await using var db = lab.Db();
+        var now = T0.AddMinutes(Pulses.Count + 3);
+
+        var beats = (await db.PulsesAsync([lab.ServiceId], now, Ct))[lab.ServiceId];
+        Assert.Equal(Pulses.Count, beats.Count);
+        Assert.Equal([ProbeOutcome.Pass, ProbeOutcome.Fail, ProbeOutcome.ErrorInternal], beats.TakeLast(3).Select(b => b.Outcome));
+        Assert.Empty((await db.PulsesAsync([lab.ServiceId], now.AddDays(2), Ct))[lab.ServiceId]);
+        await db.Probes.ExecuteUpdateAsync(s => s.SetProperty(p => p.RetiredAt, now), Ct);
+        Assert.Empty((await db.PulsesAsync([lab.ServiceId], now, Ct))[lab.ServiceId]);
+    }
+
+    [Fact]
     public async Task An_incident_opens_at_the_third_consecutive_failure_and_resolves_after_two_successes()
     {
         var lab = await LabAsync();

@@ -1,8 +1,7 @@
 @model DashboardPage
 @using HomeOps.Data.Monitoring
 @* Synthèse de la vue d'ensemble, rendue dans la page puis seule par GET /summary, fusionnée en place par js/site.js. *@
-<div class="refresh-region" data-refresh="/summary" data-every="@DashboardPage.RefreshSeconds" data-announce="@Model.Announcement">
-    <partial name="_Lede" />
+<div class="refresh-region overview@(Model.Services.Count > 0 ? " has-side" : "")" data-refresh="/summary" data-every="@DashboardPage.RefreshSeconds" data-announce="@Model.Announcement">
     @if (Model.Recovery is { } restored)
     {
         <p class="alert alert-warn">Instance restaurée le @restored.Local(Model.Zone) : commandes Docker et courriels suspendus jusqu’à ce que l’exploitant rapproche les opérations restaurées et lève le mode de récupération.</p>
@@ -15,49 +14,34 @@
     {
         <p class="alert alert-warn">Courriels en difficulté : un envoi a échoué, reste incertain ou attend depuis plus de 15 minutes. <a href="/settings">Voir les réglages</a></p>
     }
-    @if (Model.Services.Count == 0)
-    {
-        <section class="card empty" aria-labelledby="vide">
-            @Ui.Icon(Ui.Pulse, 28)
-            <h2 id="vide">Aucun service surveillé</h2>
-            <p>Les services ajoutés apparaîtront ici avec leur disponibilité et leurs incidents.</p>
-            <a class="btn btn-primary" href="/services/new">@Ui.Icon(Ui.Plus)Ajouter un service</a>
-        </section>
-    }
-    else
-    {
-        <partial name="_Stats" model="Model" />
-    }
-    <partial name="_Energy" model="Model" />
+    <div class="overview-main@(Model.Services.Count is > 0 and <= 8 ? " is-orbit" : "")">
+        <partial name="_Orbit" model="(Model, true)" />
+        @if (Model.Services.Count == 0)
+        {
+            <section class="card empty" aria-labelledby="vide">
+                @Ui.Icon(Ui.Pulse, 28)
+                <h2 id="vide">Aucun service surveillé</h2>
+                <p>Les services ajoutés apparaîtront ici avec leur disponibilité et leurs incidents.</p>
+                <a class="btn btn-primary" href="/services/new">@Ui.Icon(Ui.Plus)Ajouter un service</a>
+            </section>
+        }
+        <partial name="_Energy" model="Model" />
+        @if (Model.Services.Count > 0)
+        {
+            <partial name="_Stats" model="Model" />
+        }
+    </div>
     @if (Model.Services.Count > 0)
     {
-        <section aria-labelledby="titre-services" class="stack-sm">
-            <h2 id="titre-services" class="section-title">Services</h2>
-            <ul class="svc-grid">
-                @foreach (var service in Model.Services)
-                {
-                    var status = Model.Statuses[service.Id];
-                    var (initials, tint) = Ui.Tile(service.Name);
-                    <li>
-                        <a class="svc-card" href="/services/@service.Id">
-                            <span class="tile tint-@tint" aria-hidden="true">@initials</span>
-                            <span class="row-name">@service.Name</span>
-                            <partial name="~/Views/Services/_Availability.cshtml" model="(status, service.Mode)" />
-                            <span class="svc-reason">@status.Reason@(status.ObservedAt is { } at ? $" · {Ui.Ago(at, Model.Now)}" : "")</span>
-                        </a>
-                    </li>
-                }
-            </ul>
-        </section>
-        <section aria-labelledby="titre-incidents" class="stack-sm">
+        <aside class="overview-side" aria-labelledby="titre-incidents">
             <h2 id="titre-incidents" class="section-title">Incidents actifs</h2>
             @if (Model.ActiveIncidents.Count == 0)
             {
-                <p class="card empty">Aucun incident actif.</p>
+                <p class="side-calm">@Ui.Icon(Ui.Check)Aucun incident actif.</p>
             }
             else
             {
-                <ul class="list">
+                <ul class="side-list">
                     @foreach (var row in Model.ActiveIncidents)
                     {
                         var (initials, tint) = Ui.Tile(row.ServiceName);
@@ -71,7 +55,8 @@
                         </li>
                     }
                 </ul>
+                <a class="btn btn-quiet btn-sm" href="/incidents?status=active">@Ui.Icon(Ui.Alert)Voir les incidents</a>
             }
-        </section>
+        </aside>
     }
 </div>

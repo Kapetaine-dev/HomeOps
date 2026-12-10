@@ -1,0 +1,50 @@
+@model (DashboardPage Page, bool Admin)
+@using HomeOps.Data.Monitoring
+@inject SmtpSettings Smtp
+@* Services en orbite autour du disque central (design « Organique ») ; au-delà de 8 services ou sur écran étroit, la même
+   liste passe en cartes. Le kiosque n'a aucun lien vers l'administration. *@
+@{
+    var page = Model.Page;
+    var count = page.Services.Count;
+}
+<section class="orbit @(count > 8 ? "orbit-many" : $"orbit-{count}")" aria-labelledby="titre-services">
+    @if (count is > 0 and <= 8)
+    {
+        <svg class="orbit-deco" viewBox="-280 -280 560 560" aria-hidden="true" focusable="false">
+            <circle class="ring-outer" r="262" stroke-dasharray="2 10"/>
+            <circle class="ring-path" r="200" stroke-dasharray="120 14 4 14"/>
+            <g class="eq">
+                @for (var i = 0; i < 72; i++)
+                {
+                    var length = 8 + Math.Round(22 * Math.Abs(Math.Sin(i * .7) * Math.Cos(i * .23)));
+                    <line y1="-118" y2="@(-118 - length)" transform="rotate(@(i * 5))"/>
+                }
+            </g>
+        </svg>
+    }
+    <div class="orbit-core">
+        <p class="eyebrow">@Smtp.InstanceName</p>
+        <h2 id="titre-services">Mon homelab</h2>
+        <partial name="_Lede" model="page" />
+    </div>
+    @if (count > 0)
+    {
+        <ul class="orbit-list">
+            @foreach (var service in page.Services)
+            {
+                var status = page.Statuses[service.Id];
+                var bubble = (service, status, page.Beats.GetValueOrDefault(service.Id, []), page.Now);
+                <li class="bubble @Ui.StateCss(status, service.Mode)">
+                    @if (Model.Admin)
+                    {
+                        <a class="bubble-in" href="/services/@service.Id"><partial name="_Bubble" model="bubble" /></a>
+                    }
+                    else
+                    {
+                        <div class="bubble-in"><partial name="_Bubble" model="bubble" /></div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>

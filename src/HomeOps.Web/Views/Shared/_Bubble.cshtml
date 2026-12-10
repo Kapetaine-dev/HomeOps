@@ -1,0 +1,10 @@
+@model (HomeOps.Data.Service Service, HomeOps.Data.Monitoring.ServiceStatus Status, IReadOnlyList<HomeOps.Data.Monitoring.Beat> Beats, DateTimeOffset Now)
+@* Service d'une synthèse : vignette, nom, mode et disponibilité, pouls des derniers contrôles et motif. *@
+@{
+    var (initials, tint) = Ui.Tile(Model.Service.Name);
+}
+<span class="tile tint-@tint" aria-hidden="true">@initials</span>
+<span class="bubble-name">@Model.Service.Name</span>
+<partial name="~/Views/Services/_Availability.cshtml" model="(Model.Status, Model.Service.Mode)" />
+@Ui.Beats(Model.Beats, 12)
+<span class="svc-reason">@Model.Status.Reason@(Model.Status.ObservedAt is { } at ? $" · {Ui.Ago(at, Model.Now)}" : "")</span>

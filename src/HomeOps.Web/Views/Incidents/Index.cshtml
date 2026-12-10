@@ -103,6 +103,7 @@
                     <span class="badge @css">@label</span>
                 </div>
             </div>
+            <p class="incident-banner @css">@label depuis le @((incident.ClosedAt ?? incident.ResolvedAt ?? incident.AcknowledgedAt ?? incident.OpenedAt).Local(Model.Zone))</p>
             @if (Model.Error is not null)
             {
                 <p class="alert alert-error" role="alert">@Model.Error</p>

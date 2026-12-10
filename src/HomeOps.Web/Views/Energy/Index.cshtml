@@ -21,11 +21,14 @@ else
 {
     var total = Model.Total!;
     <div class="page-head with-actions">
-        <div>
-            <h1>Énergie</h1>
-            <p>@EnergySummary.Describe(summary.Source)</p>
+        <div class="head-title">
+            <span class="head-icon" aria-hidden="true">@Ui.Icon(Ui.Bolt, 22)</span>
+            <div>
+                <h1>Énergie</h1>
+                <p>@EnergySummary.Describe(summary.Source)</p>
+            </div>
         </div>
-        <nav class="pills" aria-label="Période">
+        <nav class="pills segmented" aria-label="Période">
             @foreach (var range in EnergyRange.All)
             {
                 <a aria-current="@(range == Model.Range ? "page" : null)" href="@Model.Link(range)">@range.Short</a>

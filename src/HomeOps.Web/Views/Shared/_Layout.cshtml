@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
 </head>
 <body class="@(admin ? "with-tabbar" : null)">
+    <div class="wave" aria-hidden="true"></div>
     <a class="skip-link" href="#contenu">Aller au contenu</a>
     <header class="topbar">
         <a class="brand" href="@(kiosk ? "/kiosk" : "/")"><span class="brand-mark">@Ui.Icon(Ui.House, 18, 2.2)</span>HomeOps</a>
