@@ -38,11 +38,14 @@ tests/
 deploy/
   compose.lab.yaml                    Lab Docker Compose (base, migration, Web, worker, connecteur, reverse proxy)
   db/init-roles.sh                    Comptes distincts de la base (migration / application)
-  lab/Caddyfile                       Reverse proxy HTTPS du lab
-  lab/tailscale-serve.json            Accès distant par Tailscale : publication réservée au tailnet
+  real/                               Réel : second projet Compose, images du lab figées, paramètres propres (guide, §9)
+  proxy/Caddyfile                     Reverse proxy HTTPS, commun au lab et au réel
+  proxy/tailscale-serve.json          Accès distant par Tailscale : publication réservée au tailnet
   backup/homeops-backup.sh            Sauvegarde chiffrée et restauration
-  new-lab-secrets.ps1                 Génère les secrets, la clé de sauvegarde et les certificats du lab (hors dépôt)
+  new-secrets.ps1                     Génère les secrets et certificats du lab, ou du réel avec -Real (hors dépôt)
+  tag-release.ps1                     Fige les images du lab sous une version, pour le réel
   lab-check.sh                        Smoke test et exercice de restauration du lab
+  real-check.sh                       Contrôles d'un réel vierge, démarré à côté du lab
 .github/                              CI GitHub Actions et Dependabot
 Dockerfile                            Images web (et commande migrate), worker, connector et backup
 HomeOps.slnx                          Solution .NET 10
@@ -159,10 +162,13 @@ locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone par Tailscale : gui
 par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
 
 ```powershell
-./deploy/new-lab-secrets.ps1
+./deploy/new-secrets.ps1
 docker compose -f deploy/compose.lab.yaml --profile app up -d --build --wait
 docker compose -f deploy/compose.lab.yaml --profile app down    # ajouter -v pour effacer les données
 ```
+
+Réel (https://homeops.localhost:9443 sur l'hôte, appareils par Tailscale) : second projet Compose, lancé depuis un arbre
+de travail dédié, images du lab figées sous une version, paramètres dans `deploy/real/.env` ; mise en service et mises à jour au [guide d'exploitation](Docs/Guide-exploitation.md), §9.
 
 Ou base seule, application lancée depuis le poste (https://localhost:7297) :
 
@@ -201,7 +207,7 @@ docker compose -f deploy/compose.lab.yaml --profile app run --rm --no-deps worke
 
 L'archive (base, clés Data Protection, manifeste de versions) est chiffrée avec age pour la clé
 publique `backup_identity.pub` : sauvegarder ne demande pas la clé privée. Sept archives sont
-conservées dans `HOMEOPS_BACKUP_DIR` (par défaut `deploy/backups`). La restauration se fait en une
+conservées dans `deploy/backups` (réel : `HOMEOPS_BACKUP_DIR`). La restauration se fait en une
 transaction, révoque les sessions, pose le mode de récupération (ni commande ni courriel jusqu'à `end-recovery`), trace
 l'opération et ne rouvre pas l'initialisation ; procédure complète dans le [guide d'exploitation](Docs/Guide-exploitation.md). Exercice
 complet sur le lab (sauvegarde, perte de l'hôte HomeOps, restauration, rapprochement), avec le mot de
@@ -215,7 +221,7 @@ bash deploy/lab-check.sh smoke && bash deploy/lab-check.sh restore
 En réel : générer la paire hors de l'hôte (`ssh-keygen -t ed25519 -f homeops-backup`, avec une
 phrase de passe, demandée au déchiffrement), ne déposer sur l'hôte que la clé publique, garder la
 privée et sa copie ailleurs, monter `HOMEOPS_BACKUP_DIR` sur une destination hors de l'hôte et
-planifier `run --rm backup backup` chaque jour.
+planifier `run --rm backup backup` chaque jour (guide, §9).
 
 ## Travailler depuis plusieurs postes
 

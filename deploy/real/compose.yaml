@@ -1,0 +1,258 @@
+# HomeOps réel (spec §18.3, §18.4) : second projet Compose, réseaux, volumes, secrets et paramètres propres, jamais
+# partagés avec le lab. Mêmes images que le lab, figées sous une version par deploy/tag-release.ps1 (REQ-DEP01), jamais
+# construites ici ; ni relais de capture, ni prise simulée, ni cible ou outil de contrôle. Paramètres dans .env (modèle :
+# .env.example), secrets dans secrets/ (deploy/new-secrets.ps1 -Real), hors dépôt. Lancé depuis un arbre de travail
+# dédié, figé sur le commit de la version (guide, §9).
+#   Démarrage   : docker compose -p homeops -f deploy/real/compose.yaml up -d --wait
+#   Sauvegarde  : docker compose -p homeops -f deploy/real/compose.yaml run --rm backup backup
+name: homeops
+
+x-restart: &restart
+  restart: unless-stopped
+
+# Réseau du reverse proxy : seule source dont le Web croit les en-têtes X-Forwarded-*.
+x-proxy-subnet: &proxy-subnet 172.30.99.0/24
+x-back-subnet: &back-subnet 172.30.98.0/24
+# Réseau de pilotage : worker et connecteur seulement (spec §3.2).
+x-control-subnet: &control-subnet 172.30.101.0/24
+# Réseau de l'accès distant : conteneur tailscale et proxy seulement (guide, §8).
+x-vpn-subnet: &vpn-subnet 172.30.102.0/24
+x-vpn-proxy: &vpn-proxy 172.30.102.10
+x-vpn-tailscale: &vpn-tailscale 172.30.102.20
+
+# Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau local
+# de la maison, joint par le worker à travers le réseau back, port 443 et port 80 de la prise (spec §11.2) ; les réseaux
+# de HomeOps restent refusés même si une plage plus large est autorisée.
+x-targets: &targets
+  HomeOps__Targets__Networks__0: ${HOMEOPS_TARGET_NETWORK:?réseau local surveillé, à fixer dans deploy/real/.env}
+  HomeOps__Targets__Ports__0: "443"
+  HomeOps__Targets__Ports__1: "80"
+  HomeOps__Targets__Denied__0: *back-subnet
+  HomeOps__Targets__Denied__1: *proxy-subnet
+  HomeOps__Targets__Denied__2: *control-subnet
+  HomeOps__Targets__Denied__3: *vpn-subnet
+
+# Alertes (spec §9) : relais vide, aucun courriel ; sinon TLS obligatoire (port 587 et STARTTLS par défaut) et adresse
+# publique pour le lien des courriels. Prise réelle seule (aucune simulation hors du lab).
+x-real: &real
+  HomeOps__Environment: real
+  HomeOps__Smtp__Host: ${HOMEOPS_SMTP_HOST:-}
+  HomeOps__Smtp__User: ${HOMEOPS_SMTP_USER:-}
+  HomeOps__Smtp__PasswordFile: /run/secrets/smtp_password
+  HomeOps__Smtp__From: ${HOMEOPS_SMTP_FROM:-}
+  HomeOps__PublicBaseUrl: ${HOMEOPS_PUBLIC_URL:-}
+
+x-app-database: &app-database
+  ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
+  HomeOps__DatabasePasswordFile: /run/secrets/db_app_password
+
+# Images figées, toujours locales : jamais tirées d'un registre.
+x-web-image: &web-image
+  image: homeops-web:${HOMEOPS_VERSION:?version des images, à fixer dans deploy/real/.env}
+  pull_policy: never
+
+services:
+  db:
+    <<: *restart
+    labels: { homeops.component: db }
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    environment:
+      POSTGRES_DB: homeops
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+    secrets: [db_admin_password, db_migrator_password, db_app_password]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../db/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [back]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "homeops"]
+      interval: 5s
+      retries: 10
+
+  # Migrations par le compte propriétaire, avant le démarrage applicatif (spec §18.4, REQ-DEP03).
+  migrate:
+    <<: *web-image
+    command: [migrate]
+    environment:
+      ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_migrator
+      HomeOps__DatabasePasswordFile: /run/secrets/db_migrator_password
+    secrets: [db_migrator_password]
+    networks: [back]
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: [*restart, *web-image]
+    environment:
+      <<: [*app-database, *targets, *real]
+      HomeOps__BootstrapSecretFile: /run/secrets/bootstrap_secret
+      HomeOps__KioskSecretFile: /run/secrets/kiosk_secret
+      HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
+      HomeOps__TrustedProxies__0: *proxy-subnet
+    secrets: [db_app_password, bootstrap_secret, kiosk_secret]
+    volumes:
+      - web-keys:/var/lib/homeops/keys
+    networks: [back, front]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Seul client du connecteur (spec §4.2) : mTLS avec son certificat, celui du connecteur épinglé. Clés du Web en lecture
+  # seule. Sondes vers le réseau local par le réseau back, seul à sortir de l'hôte.
+  worker:
+    <<: *restart
+    image: homeops-worker:${HOMEOPS_VERSION}
+    pull_policy: never
+    environment:
+      <<: [*app-database, *targets, *real]
+      HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
+      HomeOps__Connector__Url: https://connector:8443
+      HomeOps__Connector__ClientCertificate: /run/secrets/worker_cert
+      HomeOps__Connector__ClientKey: /run/secrets/worker_key
+      HomeOps__Connector__ServerCertificate: /run/secrets/connector_cert
+    secrets: [db_app_password, worker_cert, worker_key, connector_cert, smtp_password]
+    volumes:
+      - web-keys:/var/lib/homeops/keys:ro
+    networks: [back, control]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Sauvegarde chiffrée et restauration (spec §19.2), à la demande : run --rm backup backup | restore <archive>. Archives
+  # hors de l'hôte (disque externe), clé privée hors de l'hôte.
+  backup:
+    image: homeops-backup:${HOMEOPS_VERSION}
+    pull_policy: never
+    profiles: [ops]
+    environment:
+      PGHOST: db
+      PGDATABASE: homeops
+      PGUSER: homeops_migrator
+    secrets: [db_migrator_password, backup_recipient]
+    volumes:
+      - web-keys:/data/keys
+      - ${HOMEOPS_BACKUP_DIR:?dossier des sauvegardes hors de l'hôte, à fixer dans deploy/real/.env}:/backups
+    networks: [back]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Point d'entrée local, sur la seule boucle de l'hôte : https://homeops.localhost:9443, nom et port distincts du lab
+  # (https://localhost:8443). Les appareils passent par Tailscale.
+  proxy:
+    <<: *restart
+    labels: { homeops.component: proxy }
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    environment:
+      HOMEOPS_LOCAL_HOST: homeops.localhost
+      HOMEOPS_VPN_PROXY: *vpn-proxy
+      HOMEOPS_VPN_TAILSCALE: *vpn-tailscale
+    volumes:
+      - ../proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+    ports:
+      - "127.0.0.1:9443:443"
+    networks:
+      front: {}
+      vpn: { ipv4_address: *vpn-proxy }
+    depends_on:
+      web: { condition: service_healthy }
+
+  # Accès distant par Tailscale (guide, §8) : nœud « homeops » du tailnet, mêmes protections que dans le lab.
+  tailscale:
+    <<: *restart
+    labels: { homeops.component: tailscale }
+    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    environment:
+      TS_HOSTNAME: homeops
+      TS_AUTHKEY: file:/run/secrets/ts_authkey
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_TAILSCALED_EXTRA_ARGS: --no-logs-no-support
+    secrets: [ts_authkey]
+    volumes:
+      - ../proxy/tailscale-serve.json:/config/serve.json:ro
+      - tailscale-data:/var/lib/tailscale
+    read_only: true
+    tmpfs: [/tmp, /var/run/tailscale]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      vpn: { ipv4_address: *vpn-tailscale }
+    depends_on:
+      proxy: { condition: service_started }
+
+  # Connecteur Docker (spec §4.2, §14.4) : seul conteneur qui reçoit le socket, joint en mTLS sur le réseau de pilotage,
+  # jamais publié. Liste des conteneurs autorisés tenue par l'exploitant (guide, §9).
+  connector:
+    <<: *restart
+    image: homeops-connector:${HOMEOPS_VERSION}
+    pull_policy: never
+    environment:
+      Connector__Allowlist: /run/secrets/connector_allowlist
+      Connector__ClientCertificates: /run/secrets/worker_cert
+      Connector__Journal: /var/lib/homeops-connector/journal.db
+      Kestrel__Endpoints__Api__Url: https://*:8443
+      Kestrel__Endpoints__Api__Certificate__Path: /run/secrets/connector_cert
+      Kestrel__Endpoints__Api__Certificate__KeyPath: /run/secrets/connector_key
+      Kestrel__Endpoints__Health__Url: http://*:8080
+    secrets: [connector_allowlist, connector_cert, connector_key, worker_cert]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - connector-data:/var/lib/homeops-connector
+    group_add: ["${DOCKER_GID:-0}"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [control]
+
+networks:
+  back:
+    ipam:
+      config: [{ subnet: *back-subnet }]
+  front:
+    ipam:
+      config: [{ subnet: *proxy-subnet }]
+  control:
+    ipam:
+      config: [{ subnet: *control-subnet }]
+  vpn:
+    ipam:
+      config: [{ subnet: *vpn-subnet }]
+
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
+  db_migrator_password:
+    file: ./secrets/db_migrator_password
+  db_app_password:
+    file: ./secrets/db_app_password
+  bootstrap_secret:
+    file: ./secrets/bootstrap_secret
+  kiosk_secret:
+    file: ./secrets/kiosk_secret
+  backup_recipient:
+    file: ./secrets/backup_identity.pub
+  connector_allowlist:
+    file: ./secrets/connector_allowlist
+  connector_cert:
+    file: ./secrets/connector_cert
+  connector_key:
+    file: ./secrets/connector_key
+  worker_cert:
+    file: ./secrets/worker_cert
+  worker_key:
+    file: ./secrets/worker_key
+  smtp_password:
+    file: ./secrets/smtp_password
+  ts_authkey:
+    file: ./secrets/ts_authkey
+
+volumes:
+  db-data:
+  web-keys:
+  proxy-data:
+  connector-data:
+  tailscale-data:
