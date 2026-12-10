@@ -23,15 +23,18 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 - Déploiement réel (L5.2, ARB-R54, spec §18.3 et §18.4) :
   - second projet Compose, `homeops` (`deploy/real/compose.yaml`) : réseaux, volumes, secrets et paramètres propres
     (`deploy/real/.env`, modèle versionné) ; `HomeOps:Environment=real`, ni relais de capture, ni prise simulée, ni outil
-    de contrôle ; redémarrage automatique ; proxy sur `127.0.0.1:9443`, accès distant par le nœud Tailscale `homeops` ;
-  - mêmes images que le lab, figées sous une version par `deploy/tag-release.ps1`, sans reconstruction ; une version déjà
-    attribuée est refusée (REQ-DEP01) ;
-  - `deploy/new-secrets.ps1 -Real` (ex-`new-lab-secrets.ps1`), clé de sauvegarde générée hors de l'hôte ; Caddyfile et
-    publication Tailscale communs au lab et au réel (`deploy/proxy/`) ;
+    de contrôle ; redémarrage automatique ; proxy sur `https://homeops.localhost:9443`, boucle locale, nom distinct du
+    lab pour ses cookies ; accès distant par le nœud Tailscale `homeops` ; lancé depuis un arbre de travail dédié, figé
+    sur le commit de la version ;
+  - mêmes images que le lab, figées sous une version par `deploy/tag-release.ps1`, sans reconstruction, seulement celles
+    du lab démarré et essayé ; une version déjà attribuée est refusée (REQ-DEP01) ;
+  - `deploy/new-secrets.ps1 -Real` (ex-`new-lab-secrets.ps1`), clé de sauvegarde générée hors de l'hôte, secrets d'essai
+    refusés ; archives du lab toujours dans `deploy/backups` ; Caddyfile et publication Tailscale communs au lab et au
+    réel (`deploy/proxy/`) ;
   - CI : réel vierge démarré à côté du lab et contrôlé (`deploy/real-check.sh`) ; Dependabot : une PR par image pour les
     deux fichiers Compose ;
-  - guide d'exploitation §9 : mise en service sur le PC de la maison, courriels, sauvegarde quotidienne planifiée, mise à
-    jour et retour arrière par version (#31).
+  - guide d'exploitation §9 : mise en service sur le PC de la maison, courriels, sauvegarde quotidienne planifiée et
+    contrôlée, restauration, mise à jour et retour arrière par version (#31 ; revue : ANO-127 à ANO-135, ARB-R55).
 
 **Correctifs**
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
