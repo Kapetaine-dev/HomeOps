@@ -65,7 +65,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   d'une page vide (ANO-125). `Referrer-Policy` : `same-origin` (#25).
 - Retouches du design Organique après les essais de l'utilisateur : vignettes Disponibles, Indisponibles et Inconnus
   centrées sous le cœur de l'orbite, et non plus sous la carte Énergie (ANO-152) ; filtres des incidents sur une colonne
-  sur téléphone, le champ « Au » débordait (ANO-153).
+  sur téléphone, le champ « Au » débordait (ANO-153) ; champs de date à la taille d'une date, valeur calée à gauche
+  (ANO-154).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

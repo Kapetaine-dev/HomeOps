@@ -180,6 +180,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-151 | Non publié | Revue | Défaut mineur (P3) | Preuves : REC31 passée au vert sans citer « API incompatible » (spec §20.2) ; affirmations plus larges que les contrôles (heartbeat et interventions « rétablis », cas « sans migration » dit joué). Test du connecteur cité, formulations ramenées aux contrôles | — | L5.4 |
 | ANO-152 | Non publié | Essai de l'utilisateur (PC) | Défaut mineur (P3) | Vue d'ensemble en orbite (≥ 1200 px) : vignettes Disponibles, Indisponibles et Inconnus étalées sous la carte Énergie et l'orbite, décalées à droite du cœur. Placées dans la colonne de l'orbite, 560 px au plus, centrées (centres du cœur et des vignettes égaux à 1280, 1440, 1600 et 1920 px) | `77c94a2` | L5 Retouches visuelles |
 | ANO-153 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Incidents, téléphone : champs « Du » et « Au » sur deux demi-colonnes à 10 px d'écart, trop serrés, « Au » débordant à droite (largeur minimale du sélecteur de date de Safari). Filtres sur une colonne sous 720 px, écart de 12 px | `77c94a2` | L5 Retouches visuelles |
+| ANO-154 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Correctif d'ANO-153 : champs « Du » et « Au » pleine largeur, date centrée par Safari dans un champ démesuré. Sous 720 px, champs de date de 12 em (168 px), valeur calée à gauche (`::-webkit-date-and-time-value`) | `e17d78c` | L5 Champs de date |
 
 ## Fiches détaillées
 
