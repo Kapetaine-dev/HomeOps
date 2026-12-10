@@ -38,7 +38,7 @@ tenu à jour à chaque étape. Les arguments sont dans le dossier ; ici figurent
 |---|---|---|---|
 | Protocole d'intégration continue | P09 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [CLAUDE.md](../../CLAUDE.md), ruleset de `main` | fait |
 | Protocole de déploiement continu | P09, P14 | Lab éphémère déployé et contrôlé à chaque PR (smoke test, restauration) | en cours : promotion vers un environnement réel à documenter (manuel de mise à jour) |
-| Critères de qualité et de performance | P10, P12 | CI (tests, CodeQL, Grype) ; couverture et mesures de performance | en cours : couverture de code, mesures en L5 |
+| Critères de qualité et de performance | P10, P12 | CI (tests, CodeQL, Grype) ; couverture et mesures de performance ; [jeu de charge](recette.md#jeu-de-charge-rec33) (REC33) | en cours : couverture de code, mesures REC34 |
 | Architecture maintenable, frameworks et paradigmes | P08, P10 | `src/`, spec §3–4 | fait |
 | Présentation d'un prototype | P01, P10 | Design « HomeOps Organique », écrans livrés | fait |
 | Jeu de tests unitaires couvrant une fonctionnalité | P11 | Unitaires : `TargetTests`, `SmtpSettingsTests` ; intégration sur PostgreSQL réel : `ObservationTests` (REC12) | fait ; tests unitaires purs à renforcer |

@@ -46,6 +46,7 @@ deploy/
   tag-release.ps1                     Fige les images du lab sous une version, pour le réel
   lab-check.sh                        Smoke test et exercice de restauration du lab
   real-check.sh                       Contrôles d'un réel vierge, démarré à côté du lab
+  load-check.sh, compose.load.yaml    Jeu de charge sur une base de 30 jours, lab isolé au profil de 2 vCPU (REC33)
 .github/                              CI GitHub Actions et Dependabot
 Dockerfile                            Images web (et commande migrate), worker, connector et backup
 HomeOps.slnx                          Solution .NET 10
