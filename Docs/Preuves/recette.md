@@ -66,21 +66,25 @@ simulée du lab, faute de prise, ARB-R34 ; recette sur une vraie prise à faire)
 
 ## Jeu de charge (REC33)
 
-Mesure du 2026-12-10 au commit `77c94a2` avec les changements de L5.3, protocole ARB-R59. Poste de développement : AMD
-Ryzen 7 5825U, Windows 11, Docker Desktop 29.4.0 ; base, Web, worker, connecteur et proxy épinglés sur 2 processeurs
-logiques ; PostgreSQL 17.11. Base de 30 jours : 731 MB, 2 592 095 résultats, 240 incidents, 480 courriels, 176
-événements d'audit, 43 201 relevés d'énergie. 20 services, 60 sondes à 60 s ; deux administrateurs et un kiosque
-interrogent la synthèse toutes les secondes (nominal : 15 s) ; 2 min d'échauffement, 10 min de charge, 30 min de repos.
+Mesure du 2026-12-10 avec le script de la PR #37 après revue, protocole ARB-R59. Poste de développement : AMD Ryzen 7
+5825U, Windows 11, moteur Docker 29.4.0 (Docker Desktop) disposant de 16 processeurs et 6,7 Gio ; base, Web, worker,
+connecteur et proxy épinglés sur 2 processeurs logiques, mémoire non limitée ; PostgreSQL 17.11. Base de 30 jours :
+729 MB, 2 592 098 résultats, 240 incidents, 480 courriels, 176 événements d'audit, 43 201 relevés d'énergie. 20 services,
+60 sondes à 60 s, latences contrôlées vérifiées sonde par sonde ; deux administrateurs et un kiosque relisent la
+synthèse en boucle avec une pause d'1 s (actualisation nominale : 15 s) ; 2 min d'échauffement, 10 min de charge, 30 min
+de repos.
 
 | Objectif (spec §17.1) | Cible | Mesure | Verdict |
 |---|---|---|---|
-| REQ-PERF01 synthèse, p95 côté serveur | < 500 ms | 30,1 ms (n = 1 302 ; administrateur p95 29,5 ms, kiosque 30,2 ms, max 64,3 ms) ; côté client, proxy compris, hors poignée TLS : p95 33,8 ms, aucune erreur | atteint |
-| REQ-PERF02 retard p95 de lancement | < 5 s | charge 1,00 s (n = 595, max 1,99 s) ; repos 1,00 s (n = 1 751, max 2,00 s) ; aucun au-delà de 5 s | atteint |
-| REQ-PERF04 mémoire au repos (Web, worker, connecteur, base) | < 2 Gio | maximum 1 020 Mio (moyenne 1 008 Mio ; en charge, 1 005 Mio au plus) | atteint |
+| REQ-PERF01 synthèse, p95 côté serveur | < 500 ms, sans erreur | 37,3 ms (n = 1 285 ; administrateur p95 33,8 ms, kiosque 42,6 ms, max 188 ms) ; aucune erreur ; côté client, proxy compris, hors poignée TLS : p95 41,6 ms | atteint |
+| REQ-PERF02 retard p95 de lancement | < 5 s | charge 1,00 s (n = 593, max 1,92 s) ; repos 1,00 s (n = 1 751, max 2,00 s) ; aucun au-delà de 5 s, aucune sonde hors de sa latence ni muette | atteint |
+| REQ-PERF04 mémoire (Web, worker, connecteur, base) | < 2 Gio | maximum 980 Mio en charge, 989 Mio au repos | atteint |
 | REQ-PERF04 processeur moyen au repos | < 25 % des 2 vCPU | 2,5 % (en charge, 5,3 %) | atteint |
 
 Un dépassement durable du retard reste visible : une sonde sans observation depuis 2 × intervalle + délai rend son
-service INCONNU (« Données périmées », spec §7.4). Base après l'essai : 732 MB. Mesure sur le poste, pas sur l'hôte réel.
+service INCONNU (« Données périmées », spec §7.4). Base après l'essai : 730 MB. Une première mesure complète, avec le
+script d'avant la revue (ANO-142 à ANO-144), donnait des valeurs voisines (p95 30 ms ; 1,00 s ; 1 020 Mio ; 2,5 %).
+Mesure sur le poste, pas sur l'hôte réel.
 
 ## Matrice de compatibilité du connecteur
 

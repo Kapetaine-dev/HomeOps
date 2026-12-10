@@ -2,11 +2,12 @@
 # Jeu de charge (REC33, spec §17.1) sur un lab isolé, projet homeops-load, profil de 2 vCPU (compose.load.yaml) :
 #   base de 30 jours : 20 services de 3 sondes à 60 s (le maximum), créés par le Web, puis 30 jours de résultats, de pannes
 #   avec leurs incidents et courriels, de connexions et de relevés d'énergie insérés avant eux ;
-#   charge : deux sessions administrateur et un kiosque relisent la synthèse à chaque période, après 2 min d'échauffement ;
+#   charge : deux sessions administrateur et un kiosque relisent la synthèse en boucle (requête, puis pause), après 2 min
+#   d'échauffement ;
 #   repos : collecte seule. Objectifs : REQ-PERF01 (synthèse p95 < 500 ms côté serveur, pendant la charge), REQ-PERF02
 #   (retard p95 de lancement des contrôles < 5 s, cibles à latence contrôlée) et REQ-PERF04 (Web, worker, connecteur et
 #   base sous 2 Gio et sous 25 % des 2 vCPU au repos).
-# Usage : deploy/load-check.sh [minutes de charge, 10] [minutes de repos, 30] [période des clients en s, 1 ; nominale : 15]
+# Usage : deploy/load-check.sh [minutes de charge, 10] [minutes de repos, 30] [pause des clients en s, 1 ; actualisation nominale : 15]
 # Lab habituel descendu sans -v (mêmes ports et sous-réseaux, données gardées), images construites (compose --profile app
 # build). Projet supprimé à la fin, volumes compris ; relevés gardés dans le dossier affiché.
 set -euo pipefail
@@ -20,7 +21,7 @@ base=https://localhost:8443
 out=$(mktemp -d)
 password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 admin1=$out/admin1.jar admin2=$out/admin2.jar kiosk=$out/kiosk.jar
-trap 'compose down -v --remove-orphans > /dev/null 2>&1; echo "relevés : $out"' EXIT
+trap 'kill $(jobs -p) 2> /dev/null || true; compose down -v --remove-orphans > /dev/null 2>&1; echo "relevés : $out"' EXIT
 
 web() { curl -sk --max-time 10 -b "$1" -c "$1" "${@:2}"; } # session (fichier de cookies), puis options de curl
 token() { web "$1" "$base$2" | sed -n '/__RequestVerificationToken/{s/.*value="\([^"]*\)".*/\1/p;q}'; }
@@ -88,22 +89,24 @@ check "énergie : premier relevé" "$(sql -c "SELECT count(*) > 0 FROM energy_re
 sql -v t0="$t0" > /dev/null <<'SQL'
 BEGIN;
 CREATE TEMP TABLE seed_probe AS
-SELECT p.id, p.revision, p.target, p.type, s.mode_revision, p.timeout_seconds * 1000 AS timeout_ms,
+SELECT p.id, p.revision, p.target, p.port, p.type, s.mode_revision, p.timeout_seconds * 1000 AS timeout_ms,
        row_number() OVER (ORDER BY p.id) AS k, least(coalesce(substring(p.target FROM '/delay/([0-9]+)')::int, 0), 4000) AS delay_ms
 FROM probe p JOIN service s ON s.id = p.service_id;
 CREATE TEMP TABLE seed_outage AS
-SELECT gen_random_uuid() AS incident_id, p.id AS probe_id, p.revision, p.target, p.type, :'t0'::timestamptz - interval '1 day'
+SELECT gen_random_uuid() AS incident_id, p.id AS probe_id, p.revision, p.target || coalesce(':' || p.port, '') AS target, p.type, :'t0'::timestamptz - interval '1 day'
        - make_interval(days => (7 * w + p.k % 7)::int, mins => (p.k * 37 % 1440)::int) AS started_at
 FROM seed_probe p, generate_series(0, 3) w;
-INSERT INTO probe_result (id, execution_id, probe_id, probe_revision, mode_revision, started_at, observed_at, duration_ms, outcome, error_code)
+INSERT INTO probe_result (id, execution_id, probe_id, probe_revision, mode_revision, started_at, observed_at, duration_ms, outcome, error_code, http_status)
 SELECT gen_random_uuid(), gen_random_uuid(), id, revision, mode_revision, t, t + duration_ms * interval '1 millisecond', duration_ms,
-       CASE WHEN down THEN 'FAIL' ELSE 'PASS' END, CASE WHEN down THEN 'TIMEOUT' END
-FROM (SELECT p.id, p.revision, p.mode_revision, t, o.incident_id IS NOT NULL AS down,
+       CASE WHEN down THEN 'FAIL' ELSE 'PASS' END, CASE WHEN down THEN 'TIMEOUT' END,
+       CASE WHEN type = 'HTTP' AND NOT down THEN 200 END
+FROM (SELECT p.id, p.revision, p.mode_revision, p.type, t, o.incident_id IS NOT NULL AS down,
              CASE WHEN o.incident_id IS NOT NULL THEN p.timeout_ms WHEN p.type = 'TCP' THEN 1 + (random() * 3)::int
                   ELSE p.delay_ms + 2 + (random() * 20)::int END AS duration_ms
       FROM seed_probe p
       CROSS JOIN generate_series(:'t0'::timestamptz - interval '30 days', :'t0'::timestamptz - interval '1 minute', interval '1 minute') t
-      LEFT JOIN seed_outage o ON o.probe_id = p.id AND t >= o.started_at AND t < o.started_at + interval '10 minutes') x;
+      LEFT JOIN seed_outage o ON o.probe_id = p.id AND t >= o.started_at AND t < o.started_at + interval '10 minutes'
+      ORDER BY t, p.id) x;
 INSERT INTO incident (id, probe_id, probe_revision, target_snapshot, type_snapshot, status, first_failure_at, opened_at, resolved_at)
 SELECT incident_id, probe_id, revision, target, type, 'RESOLVED', started_at,
        started_at + interval '2 minutes', started_at + interval '11 minutes'
@@ -114,7 +117,7 @@ SELECT gen_random_uuid(), e.kind || ':' || o.incident_id, 'admin@lab.homeops.tes
 FROM seed_outage o CROSS JOIN (VALUES ('incident-opened', 'INCIDENT_OPENED', interval '2 minutes'),
                                       ('incident-resolved', 'INCIDENT_RESOLVED', interval '11 minutes')) e(kind, type, after);
 INSERT INTO audit_event (id, occurred_at, actor_type, actor_id, action, outcome)
-SELECT gen_random_uuid(), :'t0'::timestamptz - make_interval(days => d, hours => h), 'ADMIN', 'Admin', 'auth.login', 'SUCCESS'
+SELECT gen_random_uuid(), :'t0'::timestamptz - make_interval(days => d, hours => h), 'ADMIN', NULL, 'auth.login', 'SUCCESS'
 FROM generate_series(1, 30) d, (VALUES (8), (13), (19)) v(h);
 CREATE TEMP TABLE seed_first AS SELECT * FROM energy_reading WHERE quality = 'VALID' ORDER BY observed_at LIMIT 1;
 INSERT INTO energy_reading (id, source_id, epoch_id, observed_at, power_w, total_wh, quality)
@@ -128,21 +131,21 @@ FROM (SELECT r.*, lead(id) OVER w AS next_id, lead(observed_at) OVER w AS next_a
       FROM energy_reading r WHERE epoch_id = (SELECT epoch_id FROM seed_first) AND quality = 'VALID' WINDOW w AS (ORDER BY observed_at)) x
 WHERE next_id IS NOT NULL AND observed_at < (SELECT observed_at FROM seed_first);
 COMMIT;
-VACUUM ANALYZE;
+ANALYZE;
 SQL
 echo "info   base : $(sql -c "SELECT pg_size_pretty(pg_database_size('homeops'))") ; $(sql -c "SELECT string_agg(t || ' ' || n, ', ') FROM (
     SELECT 'résultats' t, count(*) n FROM probe_result UNION ALL SELECT 'incidents', count(*) FROM incident
     UNION ALL SELECT 'courriels', count(*) FROM notification_outbox UNION ALL SELECT 'audit', count(*) FROM audit_event
     UNION ALL SELECT 'relevés', count(*) FROM energy_reading UNION ALL SELECT 'intervalles', count(*) FROM energy_interval) c")"
 
-# Relevés : une requête par client et par période ; docker stats des conteneurs du profil toutes les 10 s environ.
+# Relevés : chaque client enchaîne une requête et une pause ; docker stats des conteneurs du profil toutes les 10 s environ.
 ids=$(compose ps -q db web worker connector proxy)
 client() { while [ "$(date +%s)" -lt "$1" ]; do
     echo "$(date +%s) $(web "$2" -o /dev/null -w '%{http_code} %{time_appconnect} %{time_total}' "$base$3")" >> "$4"; sleep "$period"; done; }
 stats() { local n=0; while [ "$(date +%s)" -lt "$1" ]; do n=$((n + 1))
-    docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' $ids | sed "s/^/$n /" >> "$2"; sleep 8; done; }
+    docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' $ids | sed "s/^/$n /" >> "$2" || true; sleep 8; done; }
 from=$(utc); end=$(( $(date +%s) + (warmup + load) * 60 ))
-echo "info   charge : $warmup min d'échauffement puis $load min, deux administrateurs et un kiosque toutes les $period s"
+echo "info   charge : $warmup min d'échauffement puis $load min, deux administrateurs et un kiosque avec une pause de $period s"
 client "$end" "$admin1" /summary "$out/admin1.txt" & client "$end" "$admin2" /summary "$out/admin2.txt" &
 client "$end" "$kiosk" /kiosk/summary "$out/kiosk.txt" &
 sleep $(( warmup * 60 )); measured=$(utc) since=$(date +%s)
@@ -154,13 +157,14 @@ stats $(( $(date +%s) + rest * 60 )) "$out/repos.txt"; rested=$(utc)
 docker logs --since "$measured" --until "$loaded" "$(compose ps -q web)" > "$out/web.log" 2>&1
 server() { sed -n "s#.*Request finished HTTP/[0-9.]* GET [^ ]*$1 - 200 .* \([0-9.]*\)ms\$#\1#p" "$out/web.log"; }
 read -r n p50 p95 max <<< "$(server /summary | centiles)"
+errors=$(grep -c "Request finished HTTP/[0-9.]* GET [^ ]*/summary - [^2]" "$out/web.log" || true)
 read -r an ap50 ap95 amax <<< "$(server '[^k]/summary' | centiles)"
 read -r kn kp50 kp95 kmax <<< "$(server /kiosk/summary | centiles)"
-echo "mesure synthèse côté serveur (ms) : administrateur n=$an médiane $ap50 p95 $ap95 max $amax ; kiosque n=$kn médiane $kp50 p95 $kp95 max $kmax"
+echo "mesure synthèse côté serveur (ms) : administrateur n=$an médiane $ap50 p95 $ap95 max $amax ; kiosque n=$kn médiane $kp50 p95 $kp95 max $kmax ; réponses en erreur $errors"
 # Côté client : requête sur la connexion TLS établie (curl en ouvre une par requête, un navigateur la garde).
 read -r cn cp50 cp95 cmax <<< "$(cat "$out"/admin*.txt "$out/kiosk.txt" | awk -v t="$since" '$1 >= t && $2 == 200 {print ($4 - $3) * 1000}' | centiles)"
-echo "mesure synthèse côté client, proxy compris, TLS établi (ms) : n=$cn médiane $cp50 p95 $cp95 max $cmax ; autres réponses \
-$(cat "$out"/admin*.txt "$out/kiosk.txt" | awk -v t="$since" '$1 >= t && $2 != 200' | wc -l)"
+others=$(cat "$out"/admin*.txt "$out/kiosk.txt" | awk -v t="$since" '$1 >= t && $2 != 200' | wc -l)
+echo "mesure synthèse côté client, proxy compris, TLS établi (ms) : n=$cn médiane $cp50 p95 $cp95 max $cmax ; autres réponses $others"
 delay() { sql -c "WITH r AS (SELECT r.started_at, extract(epoch FROM r.started_at - lag(r.observed_at) OVER w) - p.interval_seconds AS late
         FROM probe_result r JOIN probe p ON p.id = r.probe_id WHERE r.started_at >= '$t0' WINDOW w AS (PARTITION BY r.probe_id ORDER BY r.started_at))
     SELECT concat_ws(' ', count(*), coalesce(round(percentile_cont(.5) WITHIN GROUP (ORDER BY late::float8)::numeric, 2)::text, '-'),
@@ -170,6 +174,17 @@ read -r dn dp50 dp95 dmax dlate <<< "$(delay "$measured" "$loaded")"
 echo "mesure retard de lancement, charge (s) : n=$dn médiane $dp50 p95 $dp95 max $dmax, au-delà de 5 s : $dlate"
 read -r rn rp50 rp95 rmax rlate <<< "$(delay "$loaded" "$rested")"
 echo "mesure retard de lancement, repos (s) : n=$rn médiane $rp50 p95 $rp95 max $rmax, au-delà de 5 s : $rlate"
+# Latences contrôlées tenues : sous 5 s, PASS à la latence demandée (médiane dans [délai − 10 ms, délai + 1 s[, horloges distinctes) ; au-delà, délai
+# dépassé ; TCP en PASS. Sonde muette : aucune observation depuis intervalle + délai + 5 s (contrôle bloqué).
+off=$(sql -c "SELECT count(*) FROM (SELECT p.type, substring(p.target FROM '/delay/([0-9]+)')::int AS ms,
+        bool_and(r.outcome = 'PASS') AS pass, bool_and(coalesce(r.error_code = 'TIMEOUT', false)) AS timeout,
+        percentile_cont(.5) WITHIN GROUP (ORDER BY r.duration_ms) AS med
+    FROM probe p JOIN probe_result r ON r.probe_id = p.id AND r.started_at >= '$measured'
+    WHERE p.retired_at IS NULL GROUP BY p.id) x
+    WHERE NOT CASE WHEN type = 'TCP' THEN pass WHEN ms < 5000 THEN pass AND med >= ms - 10 AND med < ms + 1000 ELSE timeout END")
+mute=$(sql -c "SELECT count(*) FROM probe p WHERE p.retired_at IS NULL AND coalesce((SELECT max(observed_at) FROM probe_result r
+    WHERE r.probe_id = p.id AND r.started_at >= '$t0'), '$t0') < now() - make_interval(secs => p.interval_seconds + p.timeout_seconds + 5)")
+echo "mesure sondes hors de leur latence contrôlée : $off ; sondes muettes à la fin : $mute"
 # Ressources : processeur en % d'un processeur logique (200 % = les 2 vCPU), mémoire en Mio ; somme de web, worker, connector et db.
 resources() { awk '{ cpu = $3; sub("%", "", cpu); mem = $4; unit = mem; gsub("[0-9.]", "", unit); sub("[A-Za-z]+$", "", mem)
         f = unit == "GiB" ? 1024 : unit == "MiB" ? 1 : unit == "KiB" ? 1 / 1024 : 1 / 1048576
@@ -185,8 +200,10 @@ echo "mesure base après l'essai : $(sql -c "SELECT pg_size_pretty(pg_database_s
 
 verdict() { if awk "BEGIN { exit !($2) }"; then echo "ok     $1"; else echo "ÉCHEC  $1"; failed=1; fi; }
 failed=0
-verdict "REQ-PERF01 synthèse p95 côté serveur < 500 ms : $p95 ms (n=$n)" "$n > 0 && $p95 < 500"
-verdict "REQ-PERF02 retard p95 de lancement < 5 s : charge $dp95 s, repos $rp95 s" "$dn > 0 && $dp95 < 5 && $rp95 < 5"
-verdict "REQ-PERF04 mémoire au repos < 2048 Mio : maximum $smax Mio" "$sn > 0 && $smax < 2048"
+verdict "REQ-PERF01 synthèse p95 côté serveur < 500 ms, sans erreur : $p95 ms (n=$n, erreurs $errors + $others)" \
+    "$n > 0 && $p95 < 500 && $errors + $others == 0"
+verdict "REQ-PERF02 retard p95 de lancement < 5 s : charge $dp95 s, repos $rp95 s ; latences tenues, aucune sonde muette" \
+    "$dn > 0 && $rn > 0 && $dp95 < 5 && $rp95 < 5 && $off == 0 && $mute == 0"
+verdict "REQ-PERF04 mémoire < 2048 Mio : maximum $lmax Mio en charge, $smax Mio au repos" "$sn > 0 && $lmax < 2048 && $smax < 2048"
 verdict "REQ-PERF04 processeur moyen au repos < 25 % des 2 vCPU : $(awk "BEGIN { printf \"%.1f\", $scpu / 2 }") %" "$scpu / 2 < 25"
 exit $failed
