@@ -63,6 +63,9 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   rechargée seule au retour du réseau ; jamais rejoué. Il laissait l'app sur la page d'erreur du navigateur, sans bouton
   (ANO-124, ARB-R53, trouvé à la recette sur l'iPhone). Une adresse réservée aux formulaires, lue, mène à l'accueil au lieu
   d'une page vide (ANO-125). `Referrer-Policy` : `same-origin` (#25).
+- Retouches du design Organique après les essais de l'utilisateur : vignettes Disponibles, Indisponibles et Inconnus
+  centrées sous le cœur de l'orbite, et non plus sous la carte Énergie (ANO-152) ; filtres des incidents sur une colonne
+  sur téléphone, le champ « Au » débordait (ANO-153).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

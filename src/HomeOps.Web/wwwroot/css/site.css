@@ -323,7 +323,7 @@ main form > .btn { margin-top: 4px; }
 .filters label:first-of-type, .filters .btn { grid-column: 1 / -1; }
 .filters .btn { justify-self: start; }
 .filters label, .mode-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.filters select, .filters input { width: 100%; }
+.filters select, .filters input { width: 100%; min-width: 0; }
 .filters select, .filters input, .mode-form select, .mode-form input, .choice select { height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); font: 400 14px "Geist", sans-serif; }
 .mode-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; } /* aussi sur un formulaire (main form : colonne) */
 .docker-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
@@ -470,6 +470,7 @@ a.bubble-in:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .side-list .row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 10px 8px; }
 .side-list .tile { width: 36px; height: 36px; border-radius: 10px; font-size: 14px; }
 @media (max-width: 720px) {
+    .filters { grid-template-columns: minmax(0, 1fr); gap: 12px; } /* dates pleine largeur : le sélecteur iOS déborde d'une demi-colonne */
     .overview .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .overview .stats div { flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; }
     .overview .stats dt { font-size: 12.5px; }
@@ -482,10 +483,10 @@ a.bubble-in:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
 @media (min-width: 1200px) {
     .overview.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
     .overview > .alert { grid-column: 1 / -1; }
-    .is-orbit { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-areas: "energy orbit" "stats stats"; align-items: start; }
+    .is-orbit { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-areas: "energy orbit" ". stats"; align-items: start; }
     .is-orbit > .orbit { grid-area: orbit; display: block; width: 560px; height: 560px; justify-self: center; }
     .is-orbit > .energy-card { grid-area: energy; gap: 10px; padding: 16px; }
-    .is-orbit > .stats { grid-area: stats; }
+    .is-orbit > .stats { grid-area: stats; width: min(100%, 560px); justify-self: center; } /* centrées sous le cœur */
     .is-orbit .energy-facts { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .is-orbit .energy-facts dd { font-size: 17px; }
     .is-orbit .orbit-deco { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
