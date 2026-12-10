@@ -11,9 +11,17 @@ if ($Version -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$') { throw "version i
 $names = 'web', 'worker', 'connector', 'backup'
 foreach ($name in $names) {
     $lab = docker image ls --no-trunc -q "homeops-${name}:lab"
-    if (-not $lab) { throw "image absente : homeops-${name}:lab (construire et essayer le lab d'abord)" }
+    if (-not $lab) { throw "image absente : homeops-${name}:lab (construire le lab, profils app et ops : guide, 9, etape 3)" }
     $tagged = docker image ls --no-trunc -q "homeops-${name}:$Version"
     if ($tagged -and $tagged -ne $lab) { throw "version deja attribuee a une autre image : homeops-${name}:$Version" }
+}
+# Images essayees : celles du lab encore demarre apres lab-check.sh smoke et restore, jamais une construction plus recente.
+foreach ($name in 'web', 'worker', 'connector') {
+    $container = docker ps -q --filter label=com.docker.compose.project=homeops-lab --filter "label=com.docker.compose.service=$name"
+    if (-not $container) { throw "lab arrete : figer les images du lab demarre et essaye (guide, 9, etape 3)" }
+    if ((docker inspect -f '{{.Image}}' $container) -ne (docker image inspect -f '{{.Id}}' "homeops-${name}:lab")) {
+        throw "le lab tourne sur une autre image que homeops-${name}:lab : le recreer et l'essayer de nouveau"
+    }
 }
 foreach ($name in $names) {
     docker tag "homeops-${name}:lab" "homeops-${name}:$Version"

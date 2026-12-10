@@ -1,9 +1,10 @@
 # HomeOps réel (spec §18.3, §18.4) : second projet Compose, réseaux, volumes, secrets et paramètres propres, jamais
 # partagés avec le lab. Mêmes images que le lab, figées sous une version par deploy/tag-release.ps1 (REQ-DEP01), jamais
 # construites ici ; ni relais de capture, ni prise simulée, ni cible ou outil de contrôle. Paramètres dans .env (modèle :
-# .env.example), secrets dans secrets/ (deploy/new-secrets.ps1 -Real), hors dépôt. Guide d'exploitation, §9.
-#   Démarrage   : docker compose -f deploy/real/compose.yaml up -d --wait
-#   Sauvegarde  : docker compose -f deploy/real/compose.yaml run --rm backup backup
+# .env.example), secrets dans secrets/ (deploy/new-secrets.ps1 -Real), hors dépôt. Lancé depuis un arbre de travail
+# dédié, figé sur le commit de la version (guide, §9).
+#   Démarrage   : docker compose -p homeops -f deploy/real/compose.yaml up -d --wait
+#   Sauvegarde  : docker compose -p homeops -f deploy/real/compose.yaml run --rm backup backup
 name: homeops
 
 x-restart: &restart
@@ -45,8 +46,10 @@ x-app-database: &app-database
   ConnectionStrings__HomeOps: Host=db;Database=homeops;Username=homeops_app
   HomeOps__DatabasePasswordFile: /run/secrets/db_app_password
 
+# Images figées, toujours locales : jamais tirées d'un registre.
 x-web-image: &web-image
   image: homeops-web:${HOMEOPS_VERSION:?version des images, à fixer dans deploy/real/.env}
+  pull_policy: never
 
 services:
   db:
@@ -99,6 +102,7 @@ services:
   worker:
     <<: *restart
     image: homeops-worker:${HOMEOPS_VERSION}
+    pull_policy: never
     environment:
       <<: [*app-database, *targets, *real]
       HomeOps__DataProtectionKeysPath: /var/lib/homeops/keys
@@ -117,6 +121,7 @@ services:
   # hors de l'hôte (disque externe), clé privée hors de l'hôte.
   backup:
     image: homeops-backup:${HOMEOPS_VERSION}
+    pull_policy: never
     profiles: [ops]
     environment:
       PGHOST: db
@@ -130,13 +135,14 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # Point d'entrée local, sur la seule boucle de l'hôte : https://localhost:9443 (le lab garde 8443). Les appareils passent
-  # par Tailscale.
+  # Point d'entrée local, sur la seule boucle de l'hôte : https://homeops.localhost:9443, nom et port distincts du lab
+  # (https://localhost:8443). Les appareils passent par Tailscale.
   proxy:
     <<: *restart
     labels: { homeops.component: proxy }
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     environment:
+      HOMEOPS_LOCAL_HOST: homeops.localhost
       HOMEOPS_VPN_PROXY: *vpn-proxy
       HOMEOPS_VPN_TAILSCALE: *vpn-tailscale
     volumes:
@@ -182,6 +188,7 @@ services:
   connector:
     <<: *restart
     image: homeops-connector:${HOMEOPS_VERSION}
+    pull_policy: never
     environment:
       Connector__Allowlist: /run/secrets/connector_allowlist
       Connector__ClientCertificates: /run/secrets/worker_cert

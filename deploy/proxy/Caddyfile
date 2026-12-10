@@ -1,6 +1,8 @@
 # Reverse proxy de HomeOps, commun au lab et au réel : seules les adresses diffèrent, fixées par chaque fichier Compose.
 # HTTPS sur la boucle locale de l'hôte (autorité locale de Caddy) ; X-Forwarded-For et X-Forwarded-Proto transmis au Web,
 # qui ne les croit que du réseau du proxy.
+# HOMEOPS_LOCAL_HOST : nom local, localhost (lab) ou homeops.localhost (réel) ; deux noms gardent les cookies des deux
+# projets séparés, un même nom les partagerait d'un port à l'autre.
 # HOMEOPS_LAB_ADDRESS (lab, 127.0.0.1 par défaut) : adresse IP du poste, pour les appareils du réseau local (guide, §2).
 # HOMEOPS_VPN_PROXY, HOMEOPS_VPN_TAILSCALE : adresses fixes du proxy et du conteneur tailscale sur le réseau vpn.
 {
@@ -24,7 +26,7 @@
 	}
 }
 
-https://localhost, https://{$HOMEOPS_LAB_ADDRESS:127.0.0.1} {
+https://{$HOMEOPS_LOCAL_HOST:localhost}, https://{$HOMEOPS_LAB_ADDRESS:127.0.0.1} {
 	tls internal
 	# Certificat public de l'autorité locale, à approuver sur chaque appareil de test.
 	handle /lab-ca.crt {

@@ -3,6 +3,10 @@
 # PowerShell 7.
 param([switch]$Real)
 $dir = if ($Real) { Join-Path $PSScriptRoot 'real\secrets' } else { Join-Path $PSScriptRoot 'secrets' }
+# Reel : une cle privee de sauvegarde sur l'hote trahit des secrets d'essai (deploy/real-check.sh), a ne jamais reprendre.
+if ($Real -and (Test-Path (Join-Path $dir 'backup_identity'))) {
+    throw "cle privee de sauvegarde presente : secrets d'essai dans $dir, a supprimer (en reel, seule la cle publique vient ici)"
+}
 New-Item -ItemType Directory -Force $dir | Out-Null
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 foreach ($name in 'db_admin_password', 'db_migrator_password', 'db_app_password', 'bootstrap_secret', 'kiosk_secret') {
@@ -21,6 +25,7 @@ $rng.Dispose()
 $identity = Join-Path $dir 'backup_identity'
 if ($Real) {
     if (-not (Test-Path "$identity.pub" -PathType Leaf)) { "a fournir : backup_identity.pub, cle publique generee hors de l'hote (guide, 9)" }
+    if (-not (Test-Path (Join-Path $dir 'ts_authkey') -PathType Leaf)) { "a fournir : ts_authkey, cle Tailscale du noeud homeops (guide, 9)" }
 } elseif (-not (Test-Path $identity -PathType Leaf)) {
     $keygen = Start-Process ssh-keygen -ArgumentList "-q -t ed25519 -N `"`" -C homeops-backup -f `"$identity`"" -NoNewWindow -Wait -PassThru
     if ($keygen.ExitCode -ne 0) { throw "ssh-keygen a echoue (code $($keygen.ExitCode))" }

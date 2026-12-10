@@ -25,6 +25,7 @@ unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé san
 compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
 base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
+[ "$project" != homeops ] || { echo "projet homeops réservé au réel (guide, §9)" >&2; exit 1; }
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
 jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp)
 trap 'rm -f "$jar" "$kiosk_jar" "$ca"' EXIT
