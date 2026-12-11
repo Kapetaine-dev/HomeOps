@@ -234,6 +234,38 @@ public sealed class ConnectorTests : IAsyncLifetime
         Assert.Equal(since, await JournalSince(await client.GetAsync($"/v1/operations/{Guid.NewGuid()}", Ct)));
     }
 
+    /// <summary>
+    /// REQ-B04, REC29 : la copie du journal suit chaque écriture ; posée seule sur un hôte neuf, elle rend l'issue d'une
+    /// opération ancienne sans la réexécuter, avec la date de création d'origine.
+    /// </summary>
+    [Fact]
+    public async Task The_journal_copy_restores_past_operations_without_replaying_them()
+    {
+        var container = docker.Add(c => c.State = "exited");
+        var id = Guid.NewGuid();
+        async Task<string?> Since(HttpClient client) => (await (await client.GetAsync($"/v1/operations/{Guid.NewGuid()}", Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("journalSince").GetString();
+        string copy;
+        string? since;
+        await using (var lost = await ConnectorHost.StartAsync(docker, [container.Id]))
+        {
+            using var worker = lost.CreateClient(lost.Client);
+            Assert.Equal(("SUCCEEDED", null), await Result(await ConnectorHost.PostOperation(worker, id, container.Id, "start")));
+            since = await Since(worker);
+            copy = Path.Combine(lost.Directory, "journal-copy.db");
+            Assert.Equal(copy, lost.App.Services.GetRequiredService<Journal>().CopyPath);
+        }
+
+        var restored = Directory.CreateTempSubdirectory("homeops-connector-").FullName;
+        File.Copy(copy, Path.Combine(restored, "journal.db"));
+        await using var host = await ConnectorHost.StartAsync(docker, [container.Id], restored);
+        using var client = host.CreateClient(host.Client);
+        Assert.Equal(("SUCCEEDED", null), await Result(await client.GetAsync($"/v1/operations/{id}", Ct)));
+        Assert.Equal(("SUCCEEDED", null), await Result(await ConnectorHost.PostOperation(client, id, container.Id, "start")));
+        Assert.Equal(since, await Since(client));
+        Assert.Single(docker.Actions);
+    }
+
     [Fact]
     public async Task A_container_runs_one_operation_at_a_time()
     {

@@ -118,8 +118,8 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Sauvegarde chiffrée et restauration (spec §19.2), à la demande : run --rm backup backup | restore <archive>. Archives
-  # hors de l'hôte (disque externe), clé privée hors de l'hôte.
+  # Sauvegarde chiffrée et restauration (spec §19.2), à la demande : run --rm backup backup | restore <archive>
+  # | restore-journal <archive>. Archives hors de l'hôte (disque externe), clé privée hors de l'hôte.
   backup:
     image: homeops-backup:${HOMEOPS_VERSION}
     pull_policy: never
@@ -131,6 +131,7 @@ services:
     secrets: [db_migrator_password, backup_recipient]
     volumes:
       - web-keys:/data/keys
+      - connector-data:/data/connector
       - ${HOMEOPS_BACKUP_DIR:?dossier des sauvegardes hors de l'hôte, à fixer dans deploy/real/.env}:/backups
     networks: [back]
     depends_on:

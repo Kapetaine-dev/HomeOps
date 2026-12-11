@@ -208,6 +208,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-179 | Non publié | Revue | Défaut mineur (P3) | Preuves REC35 : état « atteint » hors légende (« partiel »), entrée du CHANGELOG sous « Correctifs », heure du courriel annoncée pour chaque essai mais relevée pour la coupure seule | `4d5c292` | #44 |
 | ANO-180 | Non publié | Exploitation (fin de la session REC35) | Défaut mineur (P3) | Guide §10 muet sur l'ordre de fin de session : contrôle « HomeOps lab » mis en pause avant l'arrêt du lab, un dernier signal du worker l'a réactivé, alerte reçue le 2026-12-11 à 23 h 53. Ordre écrit : arrêter le lab, mettre le contrôle en pause, éteindre Docker | `96e7182` | #45 |
 | ANO-181 | Non publié | Revue | Défaut mineur (P3) | Service suspendu depuis plus de 30 jours : son dernier résultat purgé, l'état passait de « Données périmées » à « En attente d'une observation » et ses sondes affichaient « première observation à venir ». État établi sans résultat jugé périmé ; « surveillance suspendue ». Tests rouges sans le correctif | `67e5260` | #45 |
+| ANO-182 | Non publié | CI (PR #45) | Défaut mineur (P3) | Test du connecteur `A_missing_operation_comes_with_the_creation_date_of_the_journal_kept_across_restarts` : connexion refusée par le connecteur de test tout juste démarré, une fois sous Linux, sur une PR qui ne touche pas au connecteur ; jamais vu auparavant en CI ni en local. Job relancé, test inchangé, cause non établie : à surveiller | — | ouverte |
 
 ## Fiches détaillées
 

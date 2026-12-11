@@ -48,7 +48,8 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L5 Sécurité | 2026-12-11 | 2026-12-11 | PR #42 | REC28, REC30 |
 | L5 Écoconception | 2026-12-11 | 2026-12-11 | PR #43 | REC34 (en partie), REC33 |
 | L5 Observateur extérieur | 2026-12-11 | 2026-12-11 | PR #44 | REC35 |
-| L5 Rétention d'un incident ancien | 2026-12-12 | — | PR #45, en cours | REC27 |
+| L5 Rétention d'un incident ancien | 2026-12-12 | 2026-12-12 | PR #45 | REC27 |
+| L5 Journal du connecteur dans la sauvegarde | 2026-12-12 | — | PR #46, en cours | REC29 |
 
 ## Indicateurs
 

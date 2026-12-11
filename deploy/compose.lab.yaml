@@ -129,7 +129,8 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Sauvegarde chiffrée et restauration (spec §19.2), lancées à la demande : run --rm backup backup | restore <archive>.
+  # Sauvegarde chiffrée et restauration (spec §19.2), lancées à la demande : run --rm backup backup | restore <archive>
+  # | restore-journal <archive>.
   # Archives dans deploy/backups, propres au lab : la rotation n'y touche jamais celles du réel.
   backup:
     image: homeops-backup:lab
@@ -142,6 +143,7 @@ services:
     secrets: [db_migrator_password, backup_recipient]
     volumes:
       - web-keys:/data/keys
+      - connector-data:/data/connector
       - ./backups:/backups
     networks: [back]
     depends_on:
