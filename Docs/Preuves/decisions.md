@@ -73,6 +73,8 @@ cas simulé ARB01 du dossier ; les rôles simulés (RACI, management) restent ce
 | ARB-R63 | 2026-12-10 | Champs de date des incidents sur téléphone (ANO-154) et suites de leur revue indépendante | Pleine largeur ; largeur d'une date ; retour sur deux colonnes | Largeur d'une date, 12 em (168 px), valeur calée à gauche par `::-webkit-date-and-time-value` (Safari iOS la centre) ; une ligne par filtre gardée, validée par l'utilisateur. Revue : aucun défaut ; `align-self` superflu retiré, sélecteur harmonisé ; 11,5 em portés à 12 em pour une date longue (« 30 septembre 2026 »). Mesuré à 11,5 em (161 px, date entière, aucun débordement) sous Chromium à 375 px sur une page de test servie puis retirée, la session du lab ayant expiré ; à recetter sur l'iPhone : date longue entière, zoom de Safari au toucher d'un champ de 14 px (antérieur à ce changement) | Web (CSS), preuves |
 | ARB-R64 | 2026-12-11 | Refus techniques dans l'audit (REC28, REQ-SEC06) | Auditer tout refus ; seulement les refus qui portent sur un compte ou une commande | Les seconds : écrire une ligne par requête anonyme refusée (jeton CSRF, session absente, limite de débit) laisserait un visiteur remplir la base | `Docs/Preuves/securite.md` |
 | ARB-R65 | 2026-12-11 | Essai REC30 sur un dépôt public | S'en tenir au cas réel ANO-002 ; essai complet sur une branche jetable | L'essai complet, avec l'accord de l'utilisateur : jeton inventé sans pouvoir, paquet signé de Microsoft jamais exécuté, push protection jamais contournée ; PR brouillon fermée, branche supprimée | Recette REC30, PR #41 |
+| ARB-R66 | 2026-12-11 | Compression des pages (REQ-ECO01) face à l'attaque par la taille des réponses (BREACH) | Ressources statiques seules ; tout le texte | Tout le texte : aucun secret réutilisable dans les pages, jeton CSRF rechiffré à chaque réponse, secrets jamais réaffichés. Les données privées affichées à côté d'une recherche reflétée restent un risque accepté : il faut écouter le réseau et faire naviguer l'administrateur à répétition | `deploy/proxy/Caddyfile`, PR #43 |
+| ARB-R67 | 2026-12-11 | Mesure REC34 et REQ-PERF03 sans téléchargement | Lighthouse ou Playwright ; Edge et Chrome pilotés par CDP | CDP, sans dépendance, joué en CI ; bridage de Lighthouse, verdict sur la pire de 5 ouvertures. Énergie non mesurée : prise simulée. Revue, écarté : pagination des services (20 au plus) ; notes d'un incident, écrites par le seul administrateur | [ecoconception.md](ecoconception.md), PR #43 |
 
 ## Points de validation
 
@@ -126,7 +128,8 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-10 | Retouches visuelles : vignettes centrées sous le cœur (PC), champs « Du » et « Au » des incidents (téléphone), puis passe visuelle | Demande en séance (« j'aimerais que ce soit aligné avec le coeur central », « Du et Au qui sont trop collés ») | L5 Retouches visuelles |
 | 2026-12-10 | Retouches visuelles : fusion de la PR #39 | Accord en séance (« Oui, si CI verte ») | Fusion automatique en squash à la CI verte |
 | 2026-12-10 | Champs de date des incidents sur téléphone, après essai de la PR #39 sur l'iPhone | Demande en séance (« la correction me va mais l'espace est bcp trop grand ») | L5 Champs de date |
-| 2026-12-10 | Champs de date : fusion de la PR #40 | Fusionnée en squash (`1348ce5`) | — |
+| 2026-12-10 | Champs de date : fusion de la PR #40 | Accord en séance (« Oui, fusionne »), après essai sur l'iPhone proposé | PR #40 fusionnée (`1348ce5`) |
+| 2026-12-11 | L5 Sécurité : fusion de la PR #42 | Accord en séance (« Oui, fusionner ») | PR #42 fusionnée (`b2e1fa5`) |
 
 ## Écarts à reporter dans la spécification et le dossier
 

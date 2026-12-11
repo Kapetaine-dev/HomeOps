@@ -211,11 +211,11 @@ echo "mesure base après l'essai : $(sql -c "SELECT pg_size_pretty(pg_database_s
 echo "mesure stockage : $(sql -c "SELECT string_agg(relname || ' ' || pg_size_pretty(pg_total_relation_size(relid)) || CASE WHEN n_live_tup > 0
     THEN ' (' || pg_total_relation_size(relid) / n_live_tup || ' octets/ligne)' ELSE '' END, ', ' ORDER BY pg_total_relation_size(relid) DESC)
     FROM pg_stat_user_tables WHERE pg_total_relation_size(relid) > 1048576")"
+failed=0
 awk -v m="$rest" 'NF != 6 { print "ÉCHEC  collecte : relevé illisible"; exit 1 } { printf "mesure collecte, repos : %.1f Kio/min reçus, %.1f Kio/min émis par le worker sur le réseau des cibles ; journaux, Web exclu, %.1f Kio/min\n",
-    ($4 - $1) / 1024 / m, ($5 - $2) / 1024 / m, ($6 - $3) / 1024 / m }' <<< "$collected"
+    ($4 - $1) / 1024 / m, ($5 - $2) / 1024 / m, ($6 - $3) / 1024 / m }' <<< "$collected" || failed=1
 
 verdict() { if awk "BEGIN { exit !($2) }"; then echo "ok     $1"; else echo "ÉCHEC  $1"; failed=1; fi; }
-failed=0
 verdict "REQ-PERF01 synthèse p95 côté serveur < 500 ms, sans erreur : $p95 ms (n=$n, erreurs $errors + $others)" \
     "$n > 0 && $p95 < 500 && $errors + $others == 0"
 verdict "REQ-PERF02 retard p95 de lancement < 5 s : charge $dp95 s, repos $rp95 s ; latences tenues, aucune sonde muette" \

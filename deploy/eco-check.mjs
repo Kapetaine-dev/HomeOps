@@ -181,6 +181,8 @@ async function during(page, time) {
     await sleep(time);
     return page.requests.map(r => r.url.pathname);
 }
+/** Page visible avant d'être mesurée : sans quoi rien de ce qui suit n'est éprouvé. */
+const visible = async (page, what) => check(`REQ-ECO02 ${what} : onglet visible à l'ouverture`, !await page.eval('document.hidden'));
 const only = (paths, path, min, max) => paths.every(p => p === path) && paths.length >= min && paths.length <= max;
 /** Masque l'onglet en passant un autre devant dans la même fenêtre, puis le ramène. */
 async function hide(page) {
@@ -196,11 +198,16 @@ async function show(page) {
 
 async function polling(admin, kiosk) {
     const page = await open(admin);
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.seen = [document.visibilityState];
+        document.addEventListener('visibilitychange', () => seen.push(Math.round(performance.now()) + ' ms ' + document.visibilityState));` });
     await page.go('/');
     await page.settled();
+    await visible(page, "vue d'ensemble");
     let seen = await during(page, 40);
     const bytes = page.requests.map(r => r.bytes);
-    console.log(`mesure synthèse : ${kib(Math.max(...bytes))} Kio par actualisation, ${(Math.max(...bytes) * 240 / 1048576).toFixed(1).replace('.', ',')} Mio par heure d'onglet visible`);
+    if (seen.length < 2) // ANO-172 : de quoi trancher entre le navigateur et HomeOps
+        console.log(`info   ${await page.eval(`location.pathname + ', ' + seen.join(' > ') + ', ' + (document.querySelector('.refresh-state')?.textContent ?? 'sans barre')`)}`);
+    if (bytes.length) console.log(`mesure synthèse : ${kib(Math.max(...bytes))} Kio par actualisation, ${(Math.max(...bytes) * 240 / 1048576).toFixed(1).replace('.', ',')} Mio par heure d'onglet visible`);
     check(`REQ-ECO02 vue d'ensemble visible : la synthèse seule, 2 ou 3 fois en 40 s (${seen.length})`, only(seen, '/summary', 2, 3));
     await hide(page);
     seen = await during(page, 40);
@@ -218,6 +225,7 @@ async function polling(admin, kiosk) {
     await fake.eval(`document.body.innerHTML = '<span hidden data-intervention="${tracked}" data-label="-"></span>';
         new Promise(resolve => { const s = document.createElement('script'); s.src = '/js/site.js'; s.onload = resolve; document.body.append(s); })`);
     await fake.settled();
+    await visible(fake, "suivi d'une intervention");
     seen = await during(fake, 9);
     check(`REQ-ECO02 suivi d'une intervention visible : toutes les 2 s (${seen.length} en 9 s)`, only(seen, tracked, 3, 5));
     await hide(fake);
@@ -233,6 +241,7 @@ async function polling(admin, kiosk) {
     const screen = await open(kiosk);
     await screen.go('/kiosk');
     await screen.settled();
+    await visible(screen, 'kiosque');
     seen = await during(screen, 40);
     check(`REQ-ECO02 kiosque visible : sa synthèse seule, 2 ou 3 fois en 40 s (${seen.length})`, only(seen, '/kiosk/summary', 2, 3));
     await screen.close();

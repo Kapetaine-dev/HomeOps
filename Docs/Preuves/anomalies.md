@@ -193,6 +193,14 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-164 | Non publié | Revue | Défaut majeur (P2) | Campagne REC28 trop indulgente : 503 compté comme un succès, worker absent qui arrêtait les envois, mot de passe de la prise jamais enregistré ni cherché en hexadécimal, empreinte d'une écriture refusée non cherchée, refus CSRF confondu avec celui du formulaire, filtres d'adresse non lus, type de champ inconnu ignoré. Contrôles durcis | `2740202` | L5 Sécurité |
 | ANO-165 | Non publié | Revue | Défaut majeur (P2) | Recherche de secrets du lab : source vide ou en échec comptée comme saine, image des sauvegardes oubliée, conteneur laissé après un échec ; sous Git Bash, formulaire de 70 000 octets trop long pour la ligne de commande. Contrôles durcis | `2740202` | L5 Sécurité |
 | ANO-166 | Non publié | Revue | Défaut mineur (P3) | Preuves et commentaire plus larges que les contrôles (64 Kio et plus long formulaire, REQ-SEC03, REQ-API01, REQ-API02). Précisés ; limites ajoutées | `2740202` | L5 Sécurité |
+| ANO-167 | 0.4.0 | Contrôle automatisé (REC34) | Défaut mineur (P3) | Suivi d'une intervention interrogé toutes les 2 s onglet masqué, sonde de la page hors ligne de même (REQ-ECO02). Suspendus | `c9cdbe0` | #43 |
+| ANO-168 | 0.4.0 | Revue | Dégradation (P2) | Audit jamais purgé (90 jours, spec §13.3), ni les sessions expirées : base sans borne (REQ-ECO03, REQ-B02). Purge quotidienne ; test rouge avant correctif | `d0b2f96` | #43 |
+| ANO-169 | 0.4.0 | Contrôle automatisé (REC34) | Défaut mineur (P3) | Pages, styles et scripts servis sans compression par le proxy. `encode` | `204584c` | #43 |
+| ANO-170 | Non publié | Revue | Défaut majeur (P2) | Contrôle REC34 trop indulgent ou instable : latence de 4G sous-estimée, service worker hors de la bride et dans les requêtes comptées, attentes sans délai ; jeu de charge sans compression. Corrigés, mesures refaites | `7758395` | #43 |
+| ANO-171 | Non publié | CI | Défaut mineur (P3) | Première navigation refusée par Chrome qui finit de démarrer (`ERR_CERT_VERIFIER_CHANGED`). Reprise de ce seul cas | `7758395` | #43 |
+| ANO-172 | Non publié | Contrôle automatisé (REC34) | Défaut mineur (P3) | Une fois, vue d'ensemble ouverte 40 s sans s'actualiser, puis aussitôt au retour de l'onglet. Trace d'un onglet masqué dès l'ouverture, non prouvé ; 0 cas sur 30 essais dédiés. Seuil inchangé ; le contrôle exige désormais l'onglet visible et affiche l'état de la page en échec | `7758395` | ouverte |
+| ANO-173 | Non publié | Revue | Défaut mineur (P3) | Purge de l'audit : profil « — » si la connexion précédente a plus de 90 jours, comme s'il n'y en avait jamais eu. Libellé « aucune autre depuis 90 jours » | `827e559` | #43 |
+| ANO-174 | Non publié | Revue | Défaut mineur (P3) | Jeu de charge : relevé de collecte illisible, arrêt avant les verdicts | `7758395` | #43 |
 
 ## Fiches détaillées
 
