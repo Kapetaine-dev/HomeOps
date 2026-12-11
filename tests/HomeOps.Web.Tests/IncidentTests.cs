@@ -87,12 +87,17 @@ public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFi
             .SetProperty(i => i.FirstFailureAt, opened.AddMinutes(-2)).SetProperty(i => i.OpenedAt, opened)
             .SetProperty(i => i.ResolvedAt, resolved), Ct);
         db.IncidentNotes.Add(new IncidentNote { Id = Guid.NewGuid(), IncidentId = incident.Id, CreatedAt = resolved, Text = "Volume reconstruit" });
-        db.ProbeResults.AddRange(new[] { (opened, ProbeOutcome.Fail), (resolved, ProbeOutcome.Pass) }.Select(r => new ProbeResult
+        var results = new[] { (opened, ProbeOutcome.Fail), (resolved, ProbeOutcome.Pass) }.Select(r => new ProbeResult
         {
             Id = Guid.NewGuid(), ExecutionId = Guid.NewGuid(), ProbeId = incident.ProbeId, ProbeRevision = 1, StartedAt = r.Item1,
             ObservedAt = r.Item1, Outcome = r.Item2,
-        }));
+        }).ToList();
+        db.ProbeResults.AddRange(results);
         await db.SaveChangesAsync(Ct);
+        // Service suspendu depuis le rétablissement : son dernier résultat appliqué part avec la purge.
+        await db.Services.Where(s => s.Id == serviceId).ExecuteUpdateAsync(u => u.SetProperty(s => s.Mode, ServiceMode.Suspended), Ct);
+        Assert.Equal(1, await db.ProbeStates.Where(s => s.ProbeId == incident.ProbeId).ExecuteUpdateAsync(u => u
+            .SetProperty(s => s.LastAppliedResultId, results[1].Id).SetProperty(s => s.HealthState, HealthState.Up), Ct));
 
         Assert.Equal(2, await db.PurgeAsync(DateTimeOffset.UtcNow, Ct));
 
@@ -103,7 +108,10 @@ public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Contains($"<time datetime=\"{resolved:O}\"", html);
         Assert.Contains("Rétabli : confirmé par la sonde", html);
         Assert.Contains("Note : Volume reconstruit", html);
-        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/services/{serviceId}", Ct)).StatusCode);
+        var probes = WebUtility.HtmlDecode(await admin.GetStringAsync($"/services/{serviceId}?tab=probes", Ct));
+        Assert.Contains("surveillance suspendue", probes);
+        Assert.DoesNotContain("première observation à venir", probes);
+        Assert.Contains("title=\"Données périmées\"", probes);
     }
 
     [Fact]

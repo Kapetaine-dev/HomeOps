@@ -1,5 +1,7 @@
+using System.Data.Common;
 using HomeOps.Data.Monitoring;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace HomeOps.Data.Tests;
 
@@ -63,7 +65,10 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         var database = await pg.CreateDatabaseAsync("retention_batches");
         await PostgresFixture.MigrateAsync(database);
         var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
-        await using var db = PostgresFixture.Context(database);
+        var batches = new ResultDeletes();
+        var options = new DbContextOptionsBuilder<HomeOpsDbContext>();
+        HomeOpsDbContext.Configure(options, database).AddInterceptors(batches);
+        await using var db = new HomeOpsDbContext(options.Options);
         var service = new Service { Id = Guid.NewGuid(), Name = "NAS", NormalizedName = "NAS", Address = "nas.lan" };
         var probe = new Probe
         {
@@ -80,7 +85,22 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
             """, ct);
 
         Assert.Equal(2001, await db.PurgeAsync(now, ct));
+        Assert.Equal([1000, 1000, 1], batches.Sizes);
         Assert.False(await db.ProbeResults.AnyAsync(ct));
+    }
+
+    /// <summary>Lignes supprimées par chaque lot de résultats.</summary>
+    private sealed class ResultDeletes : DbCommandInterceptor
+    {
+        public List<int> Sizes { get; } = [];
+
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("DELETE FROM probe_result", StringComparison.Ordinal))
+                Sizes.Add(result);
+            return ValueTask.FromResult(result);
+        }
     }
 
     /// <summary>REC27 : un incident ancien garde son résumé, ses dates et ses notes quand ses résultats sont purgés.</summary>
@@ -92,7 +112,7 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         await PostgresFixture.MigrateAsync(database);
         var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
         await using var db = PostgresFixture.Context(database);
-        var service = new Service { Id = Guid.NewGuid(), Name = "NAS", NormalizedName = "NAS", Address = "nas.lan" };
+        var service = new Service { Id = Guid.NewGuid(), Name = "NAS", NormalizedName = "NAS", Address = "nas.lan", Mode = ServiceMode.Suspended };
         var probe = new Probe
         {
             Id = Guid.NewGuid(), ServiceId = service.Id, Name = "TCP", Type = ProbeType.Tcp, Target = "nas.lan", Port = 445,
@@ -116,11 +136,11 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         };
         var (outage, recovery, last, boundary, recent) =
             (Result(40, ProbeOutcome.Fail), Result(35, ProbeOutcome.Pass), Result(31, ProbeOutcome.Pass), Result(30, ProbeOutcome.Pass), Result(29, ProbeOutcome.Pass));
-        // Service suspendu depuis : le dernier résultat appliqué est purgé, l'état de la sonde reste.
+        // Service suspendu depuis 31 jours : le dernier résultat appliqué est purgé, l'état de la sonde reste.
         var state = new ProbeState { ProbeId = probe.Id, SuccessStreak = 2, LastAppliedResultId = last.Id, HealthState = HealthState.Up };
         var opened = new Notification
         {
-            Id = Guid.NewGuid(), EventKey = $"incident:{incident.Id}:opened", Recipient = "admin@example.com", Type = NotificationType.IncidentOpened,
+            Id = Guid.NewGuid(), EventKey = $"incident-opened:{incident.Id}", Recipient = "admin@example.com", Type = NotificationType.IncidentOpened,
             State = NotificationState.Sent, IncidentId = incident.Id, NextAttemptAt = now.AddDays(-40), CreatedAt = now.AddDays(-40),
         };
         db.AddRange(service, probe, outage, recovery, last, boundary, recent, incident, notes[0], notes[1], state, opened);
@@ -137,6 +157,8 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Null(keptState.LastAppliedResultId);
         Assert.Equal((2, HealthState.Up), (keptState.SuccessStreak, keptState.HealthState));
         Assert.False(await db.Notifications.AnyAsync(ct));
+        var status = (await db.StatusesAsync([service.Id], now, ct))[service.Id];
+        Assert.Equal((Availability.Unknown, "Données périmées"), (status.Availability, status.Reason));
     }
 
     [Fact]

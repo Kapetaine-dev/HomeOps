@@ -67,8 +67,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   readiness du Web répond ; adresse dans le secret `heartbeat_url`, vide sans observateur ; alerte par courriel après 3 min
   sans signal. Essayé : arrêt du Web, du worker, coupure d'alimentation. Guide d'exploitation, §10 ; réel déjà installé :
   `new-secrets.ps1 -Real` avant la mise à jour, qui crée ce secret vide.
-- Rétention (REC27, #45) : un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés,
-  prouvé en base et sur sa fiche ; purge reprise lot après lot jusqu'au dernier résultat.
+- REC27 prouvée (#45) : un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés,
+  en base et sur sa fiche ; purge des résultats mesurée par lots de 1000.
 
 **Correctifs**
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
@@ -86,6 +86,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   pas ; aucune page conservée par le navigateur.
 - Guide d'exploitation §10 : en fin de session, arrêter le lab avant de mettre son contrôle en pause, sinon un dernier
   signal le réactive et il alerte (ANO-180, #45).
+- Service suspendu depuis plus de 30 jours : état « Données périmées » et sondes « surveillance suspendue », au lieu
+  d'« En attente d'une observation » et « première observation à venir », une fois son dernier résultat purgé (ANO-181, #45).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 
