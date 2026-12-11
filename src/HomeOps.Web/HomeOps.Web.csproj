@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HomeOps.Data\HomeOps.Data.csproj" />
+    <PackageReference Include="System.Drawing.Common" /> <!-- REC30 : faille critique voulue, ne pas fusionner -->
     <EmbeddedResource Include="Auth\compromised-passwords.txt" />
     <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
