@@ -21,10 +21,16 @@ public sealed class ProfileController(HomeOpsDbContext db, Sessions sessions, Lo
     {
         var admin = await db.AdminAccounts.SingleAsync(ct);
         if (await guard.IsLockedAsync(ct))
+        {
+            await AuditAsync("account.password", AuditOutcome.Denied, ct);
             ModelState.AddModelError(nameof(form.CurrentPassword), "Trop de tentatives : réessayez dans quelques minutes.");
+        }
         else if (hasher.VerifyHashedPassword(admin, admin.PasswordHash, form.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
         {
-            await guard.RecordFailureAsync(ct);
+            if (await guard.RecordFailureAsync(ct))
+                await AuditAsync("auth.lockout", AuditOutcome.Denied, ct);
+            else
+                await AuditAsync("account.password", AuditOutcome.Failure, ct);
             ModelState.AddModelError(nameof(form.CurrentPassword), "Le mot de passe actuel est incorrect.");
         }
         else if (policy.Validate(form.NewPassword, admin.Login) is { } error)
@@ -40,8 +46,7 @@ public sealed class ProfileController(HomeOpsDbContext db, Sessions sessions, Lo
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             admin.PasswordHash = hasher.HashPassword(admin, form.NewPassword!);
-            Audit.Add(db, clock, ActorType.Admin, "account.password", AuditOutcome.Success, HttpContext.TraceIdentifier);
-            await db.SaveChangesAsync(ct);
+            await AuditAsync("account.password", AuditOutcome.Success, ct);
             await sessions.RevokeAdminSessionsAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -53,9 +58,14 @@ public sealed class ProfileController(HomeOpsDbContext db, Sessions sessions, Lo
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         await sessions.EndAsync(HttpContext, PrincipalType.Admin, ct);
-        Audit.Add(db, clock, ActorType.Admin, "auth.logout", AuditOutcome.Success, HttpContext.TraceIdentifier);
-        await db.SaveChangesAsync(ct);
+        await AuditAsync("auth.logout", AuditOutcome.Success, ct);
         return Redirect("/auth/login");
+    }
+
+    private Task<int> AuditAsync(string action, AuditOutcome outcome, CancellationToken ct)
+    {
+        Audit.Add(db, clock, ActorType.Admin, action, outcome, HttpContext.TraceIdentifier);
+        return db.SaveChangesAsync(ct);
     }
 
     /// <summary>« Dernière connexion réussie » : la précédente connexion, hors celle qui a ouvert cette session.</summary>

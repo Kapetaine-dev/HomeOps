@@ -44,7 +44,8 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L5.3 Jeu de charge et base de 30 jours | 2026-12-10 | 2026-12-10 | PR #37 | REC33 |
 | L5.4 Migration et retour arrière | 2026-12-10 | 2026-12-10 | PR #38 | REC31 |
 | L5 Retouches visuelles | 2026-12-10 | 2026-12-10 | PR #39 | REC25, REC32 (en partie) |
-| L5 Champs de date | 2026-12-10 | — | en cours | REC25 (en partie) |
+| L5 Champs de date | 2026-12-10 | 2026-12-10 | PR #40 | REC25 (en partie) |
+| L5 Sécurité | 2026-12-11 | 2026-12-11 | PR #42 | REC28, REC30 |
 
 ## Indicateurs
 
