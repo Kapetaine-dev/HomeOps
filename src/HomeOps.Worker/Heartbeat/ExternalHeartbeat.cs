@@ -46,10 +46,10 @@ public sealed class ExternalHeartbeat(HeartbeatSettings settings, HttpClient htt
             return;
         }
         logger.LogInformation("Heartbeat externe vers {Host}, toutes les {Period} s.", url.Host, Period.TotalSeconds);
+        // Premier signal après une période : au démarrage de la pile, le Web n'est pas encore prêt.
         using var timer = new PeriodicTimer(Period, clock);
-        do
+        while (await timer.WaitForNextTickAsync(stoppingToken))
             await BeatAsync(url, stoppingToken);
-        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     /// <summary>Un tour : renvoie la cause de l'absence d'envoi, ou null si l'observateur a reçu le signal.</summary>

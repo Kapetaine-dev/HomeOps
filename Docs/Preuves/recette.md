@@ -55,7 +55,7 @@ simulée du lab, faute de prise, ARB-R34 ; recette sur une vraie prise à faire)
 | REC32 | Échantillon RGAA, trois thèmes, clavier, lecteur d'écran, 320 px | contrastes vérifiés (socle visuel) ; actualisation (L4.4) : `SessionTests` (heure de mise à jour en `<time>`), navigateur : pause et reprise, focus rendu au lien équivalent, annonce limitée aux changements de comptes (ARB-R43) ; échantillon RGAA (L4.5) : [accessibilite.md](accessibilite.md), trois thèmes, clavier, 320 px, zoom 200 %, kiosque ; page hors ligne corrigée (ANO-112) ; design Organique (L5) : contrastes des nouveaux composants mesurés sans transition dans les trois thèmes (interrupteur sur la carte : piste 3,39:1 à 3,84:1 non coché, 3,86:1 à 14,6:1 coché ; pastille 3,39:1 à 15,72:1, cochée corrigée, ANO-136 ; texte des cartes de thème 13,6:1 au moins) ; décors `aria-hidden`, pouls doublé d'un tableau des valeurs (ANO-140), 320 px | partiel : lecteur d'écran, téléphone et écran du kiosque réels à faire par l'utilisateur, sur l'iPhone et un second PC (lab ouvert au réseau local, ARB-R48) |
 | REC33 | Jeu de charge et base de 30 jours | `deploy/load-check.sh 10 30 1` (ARB-R59), mesure du 2026-12-10 ci-dessous ; cible à latence contrôlée : `ProbeRunnerTests.The_load_target_answers_after_the_requested_delay` | partiel : objectifs REQ-PERF01, 02 et 04 atteints sur le poste au profil de 2 vCPU émulé ; REQ-PERF03 atteint sur un mobile bridé ([ecoconception.md](ecoconception.md)) ; à refaire sur l'hôte réel |
 | REC34 | Trafic, stockage, mesure d'énergie comparative | `deploy/eco-check.mjs` dans la CI et sur la base de 30 jours, `RetentionTests`, `EnergyPeriodTests` ; [ecoconception.md](ecoconception.md) | partiel : trafic, actualisation, stockage et collecte mesurés, budgets tenus, ANO-172 ouverte ; énergie comparative à mesurer avec la prise réelle |
-| REC35 | Arrêt du Web, du worker, de l'alimentation : alerte extérieure | — | à venir (L5) |
+| REC35 | Arrêt du Web, du worker, de l'alimentation : alerte extérieure | `HeartbeatTests` (signal seulement si la readiness répond, adresse jamais journalisée) ; essais réels du 2026-12-11 ci-dessous (ARB-R68, guide d'exploitation §10) | atteint sur le PC du lab : trois alertes reçues ; à refaire sur l'hôte réel |
 | REC36 | Installation et diagnostic par procédure écrite | guide d'exploitation, §9 (mise en service du réel, L5.2) | partiel : procédure d'installation écrite ; installation sur le PC par l'utilisateur, diagnostic et manuels à venir (L5) |
 
 **Bilan 0.2.0** : 12 recettes vertes, 10 partielles, 14 à venir ; 110 méthodes de test (147 cas), toutes PASS.
@@ -85,6 +85,26 @@ Un dépassement durable du retard reste visible : une sonde sans observation dep
 service INCONNU (« Données périmées », spec §7.4). Base après l'essai : 730 MB. Une première mesure complète, avec le
 script d'avant la revue (ANO-142 à ANO-144), donnait des valeurs voisines (p95 30 ms ; 1,00 s ; 1 020 Mio ; 2,5 %).
 Mesure sur le poste, pas sur l'hôte réel.
+
+## Observateur extérieur (REC35)
+
+Essais du 2026-12-11 sur le lab du PC portable de développement, Docker Desktop 4.102.0. Observateur : Healthchecks.io
+(ARB-R68), période 1 min, grâce 2 min, alerte par courriel. Heures de l'arrêt relevées par la commande, du passage à
+« down » par le journal du contrôle (à la minute), du courriel par l'utilisateur.
+
+| Essai | Arrêt | Passage à « down » | Retour à « up » | Verdict |
+|---|---|---|---|---|
+| Web (`docker compose stop web`) | 22 h 45 min 52 s | 22 h 49, courriel reçu | 22 h 53, Web relancé à 22 h 52 | atteint |
+| Worker (`docker compose stop worker`) | 22 h 53 min 14 s | 22 h 56, courriel reçu | 22 h 58, worker relancé | atteint |
+| Alimentation : chargeur débranché, arrêt forcé du PC | vers 23 h 03 | courriel reçu à 23 h 06 sur le téléphone, en 4G | 23 h 18, après redémarrage et relance du lab | atteint |
+
+Windows confirme la coupure : « Kernel-Power 41 », arrêt sans arrêt propre, au redémarrage de 23 h 05. Un premier essai
+du Web, à 22 h 29, n'avait rien donné : contrôle encore à sa période par défaut (1 jour), et adresse de ping ouverte dans
+le navigateur à 22 h 31, ce que l'observateur compte comme un signal. Corrigé, puis refait ; le guide le signale.
+
+Couverture réelle : le domaine de panne testé est le PC, box restée allumée. Une coupure de la box ou du courant de toute
+la maison donne la même alerte, sans la distinguer ; l'hôte réel reste à essayer. Les courriels arrivent dans « Autres »
+chez Outlook, à classer en « Prioritaire » (guide §10).
 
 ## Matrice de compatibilité du connecteur
 

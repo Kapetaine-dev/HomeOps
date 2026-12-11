@@ -201,6 +201,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-172 | Non publié | Contrôle automatisé (REC34) | Défaut mineur (P3) | Une fois, vue d'ensemble ouverte 40 s sans s'actualiser, puis aussitôt au retour de l'onglet. Trace d'un onglet masqué dès l'ouverture, non prouvé ; 0 cas sur 30 essais dédiés. Seuil inchangé ; le contrôle exige désormais l'onglet visible et affiche l'état de la page en échec | `7758395` | ouverte |
 | ANO-173 | Non publié | Revue | Défaut mineur (P3) | Purge de l'audit : profil « — » si la connexion précédente a plus de 90 jours, comme s'il n'y en avait jamais eu. Libellé « aucune autre depuis 90 jours » | `827e559` | #43 |
 | ANO-174 | Non publié | Revue | Défaut mineur (P3) | Jeu de charge : relevé de collecte illisible, arrêt avant les verdicts | `7758395` | #43 |
+| ANO-175 | Non publié | Recette (REC35) | Défaut mineur (P3) | Heartbeat externe : premier tour lancé au démarrage, avant que le Web soit prêt, journalisé en erreur à chaque redémarrage. Premier signal après une période | `de439eb` | #44 |
 
 ## Fiches détaillées
 

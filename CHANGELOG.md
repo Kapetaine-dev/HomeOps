@@ -65,6 +65,9 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   stockage et la collecte ; textes compressés par le proxy. Résultats dans `Docs/Preuves/ecoconception.md`.
 
 **Correctifs**
+- Observateur extérieur (REC35, ARB-R68, #44) : le worker signale HomeOps vivant à Healthchecks.io toutes les 60 s, si la
+  readiness du Web répond ; adresse dans le secret `heartbeat_url`, vide sans observateur ; alerte par courriel après 3 min
+  sans signal. Essayé : arrêt du Web, du worker, coupure d'alimentation. Guide d'exploitation, §10.
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
   silencieux onglet masqué (ANO-167). Profil : « aucune autre depuis 90 jours » au lieu d'un tiret (ANO-173).
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
