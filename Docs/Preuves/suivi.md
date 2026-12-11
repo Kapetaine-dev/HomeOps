@@ -47,6 +47,7 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L5 Champs de date | 2026-12-10 | 2026-12-10 | PR #40 | REC25 (en partie) |
 | L5 Sécurité | 2026-12-11 | 2026-12-11 | PR #42 | REC28, REC30 |
 | L5 Écoconception | 2026-12-11 | 2026-12-11 | PR #43 | REC34 (en partie), REC33 |
+| L5 Observateur extérieur | 2026-12-11 | 2026-12-11 | PR #44 | REC35 |
 
 ## Indicateurs
 

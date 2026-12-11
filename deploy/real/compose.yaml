@@ -110,7 +110,8 @@ services:
       HomeOps__Connector__ClientCertificate: /run/secrets/worker_cert
       HomeOps__Connector__ClientKey: /run/secrets/worker_key
       HomeOps__Connector__ServerCertificate: /run/secrets/connector_cert
-    secrets: [db_app_password, worker_cert, worker_key, connector_cert, smtp_password]
+      HomeOps__Heartbeat__UrlFile: /run/secrets/heartbeat_url
+    secrets: [db_app_password, worker_cert, worker_key, connector_cert, smtp_password, heartbeat_url]
     volumes:
       - web-keys:/var/lib/homeops/keys:ro
     networks: [back, control]
@@ -245,6 +246,9 @@ secrets:
     file: ./secrets/worker_cert
   worker_key:
     file: ./secrets/worker_key
+  # Adresse secrète de l'observateur extérieur (spec §19.1, guide §10) : vide, aucun heartbeat ; jamais affichée.
+  heartbeat_url:
+    file: ./secrets/heartbeat_url
   smtp_password:
     file: ./secrets/smtp_password
   ts_authkey:

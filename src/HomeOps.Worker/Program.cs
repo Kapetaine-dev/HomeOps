@@ -4,6 +4,7 @@ using HomeOps.Data.Monitoring;
 using HomeOps.Worker;
 using HomeOps.Worker.Docker;
 using HomeOps.Worker.Energy;
+using HomeOps.Worker.Heartbeat;
 using HomeOps.Worker.Notifications;
 using HomeOps.Worker.Probes;
 using Microsoft.AspNetCore.DataProtection;
@@ -36,6 +37,11 @@ builder.Services.AddHostedService<DockerReader>();
 builder.Services.AddHostedService<InterventionDispatcher>();
 builder.Services.AddHostedService<EnergyCollector>();
 builder.Services.AddHostedService<EnergyChecker>();
+// Heartbeat externe : sans redirection, l'adresse secrète ne part nulle part ailleurs.
+builder.Services.AddSingleton(HeartbeatSettings.From(builder.Configuration));
+builder.Services.AddHostedService(provider => new ExternalHeartbeat(provider.GetRequiredService<HeartbeatSettings>(),
+    new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }), provider.GetRequiredService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<ExternalHeartbeat>>()));
 
 var host = builder.Build();
 // Procédures d'exploitation (guide d'exploitation) : même image et mêmes secrets que le worker, seul client du connecteur.
