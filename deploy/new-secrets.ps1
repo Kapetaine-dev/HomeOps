@@ -54,8 +54,8 @@ foreach ($cert in @(
 
 # Liste des conteneurs pilotables par le connecteur : vide ; lab-check.sh y inscrit la cible sacrificielle, l'exploitant
 # du reel les conteneurs qu'il confie a HomeOps (guide, 9). Reel : mot de passe du relais SMTP, vide tant qu'aucun relais
-# n'est configure.
-$empty = @{ connector_allowlist = "# identifiants complets des conteneurs autorises, un par ligne`n" }
+# n'est configure. Adresse de l'observateur exterieur du heartbeat : vide, aucun envoi (guide, 10).
+$empty = @{ connector_allowlist = "# identifiants complets des conteneurs autorises, un par ligne`n"; heartbeat_url = '' }
 if ($Real) { $empty.smtp_password = '' }
 foreach ($name in $empty.Keys) {
     $path = Join-Path $dir $name
