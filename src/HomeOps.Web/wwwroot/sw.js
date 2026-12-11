@@ -2,7 +2,7 @@
 // qu'elle affiche. Aucune réponse authentifiée, aucune commande, aucune file d'attente : hors réseau, rien n'est rejoué.
 // Le nom du cache porte l'empreinte de offline.html et de js/offline.js (PwaTests) : les modifier change ce script, et le
 // nouveau service worker les recopie à son installation.
-const cache = 'homeops-f458318e';
+const cache = 'homeops-5832fd00';
 const kept = ['/offline.html', '/js/offline.js', '/css/site.css', '/js/theme.js', '/fonts/geist.woff2', '/icons/icon.svg'];
 const offline = response => caches.match('/offline.html').then(page => page ?? response ?? Response.error());
 

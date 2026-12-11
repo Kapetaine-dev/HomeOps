@@ -4,7 +4,8 @@ namespace HomeOps.Data;
 
 /// <summary>
 /// Rétention (spec §13.3, REQ-B02) : résultats détaillés, contrôles immédiats, vérifications de conteneur et de prise,
-/// courriels terminés et historique énergétique conservés 30 jours. Côté énergie, un relevé référencé par un intervalle
+/// courriels terminés et historique énergétique conservés 30 jours ; audit 90 jours ; sessions
+/// jusqu'à leur expiration. Côté énergie, un relevé référencé par un intervalle
 /// conservé reste (relevé frontière), une époque disparaît quand plus rien ne la référence, et une source désactivée depuis
 /// 30 jours, avec son adresse et son mot de passe, quand elle n'a plus d'historique. Chaque lot énergétique verrouille
 /// d'abord les sources, comme l'ingestion et l'enregistrement des réglages : un relevé en cours d'écriture garde sa référence.
@@ -12,6 +13,7 @@ namespace HomeOps.Data;
 public static class Retention
 {
     public static readonly TimeSpan Results = TimeSpan.FromDays(30);
+    private static readonly TimeSpan Audit = TimeSpan.FromDays(90);
     private const int Batch = 1_000;
 
     /// <summary>Purge par lots de 1000 au plus, sans long verrou ; renvoie le nombre de résultats supprimés.</summary>
@@ -36,6 +38,10 @@ public static class Retention
             DELETE FROM notification_outbox WHERE id IN
                 (SELECT id FROM notification_outbox WHERE created_at < {cutoff} AND state <> 'PENDING' LIMIT {Batch})
             """, ct));
+        await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM audit_event WHERE id IN (SELECT id FROM audit_event WHERE occurred_at < {now - Audit} LIMIT {Batch})", ct));
+        await BatchesAsync(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM auth_session WHERE id_hash IN (SELECT id_hash FROM auth_session WHERE absolute_expires_at < {now} LIMIT {Batch})", ct));
         await EnergyBatchesAsync(db,
             $"DELETE FROM energy_interval WHERE id IN (SELECT id FROM energy_interval WHERE end_at < {cutoff} LIMIT {Batch})", ct);
         await EnergyBatchesAsync(db, $"""

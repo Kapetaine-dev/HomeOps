@@ -60,8 +60,13 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 - Campagne de sécurité (REC28, REC30, ARB-R64, ARB-R65, #42) : `SecurityTests` éprouve toutes les routes et tous les formulaires ; le smoke test
   cherche les secrets dans les journaux, la configuration et les images ; grille et synthèse OWASP dans
   `Docs/Preuves/securite.md`.
+- Écoconception (REC34, ARB-R66, ARB-R67, #43) : `deploy/eco-check.mjs`, joué par la CI, mesure dans un vrai navigateur le
+  poids des pages à froid, les actualisations, onglet masqué compris, et le premier affichage sur mobile ; le jeu de charge mesure le
+  stockage et la collecte ; textes compressés par le proxy. Résultats dans `Docs/Preuves/ecoconception.md`.
 
 **Correctifs**
+- Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
+  silencieux onglet masqué (ANO-167). Profil : « aucune autre depuis 90 jours » au lieu d'un tiret (ANO-173).
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
   rechargée seule au retour du réseau ; jamais rejoué. Il laissait l'app sur la page d'erreur du navigateur, sans bouton
   (ANO-124, ARB-R53, trouvé à la recette sur l'iPhone). Une adresse réservée aux formulaires, lue, mène à l'accueil au lieu

@@ -6,7 +6,8 @@
 #   d'échauffement ;
 #   repos : collecte seule. Objectifs : REQ-PERF01 (synthèse p95 < 500 ms côté serveur, pendant la charge), REQ-PERF02
 #   (retard p95 de lancement des contrôles < 5 s, cibles à latence contrôlée) et REQ-PERF04 (Web, worker, connecteur et
-#   base sous 2 Gio et sous 25 % des 2 vCPU au repos).
+#   base sous 2 Gio et sous 25 % des 2 vCPU au repos) ; REC34 : stockage et coût de collecte (REQ-ECO03), puis
+#   deploy/eco-check.mjs sur cette base, avec Node.
 # Usage : deploy/load-check.sh [minutes de charge, 10] [minutes de repos, 30] [pause des clients en s, 1 ; actualisation nominale : 15]
 # Lab habituel descendu sans -v (mêmes ports et sous-réseaux, données gardées), images construites (compose --profile app
 # build). Projet supprimé à la fin, volumes compris ; relevés gardés dans le dossier affiché.
@@ -23,7 +24,7 @@ password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 admin1=$out/admin1.jar admin2=$out/admin2.jar kiosk=$out/kiosk.jar
 trap 'kill $(jobs -p) 2> /dev/null || true; compose down -v --remove-orphans > /dev/null 2>&1; echo "relevés : $out"' EXIT
 
-web() { curl -sk --max-time 10 -b "$1" -c "$1" "${@:2}"; } # session (fichier de cookies), puis options de curl
+web() { curl -sk --compressed --max-time 10 -b "$1" -c "$1" "${@:2}"; } # session (fichier de cookies), puis options de curl
 token() { web "$1" "$base$2" | sed -n '/__RequestVerificationToken/{s/.*value="\([^"]*\)".*/\1/p;q}'; }
 send() { # session, page du formulaire, adresse d'envoi, format de sortie (code HTTP si vide), puis champs
     local format='%{http_code}'; [ -z "$4" ] || format=$4
@@ -144,6 +145,13 @@ client() { while [ "$(date +%s)" -lt "$1" ]; do
     echo "$(date +%s) $(web "$2" -o /dev/null -w '%{http_code} %{time_appconnect} %{time_total}' "$base$3")" >> "$4"; sleep "$period"; done; }
 stats() { local n=0; while [ "$(date +%s)" -lt "$1" ]; do n=$((n + 1))
     docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' $ids | sed "s/^/$n /" >> "$2" || true; sleep 8; done; }
+# Coût de collecte, en octets cumulés : reçus et émis par le worker sur le réseau des cibles (172.30.90.0/24), puis journaux, sans
+# ceux du Web, plus bavard ici qu'en service (compose.load.yaml).
+collect() {
+    MSYS_NO_PATHCONV=1 compose exec -T worker bash -c 'i=$(awk "\$2 == \"005A1EAC\" {print \$1}" /proc/net/route)
+        awk -v i="$i:" "\$1 == i {print \$2, \$10}" /proc/net/dev' | tr -d '\n'
+    echo " $(for s in db worker connector proxy; do docker logs "$(compose ps -q $s)" 2>&1; done | wc -c)"
+}
 from=$(utc); end=$(( $(date +%s) + (warmup + load) * 60 ))
 echo "info   charge : $warmup min d'échauffement puis $load min, deux administrateurs et un kiosque avec une pause de $period s"
 client "$end" "$admin1" /summary "$out/admin1.txt" & client "$end" "$admin2" /summary "$out/admin2.txt" &
@@ -151,7 +159,9 @@ client "$end" "$kiosk" /kiosk/summary "$out/kiosk.txt" &
 sleep $(( warmup * 60 )); measured=$(utc) since=$(date +%s)
 stats "$end" "$out/charge.txt"; wait; loaded=$(utc)
 echo "info   repos : $rest min, collecte seule"
+collected=$(collect)
 stats $(( $(date +%s) + rest * 60 )) "$out/repos.txt"; rested=$(utc)
+collected="$collected $(collect)"
 
 # Durées côté serveur (journal du Web) et côté client (à travers le proxy), pendant la charge, échauffement exclu.
 docker logs --since "$measured" --until "$loaded" "$(compose ps -q web)" > "$out/web.log" 2>&1
@@ -198,12 +208,20 @@ read -r sn scpu smem smax sproxy <<< "$(resources "$out/repos.txt")"
 echo "mesure ressources, repos : n=$sn processeur moyen ${scpu} % (proxy ${sproxy} %), mémoire moyenne $smem Mio, maximum $smax Mio"
 echo "mesure base après l'essai : $(sql -c "SELECT pg_size_pretty(pg_database_size('homeops'))")"
 
-verdict() { if awk "BEGIN { exit !($2) }"; then echo "ok     $1"; else echo "ÉCHEC  $1"; failed=1; fi; }
+echo "mesure stockage : $(sql -c "SELECT string_agg(relname || ' ' || pg_size_pretty(pg_total_relation_size(relid)) || CASE WHEN n_live_tup > 0
+    THEN ' (' || pg_total_relation_size(relid) / n_live_tup || ' octets/ligne)' ELSE '' END, ', ' ORDER BY pg_total_relation_size(relid) DESC)
+    FROM pg_stat_user_tables WHERE pg_total_relation_size(relid) > 1048576")"
 failed=0
+awk -v m="$rest" 'NF != 6 { print "ÉCHEC  collecte : relevé illisible"; exit 1 } { printf "mesure collecte, repos : %.1f Kio/min reçus, %.1f Kio/min émis par le worker sur le réseau des cibles ; journaux, Web exclu, %.1f Kio/min\n",
+    ($4 - $1) / 1024 / m, ($5 - $2) / 1024 / m, ($6 - $3) / 1024 / m }' <<< "$collected" || failed=1
+
+verdict() { if awk "BEGIN { exit !($2) }"; then echo "ok     $1"; else echo "ÉCHEC  $1"; failed=1; fi; }
 verdict "REQ-PERF01 synthèse p95 côté serveur < 500 ms, sans erreur : $p95 ms (n=$n, erreurs $errors + $others)" \
     "$n > 0 && $p95 < 500 && $errors + $others == 0"
 verdict "REQ-PERF02 retard p95 de lancement < 5 s : charge $dp95 s, repos $rp95 s ; latences tenues, aucune sonde muette" \
     "$dn > 0 && $rn > 0 && $dp95 < 5 && $rp95 < 5 && $off == 0 && $mute == 0"
 verdict "REQ-PERF04 mémoire < 2048 Mio : maximum $lmax Mio en charge, $smax Mio au repos" "$sn > 0 && $lmax < 2048 && $smax < 2048"
 verdict "REQ-PERF04 processeur moyen au repos < 25 % des 2 vCPU : $(awk "BEGIN { printf \"%.1f\", $scpu / 2 }") %" "$scpu / 2 < 25"
+if command -v node > /dev/null; then HOMEOPS_PASSWORD=$password node deploy/eco-check.mjs || failed=1
+else echo "ÉCHEC  REC34 : Node absent, contrôle non joué"; failed=1; fi
 exit $failed

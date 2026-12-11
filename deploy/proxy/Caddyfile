@@ -18,7 +18,10 @@
 
 # Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs. Le Web reçoit une seule adresse,
 # celle du client, et aucun en-tête d'identité Tailscale.
+# Textes compressés (REQ-ECO01). Attaque par la taille des réponses (BREACH) : les pages ne portent
+# aucun secret réutilisable, le jeton CSRF étant rechiffré à chaque réponse (ARB-R66).
 (homeops) {
+	encode zstd gzip
 	respond /health/* 404
 	reverse_proxy web:8080 {
 		header_up X-Forwarded-For {client_ip}
