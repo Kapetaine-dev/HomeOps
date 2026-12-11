@@ -18,8 +18,8 @@
 
 # Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs. Le Web reçoit une seule adresse,
 # celle du client, et aucun en-tête d'identité Tailscale.
-# Textes compressés (REQ-ECO01). Pas de fuite par la taille (BREACH) : le seul secret des pages, le jeton CSRF, est
-# rechiffré à chaque réponse.
+# Textes compressés (REQ-ECO01). Attaque par la taille des réponses (BREACH) : les pages ne portent
+# aucun secret réutilisable, le jeton CSRF étant rechiffré à chaque réponse (ARB-R66).
 (homeops) {
 	encode zstd gzip
 	respond /health/* 404

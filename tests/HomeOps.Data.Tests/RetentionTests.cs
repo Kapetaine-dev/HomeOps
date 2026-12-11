@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>§13.3 : résultats, contrôles immédiats, vérifications de conteneur et de prise terminés purgés après 30 jours, le reste conservé.</summary>
+/// <summary>§13.3 : résultats, contrôles immédiats, vérifications de conteneur et de prise terminés purgés après 30 jours, audit après 90 jours, sessions à leur expiration, le reste conservé.</summary>
 public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -52,6 +52,32 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal([ContainerCheckState.Pending, ContainerCheckState.Failed],
             await db.ContainerChecks.OrderBy(c => c.RequestedAt).Select(c => c.State).ToListAsync(ct));
         Assert.Equal([NotificationState.Pending, NotificationState.Failed], await db.Notifications.OrderBy(n => n.CreatedAt).Select(n => n.State).ToListAsync(ct));
+    }
+
+    [Fact]
+    public async Task Audit_older_than_ninety_days_and_expired_sessions_are_purged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var database = await pg.CreateDatabaseAsync("retention_audit");
+        await PostgresFixture.MigrateAsync(database);
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        await using var db = PostgresFixture.Context(database);
+        AuditEvent Event(int days) => new()
+        {
+            Id = Guid.NewGuid(), OccurredAt = now.AddDays(-days), ActorType = ActorType.System, Action = "test", Outcome = AuditOutcome.Success,
+        };
+        AuthSession Session(byte id, double hours) => new()
+        {
+            IdHash = [id], PrincipalType = PrincipalType.Kiosk, CredentialVersion = "v1", CreatedAt = now.AddDays(-30), LastSeenAt = now.AddDays(-1),
+            ExpiresAt = now.AddHours(hours), AbsoluteExpiresAt = now.AddHours(hours),
+        };
+        db.AddRange(Event(91), Event(90), Event(89), Session(1, -1), Session(2, 1));
+        await db.SaveChangesAsync(ct);
+
+        await db.PurgeAsync(now, ct);
+
+        Assert.Equal([now.AddDays(-90), now.AddDays(-89)], await db.Set<AuditEvent>().OrderBy(e => e.OccurredAt).Select(e => e.OccurredAt).ToListAsync(ct));
+        Assert.Equal([2], (await db.Set<AuthSession>().SingleAsync(ct)).IdHash);
     }
 
     [Fact]

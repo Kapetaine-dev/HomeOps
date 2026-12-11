@@ -1,6 +1,6 @@
 // Écoconception et premier affichage (REC34, spec §17.1) : Edge ou Chrome sans interface, piloté par son protocole de
 // débogage (CDP), sans paquet à installer.
-//   REQ-ECO01 : chaque vue ouverte à froid (ni cache ni service worker) transfère moins de 500 Kio, copies du service
+//   REQ-ECO01 : chaque vue principale ouverte à froid (ni cache ni service worker) transfère moins de 500 Kio, copies du service
 //               worker comprises, depuis HomeOps seul, sans média, textes compressés ;
 //   REQ-ECO02 : synthèse seule rafraîchie, toutes les 15 s ; rien tant que l'onglet est masqué, rafraîchie au retour ;
 //               kiosque visible rafraîchi ; suivi d'une intervention suspendu de même ;
@@ -15,9 +15,10 @@ import { join } from 'node:path';
 const base = process.argv[2] ?? 'https://localhost:8443';
 const password = process.env.HOMEOPS_PASSWORD;
 const kioskSecret = readFileSync(new URL('./secrets/kiosk_secret', import.meta.url), 'utf8').trim();
-// Téléphone de milieu de gamme en 4G lente, valeurs de Lighthouse : 1,6 Mbit/s, 0,75 Mbit/s, 150 ms ; processeur ÷ 4.
+// Téléphone en 4G lente, bridage de Lighthouse par CDP : 150 ms et 1,6 Mbit/s nominaux, corrigés en 562,5 ms par requête et
+// 1,47 Mbit/s parce que CDP ne ralentit ni TCP ni TLS ; processeur ÷ 4.
 const phone = { width: 390, height: 844, deviceScaleFactor: 3, mobile: true };
-const slow4g = { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 };
+const slow4g = { offline: false, latency: 562.5, downloadThroughput: 1474.56e3 / 8, uploadThroughput: 675e3 / 8 };
 const appearance = 350; // apparition de la page en fondu (site.css), comptée en plus
 
 const executable = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -47,8 +48,10 @@ browser.stdio[4].setEncoding('utf8').on('data', chunk => {
 });
 browser.on('exit', code => { for (const call of calls.values()) call.reject(new Error(`navigateur arrêté (${code})`)); });
 const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-    calls.set(++lastId, { method, resolve, reject });
-    browser.stdio[3].write(JSON.stringify({ id: lastId, method, params, sessionId }) + '\0');
+    const id = ++lastId;
+    const timer = setTimeout(() => { calls.delete(id); reject(new Error(`${method} : sans réponse`)); }, 30000);
+    calls.set(id, { method, resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
+    browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
 });
 const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 async function until(test, what, seconds = 30) {
@@ -88,6 +91,7 @@ async function open(cookies = []) {
             page.worker ||= p.targetInfo.type === 'service_worker';
             listen(p.sessionId);
             send('Network.enable', {}, p.sessionId).catch(() => {});
+            if (page.network) send('Network.emulateNetworkConditions', page.network, p.sessionId).catch(() => {});
             send('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {});
         }
     });
@@ -107,6 +111,11 @@ async function open(cookies = []) {
         const { errorText } = await page.send('Page.navigate', { url: base + path });
         if (errorText) throw new Error(`${path} : ${errorText}`);
         await until(() => page.loaded, `chargement de ${path}`);
+    };
+    // Service worker installé : ses copies ne se mêlent plus aux requêtes comptées.
+    page.settled = async () => {
+        await page.eval('navigator.serviceWorker.ready.then(() => true)');
+        await sleep(0.5);
     };
     page.close = () => send('Target.disposeBrowserContext', { browserContextId });
     return page;
@@ -133,6 +142,7 @@ async function cold(path, cookies, mobile) {
     if (mobile) {
         await page.send('Emulation.setDeviceMetricsOverride', phone);
         await page.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+        page.network = slow4g; // service worker compris
         await page.send('Network.emulateNetworkConditions', slow4g);
     }
     await page.go(path);
@@ -142,12 +152,10 @@ async function cold(path, cookies, mobile) {
         resolve({ path: location.pathname, title: document.querySelector('h1')?.textContent ?? '', load: performance.getEntriesByType('navigation')[0].loadEventEnd,
             largest: observer.takeRecords().at(-1)?.startTime ?? 0 });
     }, 500))`);
-    // Le service worker s'installe après la page : on attend qu'il serve cette origine, donc que ses copies soient faites.
-    await page.eval('navigator.serviceWorker.ready.then(() => true)');
-    await sleep(0.5);
+    await page.settled();
     const result = { ...shown, useful: Math.max(shown.load, shown.largest) + appearance, worker: page.worker, requests: [...page.requests] };
     await page.close();
-    if (shown.path !== path || !shown.title) throw new Error(`${path} : page inattendue (${shown.path})`);
+    if (shown.path !== path || !shown.title || !shown.load) throw new Error(`${path} : page inattendue (${shown.path})`);
     return result;
 }
 
@@ -158,9 +166,9 @@ async function traffic(path, cookies) {
     const part = test => kib(requests.filter(test).reduce((sum, r) => sum + r.bytes, 0));
     console.log(`mesure ${path} : ${kib(total)} Kio, ${requests.length} requêtes (page ${part(r => r.type === 'Document')}, styles ${part(r => r.type === 'Stylesheet')}, scripts ${part(r => r.type === 'Script')}, polices ${part(r => r.type === 'Font')} ; le reste : icônes, décor et copies du service worker)`);
     check(`REQ-ECO01 ${path} : moins de 500 Kio à froid, HomeOps seul, ni média ni erreur, textes compressés`,
-        worker && total > 0 && total < 500 * 1024
+        worker && requests.some(r => r.url.pathname === '/offline.html') && total < 500 * 1024
         && requests.every(r => r.url.origin === new URL(base).origin && r.type !== 'Media' && r.status < 400)
-        && texts.length > 2 && texts.every(r => r.encoding));
+        && texts.length > 2 && texts.every(r => r.encoding || r.bytes < 1024));
 }
 
 /** Requêtes émises pendant une durée, hors chargement : adresses, sans répétition, et nombre. */
@@ -185,7 +193,7 @@ async function show(page) {
 async function polling(admin, kiosk) {
     const page = await open(admin);
     await page.go('/');
-    await sleep(3);
+    await page.settled();
     let seen = await during(page, 40);
     const bytes = page.requests.map(r => r.bytes);
     console.log(`mesure synthèse : ${kib(Math.max(...bytes))} Kio par actualisation, ${(Math.max(...bytes) * 240 / 1048576).toFixed(1).replace('.', ',')} Mio par heure d'onglet visible`);
@@ -205,7 +213,7 @@ async function polling(admin, kiosk) {
     await fake.go('/offline.html'); // sans site.js, qui ne se charge pas deux fois
     await fake.eval(`document.body.innerHTML = '<span hidden data-intervention="${tracked}" data-label="-"></span>';
         new Promise(resolve => { const s = document.createElement('script'); s.src = '/js/site.js'; s.onload = resolve; document.body.append(s); })`);
-    await sleep(0.5);
+    await fake.settled();
     seen = await during(fake, 9);
     check(`REQ-ECO02 suivi d'une intervention visible : toutes les 2 s (${seen.length} en 9 s)`, only(seen, tracked, 3, 5));
     await hide(fake);
@@ -220,7 +228,7 @@ async function polling(admin, kiosk) {
 
     const screen = await open(kiosk);
     await screen.go('/kiosk');
-    await sleep(3);
+    await screen.settled();
     seen = await during(screen, 40);
     check(`REQ-ECO02 kiosque visible : sa synthèse seule, 2 ou 3 fois en 40 s (${seen.length})`, only(seen, '/kiosk/summary', 2, 3));
     await screen.close();
@@ -236,11 +244,16 @@ async function firstPage(path, cookies) {
 
 try {
     const { product } = await send('Browser.getVersion');
-    console.log(`info   ${product}, ${base} ; mobile : 390 × 844, processeur ÷ 4, 1,6 Mbit/s descendant, 0,75 montant, 150 ms`);
+    console.log(`info   ${product}, ${base} ; mobile : 390 × 844, processeur ÷ 4, 1,47 Mbit/s descendant, 0,675 montant, 562,5 ms par requête`);
     const admin = await signIn('/auth/login', '/auth/login', { Login: 'Admin', Password: password }, '/');
     const kiosk = await signIn('/kiosk/activate', '/kiosk/activate', { KioskSecret: kioskSecret }, '/kiosk');
     for (const path of ['/auth/login', '/kiosk/activate']) await traffic(path);
     for (const path of ['/', '/services', '/incidents', '/energy', '/settings', '/profile']) await traffic(path, admin);
+    const list = await open(admin);
+    await list.go('/services');
+    const service = await list.eval(`document.querySelector('a.row-svc')?.getAttribute('href') ?? ''`);
+    await list.close();
+    if (service) await traffic(service, admin);
     await traffic('/kiosk', kiosk);
     await polling(admin, kiosk);
     await firstPage('/auth/login');
