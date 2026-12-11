@@ -61,6 +61,42 @@ public sealed class HeartbeatTests
         Assert.Single(journal.Lines, l => l.StartsWith("Error")); // panne journalisée à son début seulement
     }
 
+    /// <summary>Horloge manuelle : le minuteur ne sonne que sur Tick.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private TimerCallback? callback;
+        private object? state;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            (this.callback, this.state) = (callback, state);
+            return new Timer();
+        }
+        public void Tick() => callback!(state);
+        private sealed class Timer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => default;
+        }
+    }
+
+    [Fact]
+    public async Task The_first_signal_waits_one_period() // ANO-175 : rien au démarrage, quand le Web n'est pas encore prêt
+    {
+        var clock = new ManualClock();
+        var network = new Network(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var heartbeat = new ExternalHeartbeat(new HeartbeatSettings(Observer, Ready), new HttpClient(network), clock, new Journal());
+
+        await heartbeat.StartAsync(Ct);
+        await Task.Delay(200, Ct);
+        Assert.Empty(network.Calls);
+        clock.Tick();
+        for (var i = 0; network.Calls.Count < 2 && i < 500; i++)
+            await Task.Delay(10, Ct);
+        Assert.Equal([Ready, Observer], network.Calls);
+        await heartbeat.StopAsync(Ct);
+    }
+
     [Fact]
     public async Task An_unreachable_web_sends_nothing_and_recovery_is_logged()
     {

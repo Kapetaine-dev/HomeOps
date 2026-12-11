@@ -201,7 +201,11 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-172 | Non publié | Contrôle automatisé (REC34) | Défaut mineur (P3) | Une fois, vue d'ensemble ouverte 40 s sans s'actualiser, puis aussitôt au retour de l'onglet. Trace d'un onglet masqué dès l'ouverture, non prouvé ; 0 cas sur 30 essais dédiés. Seuil inchangé ; le contrôle exige désormais l'onglet visible et affiche l'état de la page en échec | `7758395` | ouverte |
 | ANO-173 | Non publié | Revue | Défaut mineur (P3) | Purge de l'audit : profil « — » si la connexion précédente a plus de 90 jours, comme s'il n'y en avait jamais eu. Libellé « aucune autre depuis 90 jours » | `827e559` | #43 |
 | ANO-174 | Non publié | Revue | Défaut mineur (P3) | Jeu de charge : relevé de collecte illisible, arrêt avant les verdicts | `7758395` | #43 |
-| ANO-175 | Non publié | Recette (REC35) | Défaut mineur (P3) | Heartbeat externe : premier tour lancé au démarrage, avant que le Web soit prêt, journalisé en erreur à chaque redémarrage. Premier signal après une période | `de439eb` | #44 |
+| ANO-175 | Non publié | Recette (REC35) | Défaut mineur (P3) | Heartbeat externe : premier tour lancé au démarrage, avant que le Web soit prêt, journalisé en erreur à chaque redémarrage. Premier signal après une période ; test `The_first_signal_waits_one_period`, rouge sur l'ancien code | `f5644db` | #44 |
+| ANO-176 | Non publié | Revue | Défaut majeur (P2) | Guide §10 : un seul contrôle pour le lab et le réel ; un lab allumé aurait gardé vert le contrôle d'un réel en panne, sans alerte. Un contrôle par déploiement, pause du contrôle du lab éteint | `c710a66` | #44 |
+| ANO-177 | Non publié | Revue | Défaut majeur (P2) | Mise à jour d'un réel installé avant cette version : secret `heartbeat_url` absent, `docker compose up` en échec. `new-secrets.ps1 -Real` ajouté à la procédure et au CHANGELOG | `c710a66` | #44 |
+| ANO-178 | Non publié | Revue | Défaut mineur (P3) | Contrôle de fuite du lab sans `heartbeat_url` ; guide §10 : worker non recréé après changement d'adresse, presse-papiers non vidé, renvois périmés au §9 et dans l'introduction | `c710a66` | #44 |
+| ANO-179 | Non publié | Revue | Défaut mineur (P3) | Preuves REC35 : état « atteint » hors légende (« partiel »), entrée du CHANGELOG sous « Correctifs », heure du courriel annoncée pour chaque essai mais relevée pour la coupure seule | `c710a66` | #44 |
 
 ## Fiches détaillées
 

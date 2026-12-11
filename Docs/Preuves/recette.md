@@ -55,7 +55,7 @@ simulée du lab, faute de prise, ARB-R34 ; recette sur une vraie prise à faire)
 | REC32 | Échantillon RGAA, trois thèmes, clavier, lecteur d'écran, 320 px | contrastes vérifiés (socle visuel) ; actualisation (L4.4) : `SessionTests` (heure de mise à jour en `<time>`), navigateur : pause et reprise, focus rendu au lien équivalent, annonce limitée aux changements de comptes (ARB-R43) ; échantillon RGAA (L4.5) : [accessibilite.md](accessibilite.md), trois thèmes, clavier, 320 px, zoom 200 %, kiosque ; page hors ligne corrigée (ANO-112) ; design Organique (L5) : contrastes des nouveaux composants mesurés sans transition dans les trois thèmes (interrupteur sur la carte : piste 3,39:1 à 3,84:1 non coché, 3,86:1 à 14,6:1 coché ; pastille 3,39:1 à 15,72:1, cochée corrigée, ANO-136 ; texte des cartes de thème 13,6:1 au moins) ; décors `aria-hidden`, pouls doublé d'un tableau des valeurs (ANO-140), 320 px | partiel : lecteur d'écran, téléphone et écran du kiosque réels à faire par l'utilisateur, sur l'iPhone et un second PC (lab ouvert au réseau local, ARB-R48) |
 | REC33 | Jeu de charge et base de 30 jours | `deploy/load-check.sh 10 30 1` (ARB-R59), mesure du 2026-12-10 ci-dessous ; cible à latence contrôlée : `ProbeRunnerTests.The_load_target_answers_after_the_requested_delay` | partiel : objectifs REQ-PERF01, 02 et 04 atteints sur le poste au profil de 2 vCPU émulé ; REQ-PERF03 atteint sur un mobile bridé ([ecoconception.md](ecoconception.md)) ; à refaire sur l'hôte réel |
 | REC34 | Trafic, stockage, mesure d'énergie comparative | `deploy/eco-check.mjs` dans la CI et sur la base de 30 jours, `RetentionTests`, `EnergyPeriodTests` ; [ecoconception.md](ecoconception.md) | partiel : trafic, actualisation, stockage et collecte mesurés, budgets tenus, ANO-172 ouverte ; énergie comparative à mesurer avec la prise réelle |
-| REC35 | Arrêt du Web, du worker, de l'alimentation : alerte extérieure | `HeartbeatTests` (signal seulement si la readiness répond, adresse jamais journalisée) ; essais réels du 2026-12-11 ci-dessous (ARB-R68, guide d'exploitation §10) | atteint sur le PC du lab : trois alertes reçues ; à refaire sur l'hôte réel |
+| REC35 | Arrêt du Web, du worker, de l'alimentation : alerte extérieure | `HeartbeatTests` (signal seulement si la readiness répond, adresse jamais journalisée) ; essais réels du 2026-12-11 ci-dessous (ARB-R68, guide d'exploitation §10) | partiel : trois alertes reçues sur le PC du lab ; à refaire sur l'hôte réel |
 | REC36 | Installation et diagnostic par procédure écrite | guide d'exploitation, §9 (mise en service du réel, L5.2) | partiel : procédure d'installation écrite ; installation sur le PC par l'utilisateur, diagnostic et manuels à venir (L5) |
 
 **Bilan 0.2.0** : 12 recettes vertes, 10 partielles, 14 à venir ; 110 méthodes de test (147 cas), toutes PASS.
@@ -90,7 +90,7 @@ Mesure sur le poste, pas sur l'hôte réel.
 
 Essais du 2026-12-11 sur le lab du PC portable de développement, Docker Desktop 4.102.0. Observateur : Healthchecks.io
 (ARB-R68), période 1 min, grâce 2 min, alerte par courriel. Heures de l'arrêt relevées par la commande, du passage à
-« down » par le journal du contrôle (à la minute), du courriel par l'utilisateur.
+« down » par le journal du contrôle (à la minute) ; courriel reçu chaque fois, son heure relevée pour la coupure seule.
 
 | Essai | Arrêt | Passage à « down » | Retour à « up » | Verdict |
 |---|---|---|---|---|

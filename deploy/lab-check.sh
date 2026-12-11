@@ -125,9 +125,9 @@ remote() {
 # illisible arrête le contrôle. Écartées, les lignes de moins de 16 caractères : fins de clés PEM.
 leaks() {
     local image files images ids
-    # ts_authkey n'existe qu'avec l'accès distant.
+    # ts_authkey n'existe qu'avec l'accès distant, heartbeat_url n'est rempli qu'avec un observateur.
     mapfile -t files < <(find deploy/secrets -type f -size +0 \( -name '*_password' -o -name '*_secret' -o -name '*_key' \
-        -o -name ts_authkey -o -name backup_identity \))
+        -o -name ts_authkey -o -name backup_identity -o -name heartbeat_url \))
     { grep -hv -e '^-----' "${files[@]}"; printf '%s\n' "$password" "$plug_password"; } \
         | tr -d '\r' | awk 'length >= 16' > "$values"
     search() { grep -aFcf "$values" || true; }
