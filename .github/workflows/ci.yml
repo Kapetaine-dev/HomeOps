@@ -93,13 +93,14 @@ jobs:
           done
           exit $rc
       # Le connecteur lit le socket Docker par le groupe qui le possède sur le runner.
-      - name: Lab, smoke test, exercice de restauration, migration et retour arrière
+      - name: Lab, smoke test, écoconception (Chrome et Node du runner), exercice de restauration, migration et retour arrière
         run: |
           export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
           pwsh deploy/new-secrets.ps1
           $COMPOSE up -d --wait
           export SMOKE_PASSWORD=$(openssl rand -hex 16)
           bash deploy/lab-check.sh smoke
+          HOMEOPS_PASSWORD=$SMOKE_PASSWORD node deploy/eco-check.mjs
           bash deploy/lab-check.sh restore
           bash deploy/lab-check.sh migration
       # Réel vierge à côté du lab, sans accès distant : images du lab figées, secrets propres, clé de sauvegarde de test
