@@ -33,8 +33,8 @@ base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
 [ "$project" != homeops ] || { echo "projet homeops réservé au réel (guide, §9)" >&2; exit 1; }
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
-jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp) values=$(mktemp)
-trap 'rm -f "$jar" "$kiosk_jar" "$ca" "$values"' EXIT
+jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp) values=$(mktemp) dump=$(mktemp) box=
+trap 'rm -f "$jar" "$kiosk_jar" "$ca" "$values" "$dump"; [ -z "$box" ] || docker rm "$box" > /dev/null' EXIT
 
 check() {
     if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
@@ -121,20 +121,34 @@ remote() {
     check "accès distant : protocole cru du seul conteneur tailscale" "$(hsts vpn-check) $(hsts vpn-intruder)" "1 0"
 }
 # Secrets du déploiement et mots de passe du contrôle recherchés partout où ils n'ont rien à faire (REQ-SEC03), sans jamais
-# être affichés : lignes trouvées comptées seulement. Le témoin prouve que la recherche les trouve.
+# être affichés : lignes trouvées comptées seulement. Le témoin prouve que la recherche les trouve ; une source vide ou
+# illisible arrête le contrôle. Écartées, les lignes de moins de 16 caractères : fins de clés PEM.
 leaks() {
-    local image box
-    { grep -hsv -e '^-----' deploy/secrets/{*_password,*_secret,*_key,ts_authkey,backup_identity}; printf '%s\n' "$password" "$plug_password"; } \
+    local image files images ids
+    # ts_authkey n'existe qu'avec l'accès distant.
+    mapfile -t files < <(find deploy/secrets -type f -size +0 \( -name '*_password' -o -name '*_secret' -o -name '*_key' \
+        -o -name ts_authkey -o -name backup_identity \))
+    { grep -hv -e '^-----' "${files[@]}"; printf '%s\n' "$password" "$plug_password"; } \
         | tr -d '\r' | awk 'length >= 16' > "$values"
     search() { grep -aFcf "$values" || true; }
+    absent() { # libellé, puis commande dont la sortie ne doit porter aucun secret
+        "${@:2}" > "$dump"
+        [ -s "$dump" ] || { echo "ÉCHEC  $1 : rien à contrôler"; exit 1; }
+        check "$1" "$(search < "$dump")" 0
+    }
     check "secrets : témoin trouvé dans le fichier monté" "$(compose exec -T db cat /run/secrets/db_admin_password | search)" 1
-    check "secrets : absents des journaux" "$(compose logs --no-color | search)" 0
-    # shellcheck disable=SC2046
-    check "secrets : absents de la configuration des conteneurs" "$(docker inspect $(compose ps -aq) | search)" 0
-    for image in $(compose config --images | grep '^homeops-' | sort -u); do
+    absent "secrets : absents des journaux" compose logs --no-color
+    mapfile -t ids < <(compose ps -aq)
+    absent "secrets : absents de la configuration des conteneurs" docker inspect "${ids[@]}"
+    mapfile -t images < <(compose --profile ops config --images | tr -d '\r' | grep '^homeops-' | sort -u)
+    check "secrets : images de HomeOps" "${images[*]}" \
+        "homeops-backup:lab homeops-connector:lab homeops-pm1-sim:lab homeops-web:lab homeops-worker:lab"
+    for image in "${images[@]}"; do
         box=$(docker create "$image")
-        check "secrets : absents de l'image $image" "$(MSYS_NO_PATHCONV=1 docker export "$box" | search) $(docker history --no-trunc "$image" | search)" "0 0"
+        absent "secrets : absents de l'image $image" docker export "$box"
+        absent "secrets : absents de l'historique de $image" docker history --no-trunc "$image"
         docker rm "$box" > /dev/null
+        box=
     done
 }
 access() {
@@ -296,9 +310,10 @@ smoke)
 $(grep -cE 'localhost|href="/(services|energy|settings)' <<< "$fragment" || true)" "Données simulées 0"
     check "kiosque : administration fermée" "$(kiosk -o /dev/null -w '%{redirect_url}' "$base/summary")" \
         "$base/auth/login?returnUrl=%2Fsummary"
-    theme() { status --data-urlencode "theme=Dark" --data "padding=$(head -c "$1" /dev/zero | tr '\0' a)" \
-        --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/theme"; }
-    check "formulaire accepté, puis refusé au-delà de 64 Kio" "$(theme 1000) $(theme 70000 | tr 413 400)" "302 400"
+    # Corps lu sur stdin : trop long pour une ligne de commande Windows.
+    theme() { { printf 'padding='; head -c "$1" /dev/zero | tr '\0' a; } | status --data-binary @- --data-urlencode "theme=Dark" \
+        --data-urlencode "__RequestVerificationToken=$(token /settings < /dev/null)" "$base/settings/theme"; }
+    check "formulaire accepté, puis refusé au-delà de 64 Kio" "$(theme 1000) $(theme 70000)" "302 400"
     leaks
     ;;
 restore)

@@ -1,7 +1,9 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HomeOps.Data;
+using HomeOps.Data.Energy;
 using HomeOps.Data.Tests;
 using HomeOps.Web.Auth;
 using Microsoft.AspNetCore.Hosting;
@@ -80,7 +82,9 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
             {
                 var form = token is null ? fields : new(fields) { ["__RequestVerificationToken"] = token };
                 var response = await admin.PostAsync(ids.Url(route), new FormUrlEncodedContent(form), Ct);
-                Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{route.Key} : {response.StatusCode}");
+                // Sans corps : le refus vient du contrôle du jeton, pas de celui du formulaire.
+                Assert.True(response.StatusCode == HttpStatusCode.BadRequest && await response.Content.ReadAsStringAsync(Ct) == "",
+                    $"{route.Key} : {response.StatusCode}");
             }
         }
         Assert.Equal(before, await DumpAsync(app));
@@ -91,6 +95,7 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
     [Fact]
     public async Task Reading_any_page_changes_nothing_in_the_database()
     {
+        // Horloge figée : seule écriture voulue d'une lecture, l'activité de la session n'est notée qu'une fois par minute.
         await using var app = await TestApp.CreateAsync(pg, clock: new TestClock(DateTimeOffset.UtcNow));
         var (admin, kiosk, ids) = await SeedAsync(app);
         var before = await DumpAsync(app);
@@ -149,6 +154,9 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
     {
         await using var app = await TestApp.CreateAsync(pg);
         var (admin, _, ids) = await SeedAsync(app);
+        // Worker simulé : les envois valables vont au bout, au lieu de s'arrêter à un worker absent.
+        await using var containers = await FakeWorker.StartAsync(app, _ => new(ContainerCheckState.Done, Observed: DockerState.Running));
+        await using var plugs = await FakePlugWorker.StartAsync(app, (address, _) => address == "192.0.2.50" ? new("prise") : new(null, "TIMEOUT"));
         var blank = await TestApp.CreateAsync(pg);
         var failures = new List<string>();
         var tried = 0;
@@ -164,10 +172,10 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
                     await ResetAsync(app, ids);
                     var form = await FieldsAsync(target, route, ids);
                     form[field] = value;
-                    var response = await browser.PostFormAsync(ids.Url(route), form, tokenPage: page);
+                    var response = await browser.PostFormAsync(Url(route, ids, form), form, tokenPage: page);
                     tried++;
-                    if (response.StatusCode == HttpStatusCode.InternalServerError)
-                        failures.Add($"{route.Key}, {field} = « {Head(value)} »");
+                    if ((int)response.StatusCode >= 500)
+                        failures.Add($"{route.Key}, {field} = « {Head(value)} » : {(int)response.StatusCode}");
                     AssertHarmless(route, await response.Content.ReadAsStringAsync(Ct));
                     if (response.StatusCode == HttpStatusCode.Created)
                     {
@@ -199,8 +207,8 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
                 {
                     var response = await (Kiosk.Contains(route.Key) ? kiosk : admin)
                         .GetAsync($"{ids.Url(route)}?{name}={Uri.EscapeDataString(value)}", Ct);
-                    if (response.StatusCode == HttpStatusCode.InternalServerError)
-                        failures.Add($"{route.Key}, {name} = « {Head(value)} »");
+                    if ((int)response.StatusCode >= 500)
+                        failures.Add($"{route.Key}, {name} = « {Head(value)} » : {(int)response.StatusCode}");
                     AssertHarmless(route, await response.Content.ReadAsStringAsync(Ct));
                 }
         Assert.Empty(failures);
@@ -256,7 +264,9 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         await using (var db = app.Db())
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE incident RENAME TO incident_absent", Ct);
 
-        var page = await admin.GetAsync("/incidents", Ct);
+        var request = new HttpRequestMessage(HttpMethod.Get, "/incidents");
+        request.Headers.Host = "homeops.example"; // HSTS n'est jamais envoyé pour localhost
+        var page = await admin.SendAsync(request, Ct);
         var text = await page.TextAsync();
         var traceId = await ProblemAsync(await kiosk.GetAsync("/api/kiosk", Ct), 500, "INTERNAL_ERROR");
 
@@ -264,7 +274,9 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         Assert.StartsWith("HomeOps a rencontré une erreur.", text);
         Assert.DoesNotContain("incident", text);
         Assert.DoesNotContain("Exception", text);
+        Assert.Equal("text/plain; charset=utf-8", page.Content.Headers.ContentType?.ToString());
         Assert.True(page.Headers.Contains("Content-Security-Policy"));
+        Assert.True(page.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains(logs.Lines, l => l.Contains(traceId));
         Assert.Contains(logs.Lines, l => l.Contains(text.Split("Référence : ")[1].Trim()));
     }
@@ -279,6 +291,21 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.DoesNotContain("127.0.0.1", await response.TextAsync());
+    }
+
+    [Theory]
+    [InlineData("08006", true)] // connexion perdue
+    [InlineData("57P01", true)] // serveur arrêté
+    [InlineData("53300", true)] // connexions épuisées
+    [InlineData("40P01", false)] // interblocage
+    [InlineData("40001", false)] // sérialisation
+    [InlineData("23514", false)] // contrainte
+    public void Only_an_unreachable_database_answers_503(string sqlState, bool down)
+    {
+        var error = new Npgsql.PostgresException("essai", "ERROR", "ERROR", sqlState);
+
+        Assert.Equal(down, Errors.IsDatabaseDown(error));
+        Assert.Equal(down, Errors.IsDatabaseDown(new DbUpdateException("essai", error)));
     }
 
     private static async Task<string> ProblemAsync(HttpResponseMessage response, int status, string code)
@@ -315,6 +342,11 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         });
         Task PasswordAsync(string current) => PostAsync(admin, "/profile/password",
             new() { ["CurrentPassword"] = current, ["NewPassword"] = renewed, ["Confirmation"] = renewed }, "/profile");
+        async Task<string> RevisionAsync()
+        {
+            await using var db = app.Db();
+            return (await db.LatestAsync(Ct)).Revision().ToString();
+        }
 
         await SetupAsync(wrong, TestApp.Password);
         await SetupAsync(TestApp.BootstrapSecret, wrong);
@@ -323,13 +355,20 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         await PostAsync(kiosk, "/kiosk/activate", new() { ["KioskSecret"] = wrong });
         await PostAsync(kiosk, "/kiosk/activate", new() { ["KioskSecret"] = TestApp.KioskSecret });
         await PostAsync(admin, "/auth/login", new() { ["Login"] = TestApp.Login, ["Password"] = TestApp.Password });
+        await using (var db = app.Db())
+        {
+            db.EnergySources.Add(new EnergySource { Id = Guid.NewGuid(), DeviceIdentity = "prise", Kind = EnergySourceKind.Real, ConfiguredAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(Ct);
+        }
         foreach (var path in new[] { "/settings/energy/test", "/settings/energy" })
             foreach (var enabled in new[] { "true", "false" }) // sans worker : testée refusée, désactivée enregistrée
                 await PostAsync(admin, path, new()
                 {
                     ["Energy.Enabled"] = enabled, ["Energy.Address"] = "192.0.2.50", ["Energy.Password"] = plug, ["Energy.Tariff"] = "0,25",
-                    ["Energy.MaxPowerW"] = "3680", ["Energy.Revision"] = "0",
+                    ["Energy.MaxPowerW"] = "3680", ["Energy.Revision"] = await RevisionAsync(),
                 }, "/settings");
+        await using (var db = app.Db())
+            Assert.NotNull(await db.EnergySources.Select(s => s.CredentialProtected).SingleAsync(Ct));
         // Écriture d'un secret en échec : l'exception journalisée ne le dit pas non plus.
         await using (var db = app.Db())
         {
@@ -344,17 +383,18 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         foreach (var route in Routes(app).Where(r => r.Method == "GET" && !r.Pattern.Contains('{')))
             await KeepAsync(await (Kiosk.Contains(route.Key) ? kiosk : admin).GetAsync(route.Pattern, Ct));
 
-        string hash;
-        await using (var db = app.Db())
-            hash = await db.AdminAccounts.Select(a => a.PasswordHash).SingleAsync(Ct);
         var (pages, journal, data) = (string.Join('\n', seen), string.Join('\n', logs.Lines), await DumpAsync(app));
         Assert.All([TestApp.BootstrapSecret, TestApp.KioskSecret, TestApp.Password, wrong, plug, renewed], secret =>
         {
             Assert.DoesNotContain(secret, pages);
             Assert.DoesNotContain(secret, journal);
             Assert.DoesNotContain(secret, data);
+            Assert.DoesNotContain(Convert.ToHexStringLower(Encoding.UTF8.GetBytes(secret)), data); // colonnes binaires
         });
-        Assert.DoesNotContain(hash, pages + journal);
+        // Aucune empreinte de mot de passe, même celle d'une écriture refusée.
+        const string hash = "AQAAAA[A-Za-z0-9+/=]{40,}";
+        Assert.Matches(hash, data);
+        Assert.DoesNotMatch(hash, pages + journal);
     }
 
     [Fact]

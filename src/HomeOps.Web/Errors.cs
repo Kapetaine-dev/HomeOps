@@ -33,8 +33,10 @@ public static class Errors
         // (ANO-125). L'accueil plutôt qu'une page vide.
         if (response.StatusCode == StatusCodes.Status405MethodNotAllowed && HttpMethods.IsGet(http.Request.Method))
             response.Redirect("/");
-        return response.StatusCode < 500 ? Task.CompletedTask
-            : response.WriteAsync($"HomeOps a rencontré une erreur. Référence : {http.TraceIdentifier}");
+        if (response.StatusCode < 500)
+            return Task.CompletedTask;
+        response.ContentType = "text/plain; charset=utf-8";
+        return response.WriteAsync($"HomeOps a rencontré une erreur. Référence : {http.TraceIdentifier}");
     }
 
     private static ProblemDetails Describe(HttpContext http)
@@ -51,8 +53,15 @@ public static class Errors
         return new() { Status = status, Title = title, Extensions = { ["code"] = code, ["traceId"] = http.TraceIdentifier } };
     }
 
-    private static bool IsDatabaseDown(Exception? error) =>
-        error is not null && (error is NpgsqlException { IsTransient: true } || IsDatabaseDown(error.InnerException));
+    /// <summary>Connexion impossible ou perdue, serveur arrêté ou saturé ; pas les erreurs passagères d'une base qui répond (interblocage).</summary>
+    public static bool IsDatabaseDown(Exception? error) => error switch
+    {
+        null => false,
+        PostgresException refused => refused.SqlState.StartsWith("08") || refused.SqlState.StartsWith("57P")
+            || refused.SqlState == PostgresErrorCodes.TooManyConnections,
+        NpgsqlException { IsTransient: true } => true,
+        _ => IsDatabaseDown(error.InnerException),
+    };
 }
 
 /// <summary>Un texte portant le caractère nul, que PostgreSQL ne sait pas stocker, est refusé avant toute action.</summary>

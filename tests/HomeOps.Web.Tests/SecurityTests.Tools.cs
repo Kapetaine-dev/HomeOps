@@ -5,6 +5,7 @@ using HomeOps.Data;
 using HomeOps.Data.Energy;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,10 +73,22 @@ public sealed partial class SecurityTests
         .SelectMany(p => IsSimple(p.ParameterType)
             ? [p.Name]
             : p.ParameterType.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(f => f.CanWrite)
-                .Select(f => p.BindingInfo?.BinderModelName is { } prefix ? $"{prefix}.{f.Name}" : f.Name));
+                .Select(f => !IsSimple(f.PropertyType) ? throw new InvalidOperationException($"Champ {f.Name} de {route.Key} : type non éprouvé.")
+                    : p.BindingInfo?.BinderModelName is { } prefix ? $"{prefix}.{f.Name}" : f.Name));
+
+    /// <summary>Adresse d'un envoi, avec les champs que l'action lit dans l'adresse (filtres des incidents).</summary>
+    private static string Url(Route route, Ids ids, Dictionary<string, string> fields)
+    {
+        var query = route.Action!.Parameters.Where(p => p.BindingInfo?.BindingSource == BindingSource.Query)
+            .SelectMany(p => p.ParameterType.GetProperties()).Where(f => fields.ContainsKey(f.Name))
+            .Select(f => $"{f.Name}={Uri.EscapeDataString(Cut(fields[f.Name]))}");
+        return $"{ids.Url(route)}?{string.Join('&', query)}";
+
+        static string Cut(string value) => value.Length > 5_000 ? value[..5_000] : value;
+    }
 
     private static bool IsSimple(Type type) => (Nullable.GetUnderlyingType(type) ?? type) is var t
-        && (t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(Guid) || t == typeof(DateOnly));
+        && (t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(Guid) || t == typeof(DateOnly) || t == typeof(decimal));
 
     private static string Head(string value) => value.Length > 40 ? value[..40] + "…" : value;
 
@@ -86,6 +99,7 @@ public sealed partial class SecurityTests
         var service = await db.Services.AsNoTracking().SingleOrDefaultAsync(s => s.Id == ids.Service, Ct);
         var probe = await db.Probes.AsNoTracking().SingleOrDefaultAsync(p => p.Id == ids.Probe, Ct);
         var settings = await db.InstanceSettings.AsNoTracking().SingleOrDefaultAsync(Ct);
+        var link = await db.DockerAssociations.AsNoTracking().SingleOrDefaultAsync(a => a.ServiceId == ids.Service && a.InactiveAt == null, Ct);
         var energy = (await db.LatestAsync(Ct)).Revision();
         return Names(route).ToDictionary(n => n, n => (route.Pattern, n) switch
         {
@@ -98,7 +112,7 @@ public sealed partial class SecurityTests
             (_, "Login") => TestApp.Login,
             (_, "ReturnUrl" or "returnUrl") => "/services",
             (_, "CurrentPassword") => TestApp.Password,
-            (_, "NewPassword" or "Confirmation") => "court",
+            (_, "NewPassword" or "Confirmation") => "un autre mot de passe solide",
             (_, "KioskSecret") => "faux",
             (_, "Name") => "Nom",
             (_, "Address") => "https://nas.lan",
@@ -117,7 +131,7 @@ public sealed partial class SecurityTests
             (_, "ConfirmReplacement" or "confirmed" or "ReduceMotion") => "true",
             (_, "key") => Guid.NewGuid().ToString(),
             (_, "containerId") => new('b', 64),
-            (_, "associationRevision") => "1",
+            (_, "associationRevision") => link!.Revision.ToString(),
             (_, "action") => "Stop",
             (_, "protection" or "mode") => "Maintenance",
             (_, "durationMinutes") => "60",
@@ -126,7 +140,7 @@ public sealed partial class SecurityTests
             (_, "Timezone") => "Europe/Paris",
             (_, "TlsWarningDays") => "14",
             (_, "theme") => "Dark",
-            (_, "Energy.Enabled" or "Energy.RemovePassword") => "false", // sans test, qui attendrait le worker
+            (_, "Energy.Enabled" or "Energy.RemovePassword") => "false", // sans test : la route energy/test l'éprouve
             (_, "Energy.Address") => "192.0.2.50",
             (_, "Energy.Password") => "prise",
             (_, "Energy.Tariff") => "0,25",
@@ -137,7 +151,7 @@ public sealed partial class SecurityTests
         });
     }
 
-    /// <summary>Remet ce qu'un envoi accepté a pu changer : verrouillage du compte, sondes et services ajoutés, mode.</summary>
+    /// <summary>Remet ce qu'un envoi accepté a pu changer (verrouillage, sondes et services ajoutés, commande, mode) ; worker vivant.</summary>
     private static async Task ResetAsync(TestApp app, Ids ids)
     {
         await using var db = app.Db();
@@ -145,6 +159,8 @@ public sealed partial class SecurityTests
         await db.Probes.Where(p => p.Id != ids.Probe).ExecuteDeleteAsync(Ct);
         await db.Services.Where(s => s.Id != ids.Service).ExecuteDeleteAsync(Ct);
         await db.Maintenances.ExecuteDeleteAsync(Ct);
+        await db.Interventions.Where(i => i.Id != ids.Intervention).ExecuteDeleteAsync(Ct);
+        await db.TryBeatAsync(DateTimeOffset.UtcNow, TimeSpan.Zero, Ct);
         await db.Services.ExecuteUpdateAsync(u => u.SetProperty(s => s.Mode, ServiceMode.Normal), Ct);
     }
 

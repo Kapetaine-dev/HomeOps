@@ -186,6 +186,13 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-157 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Corps d'une requête limité à 30 Mo (défaut de Kestrel) au lieu des 64 Kio de la spec §14.2. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
 | ANO-158 | Non publié | Test automatisé (REC28) | Dégradation (P2) | Erreurs sans format : `/api` sans Problem Details (REQ-API01), page vide et sans référence sur une exception, 500 au lieu de 503 base injoignable. Écrivain unique (`Errors`), référence journalisée | `1348ce5` | L5 Sécurité |
 | ANO-159 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Page `/kiosk` sans `Cache-Control` : réponse d'une session conservable par le navigateur. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-160 | Non publié | CI | Défaut majeur (P2) | Smoke du lab, recherche de secrets : arrêt sans message, `ts_authkey` facultatif lu comme présent ; ni restauration ni migration jouées ensuite. Fichiers présents seulement | `2740202` | L5 Sécurité |
+| ANO-161 | Non publié | Revue | Défaut mineur (P3) | Page d'erreur sans `Content-Type` : accents illisibles dans le navigateur. `text/plain; charset=utf-8` | `2740202` | L5 Sécurité |
+| ANO-162 | Non publié | Revue | Défaut mineur (P3) | HSTS absent des réponses 500 et 503, la remise à zéro de la réponse l'effaçait. Reposé par le traitement d'erreur | `2740202` | L5 Sécurité |
+| ANO-163 | Non publié | Revue | Défaut mineur (P3) | 503 « base indisponible » aussi pour un interblocage ou un conflit, sur une base qui répond. Seulement connexion perdue, serveur arrêté ou saturé | `2740202` | L5 Sécurité |
+| ANO-164 | Non publié | Revue | Défaut majeur (P2) | Campagne REC28 trop indulgente : 503 compté comme un succès, worker absent qui arrêtait les envois, mot de passe de la prise jamais enregistré ni cherché en hexadécimal, empreinte d'une écriture refusée non cherchée, refus CSRF confondu avec celui du formulaire, filtres d'adresse non lus, type de champ inconnu ignoré. Contrôles durcis | `2740202` | L5 Sécurité |
+| ANO-165 | Non publié | Revue | Défaut majeur (P2) | Recherche de secrets du lab : source vide ou en échec comptée comme saine, image des sauvegardes oubliée, conteneur laissé après un échec ; sous Git Bash, formulaire de 70 000 octets trop long pour la ligne de commande. Contrôles durcis | `2740202` | L5 Sécurité |
+| ANO-166 | Non publié | Revue | Défaut mineur (P3) | Preuves et commentaire plus larges que les contrôles (64 Kio et plus long formulaire, REQ-SEC03, REQ-API01, REQ-API02). Précisés ; limites ajoutées | `2740202` | L5 Sécurité |
 
 ## Fiches détaillées
 
@@ -441,7 +448,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | Seule la réussite était auditée sur cette page ; la connexion, elle, l'était entièrement |
 | Correctif | Échec, verrouillage et refus audités, comme à la connexion |
 | Non-régression | Le même test, vert |
-| Livraison | branche `l5/securite` |
+| Livraison | PR #42 |
 | Statut | Corrigée sur la branche |
 
 ### ANO-157
@@ -456,7 +463,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | Limite de la spec jamais configurée |
 | Correctif | `MaxRequestBodySize` à 64 Kio |
 | Non-régression | Le même test, vert ; smoke du lab : formulaire de 70 000 octets refusé |
-| Livraison | branche `l5/securite` |
+| Livraison | PR #42 |
 | Statut | Corrigée sur la branche |
 
 ### ANO-159
@@ -471,5 +478,5 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Cause | En-tête posé au cas par cas, ou par l'anti-CSRF sur les seules pages à formulaire |
 | Correctif | `no-store` sur toute réponse hors ressources statiques |
 | Non-régression | Le même test, vert sur toutes les pages |
-| Livraison | branche `l5/securite` |
+| Livraison | PR #42 |
 | Statut | Corrigée sur la branche |

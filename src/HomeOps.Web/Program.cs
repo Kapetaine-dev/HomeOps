@@ -18,7 +18,7 @@ using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
-// Le plus long formulaire tient en 64 Kio (spec §14.2).
+// Corps de 64 Kio au plus (spec §14.2).
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024);
 services.Configure<HomeOpsOptions>(builder.Configuration.GetSection(HomeOpsOptions.Section));
 services.AddHomeOpsDb();
@@ -127,7 +127,11 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseStatusCodePages(Errors.WriteAsync);
 if (!app.Environment.IsDevelopment())
-    app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandler = Errors.HandleAsync });
+    app.UseExceptionHandler(error =>
+    {
+        error.UseHsts(); // l'erreur a remis la réponse à zéro
+        error.Run(Errors.HandleAsync);
+    });
 app.Use((http, next) =>
 {
     // Hors ressources statiques, rien n'est conservé par le navigateur : ni page, ni fragment, ni réponse d'API.
