@@ -108,7 +108,11 @@ async function open(cookies = []) {
     page.go = async path => {
         page.loaded = false;
         page.requests.length = 0;
-        const { errorText } = await page.send('Page.navigate', { url: base + path });
+        let errorText;
+        for (let i = 0; i < 5; i++, await sleep(1)) {
+            ({ errorText } = await page.send('Page.navigate', { url: base + path }));
+            if (errorText !== 'net::ERR_CERT_VERIFIER_CHANGED') break; // Chrome finit de démarrer : seul cas repris
+        }
         if (errorText) throw new Error(`${path} : ${errorText}`);
         await until(() => page.loaded, `chargement de ${path}`);
     };
