@@ -67,6 +67,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   readiness du Web répond ; adresse dans le secret `heartbeat_url`, vide sans observateur ; alerte par courriel après 3 min
   sans signal. Essayé : arrêt du Web, du worker, coupure d'alimentation. Guide d'exploitation, §10 ; réel déjà installé :
   `new-secrets.ps1 -Real` avant la mise à jour, qui crée ce secret vide.
+- Rétention (REC27, #45) : un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés,
+  prouvé en base et sur sa fiche ; purge reprise lot après lot jusqu'au dernier résultat.
 
 **Correctifs**
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
@@ -82,6 +84,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
 - Sécurité (ANO-155 à ANO-159, ANO-161 à ANO-163, #42) : caractère nul refusé (400) ; échecs et verrouillage au changement de mot de passe audités ;
   requêtes limitées à 64 Kio ; erreurs en Problem Details sous `/api`, référence seule ailleurs, 503 si la base ne répond
   pas ; aucune page conservée par le navigateur.
+- Guide d'exploitation §10 : en fin de session, arrêter le lab avant de mettre son contrôle en pause, sinon un dernier
+  signal le réactive et il alerte (ANO-180, #45).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

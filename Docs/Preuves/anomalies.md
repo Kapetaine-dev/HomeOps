@@ -206,6 +206,7 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-177 | Non publié | Revue | Défaut majeur (P2) | Mise à jour d'un réel installé avant cette version : secret `heartbeat_url` absent, `docker compose up` en échec. `new-secrets.ps1 -Real` ajouté à la procédure et au CHANGELOG | `4d5c292` | #44 |
 | ANO-178 | Non publié | Revue | Défaut mineur (P3) | Contrôle de fuite du lab sans `heartbeat_url` ; guide §10 : worker non recréé après changement d'adresse, presse-papiers non vidé, renvois périmés au §9 et dans l'introduction | `4d5c292` | #44 |
 | ANO-179 | Non publié | Revue | Défaut mineur (P3) | Preuves REC35 : état « atteint » hors légende (« partiel »), entrée du CHANGELOG sous « Correctifs », heure du courriel annoncée pour chaque essai mais relevée pour la coupure seule | `4d5c292` | #44 |
+| ANO-180 | Non publié | Exploitation (fin de la session REC35) | Défaut mineur (P3) | Guide §10 muet sur l'ordre de fin de session : contrôle « HomeOps lab » mis en pause avant l'arrêt du lab, un dernier signal du worker l'a réactivé, alerte reçue le 2026-12-11 à 23 h 53. Ordre écrit : arrêter le lab, mettre le contrôle en pause, éteindre Docker | à venir | #45 |
 
 ## Fiches détaillées
 

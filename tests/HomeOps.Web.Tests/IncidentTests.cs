@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HomeOps.Web.Tests;
 
-/// <summary>REC13 et REC14 (Web) : acquittement, notes, écran Incidents, modes de surveillance et vue d'ensemble.</summary>
+/// <summary>REC13 et REC14 (Web) : acquittement, notes, écran Incidents, modes de surveillance et vue d'ensemble ; REC27 : fiche d'un incident ancien après la purge.</summary>
 public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -72,6 +72,38 @@ public sealed class IncidentTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Equal(2, await db.IncidentNotes.CountAsync(Ct));
         Assert.Contains("Disque plein sur le NAS &lt;b&gt;", html);
         Assert.Contains("Rétabli : confirmé par la sonde", WebUtility.HtmlDecode(html));
+    }
+
+    /// <summary>REC27 : la fiche d'un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés.</summary>
+    [Fact]
+    public async Task An_old_incident_keeps_its_summary_once_its_results_are_purged()
+    {
+        var (app, admin, serviceId, incident) = await IncidentAsync(pg);
+        await using var _ = app;
+        await using var db = app.Db();
+        var today = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero); // dates entières : relues à l'identique
+        var (opened, resolved) = (today.AddDays(-40), today.AddDays(-35));
+        await db.Incidents.ExecuteUpdateAsync(u => u.SetProperty(i => i.Status, IncidentStatus.Resolved)
+            .SetProperty(i => i.FirstFailureAt, opened.AddMinutes(-2)).SetProperty(i => i.OpenedAt, opened)
+            .SetProperty(i => i.ResolvedAt, resolved), Ct);
+        db.IncidentNotes.Add(new IncidentNote { Id = Guid.NewGuid(), IncidentId = incident.Id, CreatedAt = resolved, Text = "Volume reconstruit" });
+        db.ProbeResults.AddRange(new[] { (opened, ProbeOutcome.Fail), (resolved, ProbeOutcome.Pass) }.Select(r => new ProbeResult
+        {
+            Id = Guid.NewGuid(), ExecutionId = Guid.NewGuid(), ProbeId = incident.ProbeId, ProbeRevision = 1, StartedAt = r.Item1,
+            ObservedAt = r.Item1, Outcome = r.Item2,
+        }));
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(2, await db.PurgeAsync(DateTimeOffset.UtcNow, Ct));
+
+        var html = WebUtility.HtmlDecode(await (await admin.GetAsync($"/incidents/{incident.Id}", Ct)).Content.ReadAsStringAsync(Ct));
+        Assert.Contains($"HTTP · {incident.TargetSnapshot}", html);
+        Assert.Contains($"<time datetime=\"{opened.AddMinutes(-2):O}\"", html);
+        Assert.Contains($"<time datetime=\"{opened:O}\"", html);
+        Assert.Contains($"<time datetime=\"{resolved:O}\"", html);
+        Assert.Contains("Rétabli : confirmé par la sonde", html);
+        Assert.Contains("Note : Volume reconstruit", html);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/services/{serviceId}", Ct)).StatusCode);
     }
 
     [Fact]
