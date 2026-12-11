@@ -32,6 +32,13 @@ public sealed class RoleTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
                      "CREATE TABLE intrus (id int)",
                      "ALTER TABLE instance_settings ADD intrus int",
                      """DELETE FROM migrations."__EFMigrationsHistory" """,
+                     // Ni commande, ni fichier du serveur, ni empreinte, ni autre rôle (REQ-SEC02, REQ-SEC03).
+                     "COPY probe FROM PROGRAM 'id'",
+                     "SELECT pg_read_file('/run/secrets/db_app_password')",
+                     "SELECT * FROM pg_authid",
+                     "CREATE ROLE intrus SUPERUSER",
+                     "SET ROLE homeops_migrator",
+                     "TRUNCATE audit_event",
                  })
         {
             var denied = await Assert.ThrowsAsync<PostgresException>(() => PostgresFixture.ExecuteAsync(app, sql));

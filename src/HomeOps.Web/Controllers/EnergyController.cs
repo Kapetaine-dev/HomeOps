@@ -25,7 +25,6 @@ public sealed class EnergyController(HomeOpsDbContext db, TimeProvider clock) : 
     [HttpGet("/api/energy")]
     public async Task<IActionResult> Snapshot(string? period, Guid? sourceId, CancellationToken ct)
     {
-        Response.Headers.CacheControl = "no-store";
         if (!ModelState.IsValid || EnergyRange.Parse(period) is not { } range)
             return Error(StatusCodes.Status400BadRequest, "ENERGY_QUERY_INVALID", "Période (24h, 7d ou 30d) ou source invalide.");
         if (await db.PageAsync(range, sourceId, clock.GetUtcNow(), ct) is not { } page)
@@ -65,6 +64,7 @@ public sealed class EnergyController(HomeOpsDbContext db, TimeProvider clock) : 
     {
         var problem = ProblemDetailsFactory.CreateProblemDetails(HttpContext, status, title);
         problem.Extensions["code"] = code;
+        problem.Extensions["traceId"] = HttpContext.TraceIdentifier;
         return new ObjectResult(problem) { StatusCode = status, ContentTypes = { "application/problem+json" } };
     }
 }

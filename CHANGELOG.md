@@ -57,6 +57,9 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   rétablies avec le schéma attendu. Migration en échec : Web et worker non relancés, schéma intact, puis version
   précédente relancée ; historique remis si un contrôle échoue. Guide
   d'exploitation §6 : retour arrière selon le cas, base intacte ou restauration requise (REQ-DEP04).
+- Campagne de sécurité (REC28, ARB-R64) : `SecurityTests` éprouve toutes les routes et tous les formulaires ; le smoke test
+  cherche les secrets dans les journaux, la configuration et les images ; grille et synthèse OWASP dans
+  `Docs/Preuves/securite.md`.
 
 **Correctifs**
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
@@ -67,6 +70,9 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   centrées sous le cœur de l'orbite, et non plus sous la carte Énergie (ANO-152) ; filtres des incidents sur une colonne
   sur téléphone, le champ « Au » débordait (ANO-153) ; champs de date à la taille d'une date, valeur calée à gauche
   (ANO-154).
+- Sécurité (ANO-155 à ANO-159) : caractère nul refusé (400) ; échecs et verrouillage au changement de mot de passe audités ;
+  requêtes limitées à 64 Kio ; erreurs en Problem Details sous `/api`, référence seule ailleurs, 503 si la base ne répond
+  pas ; aucune page conservée par le navigateur.
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

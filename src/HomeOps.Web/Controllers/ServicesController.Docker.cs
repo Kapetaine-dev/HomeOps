@@ -156,7 +156,6 @@ public sealed partial class ServicesController
     public async Task<IActionResult> InterventionState(Guid id, CancellationToken ct)
     {
         var intervention = await db.Interventions.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
-        Response.Headers.CacheControl = "no-store";
         return intervention is null ? NotFound()
             : Json(new { state = EnumNames<InterventionState>.Write(intervention.State), label = Ui.Intervention(intervention, clock.GetUtcNow()).Label });
     }

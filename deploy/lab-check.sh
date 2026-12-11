@@ -9,6 +9,8 @@
 #            de prise réelle) : mode simulé affiché, mot de passe refusé puis prise testée hors historique et enregistrée,
 #            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande) ; kiosque
 #            activé par son secret : synthèse réduite avec l'énergie simulée, sans adresse, administration fermée (REC04) ;
+#            corps de plus de 64 Kio refusé ; aucun secret du déploiement dans les journaux, la configuration des conteneurs ni
+#            les images (REC28) ;
 #            accès distant simulé, conteneur tailscale arrêté : Funnel absent, santé fermée, écoute réservée au réseau
 #            vpn, adresse et protocole du client crus du seul conteneur tailscale, dernière adresse seule (REC25).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
@@ -31,8 +33,8 @@ base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
 [ "$project" != homeops ] || { echo "projet homeops réservé au réel (guide, §9)" >&2; exit 1; }
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
-jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp)
-trap 'rm -f "$jar" "$kiosk_jar" "$ca"' EXIT
+jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp) values=$(mktemp)
+trap 'rm -f "$jar" "$kiosk_jar" "$ca" "$values"' EXIT
 
 check() {
     if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
@@ -117,6 +119,23 @@ remote() {
     check "accès distant : seule l'adresse ajoutée par le conteneur tailscale compte" "$(logins vpn-check '100.64.4.%d, 100.64.4.1')" limité
     check "accès distant : adresse forgée ignorée hors du conteneur tailscale" "$(logins vpn-intruder '100.64.3.%d')" limité
     check "accès distant : protocole cru du seul conteneur tailscale" "$(hsts vpn-check) $(hsts vpn-intruder)" "1 0"
+}
+# Secrets du déploiement et mots de passe du contrôle recherchés partout où ils n'ont rien à faire (REQ-SEC03), sans jamais
+# être affichés : lignes trouvées comptées seulement. Le témoin prouve que la recherche les trouve.
+leaks() {
+    local image box
+    { grep -hsv -e '^-----' deploy/secrets/{*_password,*_secret,*_key,ts_authkey,backup_identity}; printf '%s\n' "$password" "$plug_password"; } \
+        | tr -d '\r' | awk 'length >= 16' > "$values"
+    search() { grep -aFcf "$values" || true; }
+    check "secrets : témoin trouvé dans le fichier monté" "$(compose exec -T db cat /run/secrets/db_admin_password | search)" 1
+    check "secrets : absents des journaux" "$(compose logs --no-color | search)" 0
+    # shellcheck disable=SC2046
+    check "secrets : absents de la configuration des conteneurs" "$(docker inspect $(compose ps -aq) | search)" 0
+    for image in $(compose config --images | grep '^homeops-' | sort -u); do
+        box=$(docker create "$image")
+        check "secrets : absents de l'image $image" "$(MSYS_NO_PATHCONV=1 docker export "$box" | search) $(docker history --no-trunc "$image" | search)" "0 0"
+        docker rm "$box" > /dev/null
+    done
 }
 access() {
     check "initialisation fermée" "$(status "$base/setup")" 404
@@ -277,6 +296,10 @@ smoke)
 $(grep -cE 'localhost|href="/(services|energy|settings)' <<< "$fragment" || true)" "Données simulées 0"
     check "kiosque : administration fermée" "$(kiosk -o /dev/null -w '%{redirect_url}' "$base/summary")" \
         "$base/auth/login?returnUrl=%2Fsummary"
+    theme() { status --data-urlencode "theme=Dark" --data "padding=$(head -c "$1" /dev/zero | tr '\0' a)" \
+        --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/theme"; }
+    check "formulaire accepté, puis refusé au-delà de 64 Kio" "$(theme 1000) $(theme 70000 | tr 413 400)" "302 400"
+    leaks
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"

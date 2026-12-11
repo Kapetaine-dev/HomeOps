@@ -18,6 +18,8 @@ using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
+// Le plus long formulaire tient en 64 Kio (spec §14.2).
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024);
 services.Configure<HomeOpsOptions>(builder.Configuration.GetSection(HomeOpsOptions.Section));
 services.AddHomeOpsDb();
 
@@ -69,6 +71,7 @@ services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncod
 services.AddControllersWithViews(o =>
 {
     o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    o.Filters.Add(new NullCharacterFilter());
     o.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor((value, _) => $"La valeur « {value} » n'est pas valide.");
 });
 
@@ -107,24 +110,34 @@ if (app.Services.GetRequiredService<IOptions<HomeOpsOptions>>().Value.TrustedPro
 app.Use((http, next) =>
 {
     // REQ-SEC05 : ressources locales uniquement, aucun script en ligne, aucune inclusion dans un cadre.
-    var headers = http.Response.Headers;
-    headers.ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
-    headers.XContentTypeOptions = "nosniff";
-    // Adresse de la page transmise à HomeOps seul : le service worker y revient après un formulaire envoyé hors réseau.
-    headers["Referrer-Policy"] = "same-origin";
+    // Posés à l'envoi : une erreur remet la réponse à zéro.
+    http.Response.OnStarting(() =>
+    {
+        var headers = http.Response.Headers;
+        headers.ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+        headers.XContentTypeOptions = "nosniff";
+        // Adresse de la page transmise à HomeOps seul : le service worker y revient après un formulaire envoyé hors réseau.
+        headers["Referrer-Policy"] = "same-origin";
+        return Task.CompletedTask;
+    });
     return next(http);
 });
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 app.UseStaticFiles();
-// Adresse réservée aux formulaires, lue : page réaffichée après un refus puis rechargée, au retour du réseau notamment
-// (ANO-125). L'accueil plutôt qu'une page vide.
-app.UseStatusCodePages(context =>
+app.UseStatusCodePages(Errors.WriteAsync);
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandler = Errors.HandleAsync });
+app.Use((http, next) =>
 {
-    var http = context.HttpContext;
-    if (http.Response.StatusCode == StatusCodes.Status405MethodNotAllowed && HttpMethods.IsGet(http.Request.Method))
-        http.Response.Redirect("/");
-    return Task.CompletedTask;
+    // Hors ressources statiques, rien n'est conservé par le navigateur : ni page, ni fragment, ni réponse d'API.
+    http.Response.OnStarting(() =>
+    {
+        if (http.Response.Headers.CacheControl.Count == 0)
+            http.Response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    return next(http);
 });
 app.UseRouting();
 app.Use(async (http, next) =>

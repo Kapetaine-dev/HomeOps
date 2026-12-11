@@ -181,6 +181,11 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-152 | Non publié | Essai de l'utilisateur (PC) | Défaut mineur (P3) | Vue d'ensemble en orbite (≥ 1200 px) : vignettes Disponibles, Indisponibles et Inconnus étalées sous la carte Énergie et l'orbite, décalées à droite du cœur. Placées dans la colonne de l'orbite, 560 px au plus, centrées (centres du cœur et des vignettes égaux à 1280, 1440, 1600 et 1920 px) | `77c94a2` | L5 Retouches visuelles |
 | ANO-153 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Incidents, téléphone : champs « Du » et « Au » sur deux demi-colonnes à 10 px d'écart, trop serrés, « Au » débordant à droite (largeur minimale du sélecteur de date de Safari). Filtres sur une colonne sous 720 px, écart de 12 px | `77c94a2` | L5 Retouches visuelles |
 | ANO-154 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Correctif d'ANO-153 : champs « Du » et « Au » pleine largeur, date centrée par Safari dans un champ démesuré. Sous 720 px, champs de date de 12 em (168 px), valeur calée à gauche (`::-webkit-date-and-time-value`) | `e17d78c` | L5 Champs de date |
+| ANO-155 | Non publié | Test automatisé (REC28) | Dégradation (P2) | Caractère nul dans un texte reçu (constaté sur la recherche de services) : refusé par PostgreSQL, erreur 500. Filtre global, 400 avant toute action | `1348ce5` | L5 Sécurité |
+| ANO-156 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Changement de mot de passe : échecs, verrouillage et refus d'un compte verrouillé absents de l'audit (REQ-SEC06). Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-157 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Corps d'une requête limité à 30 Mo (défaut de Kestrel) au lieu des 64 Kio de la spec §14.2. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-158 | Non publié | Test automatisé (REC28) | Dégradation (P2) | Erreurs sans format : `/api` sans Problem Details (REQ-API01), page vide et sans référence sur une exception, 500 au lieu de 503 base injoignable. Écrivain unique (`Errors`), référence journalisée | `1348ce5` | L5 Sécurité |
+| ANO-159 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Page `/kiosk` sans `Cache-Control` : réponse d'une session conservable par le navigateur. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
 
 ## Fiches détaillées
 
@@ -422,4 +427,49 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Correctif | Lab : archives toujours dans `deploy/backups` ; `lab-check.sh` refuse le projet `homeops` ; `real-check.sh` ignore les variables Compose de la session ; ligne de session du réel et tâche planifiée fixent le projet `homeops` |
 | Non-régression | `COMPOSE_PROJECT_NAME=homeops bash deploy/lab-check.sh smoke` refusé avant toute action ; `real-check.sh` vert à côté du lab |
 | Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-156
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `ProfileController.ChangePassword` |
+| Symptôme | Cinq mots de passe actuels erronés verrouillent le compte sans aucune ligne d'audit |
+| Reproduction | `Sensitive_operations_and_refusals_are_audited`, rouge : aucun `account.password` ni `auth.lockout` |
+| Qualification | Sécurité (REQ-SEC06) ; P1 |
+| Cause | Seule la réussite était auditée sur cette page ; la connexion, elle, l'était entièrement |
+| Correctif | Échec, verrouillage et refus audités, comme à la connexion |
+| Non-régression | Le même test, vert |
+| Livraison | branche `l5/securite` |
+| Statut | Corrigée sur la branche |
+
+### ANO-157
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `Program.cs`, Kestrel |
+| Symptôme | Un formulaire de 30 Mo est lu en entier |
+| Reproduction | `A_request_body_is_limited_to_64_kib`, rouge : 30 000 000 octets |
+| Qualification | Sécurité (consommation de mémoire par un visiteur) ; P1 |
+| Cause | Limite de la spec jamais configurée |
+| Correctif | `MaxRequestBodySize` à 64 Kio |
+| Non-régression | Le même test, vert ; smoke du lab : formulaire de 70 000 octets refusé |
+| Livraison | branche `l5/securite` |
+| Statut | Corrigée sur la branche |
+
+### ANO-159
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `GET /kiosk` |
+| Symptôme | Réponse d'une session kiosque sans `Cache-Control` |
+| Reproduction | `Every_page_escapes_hostile_data_and_carries_the_security_headers`, rouge sur `/kiosk` |
+| Qualification | Sécurité (confidentialité sur un poste partagé) ; P1 |
+| Cause | En-tête posé au cas par cas, ou par l'anti-CSRF sur les seules pages à formulaire |
+| Correctif | `no-store` sur toute réponse hors ressources statiques |
+| Non-régression | Le même test, vert sur toutes les pages |
+| Livraison | branche `l5/securite` |
 | Statut | Corrigée sur la branche |
