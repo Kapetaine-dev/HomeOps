@@ -188,7 +188,8 @@ HomeOps lit une prise Shelly sur le réseau local toutes les 60 secondes. Il ne 
 1. Page Réglages, carte « Énergie » (aussi par « Configurer la prise » sur la vue d'ensemble).
 2. Cocher « Activer le suivi énergétique » et renseigner :
    - « Adresse de la prise » : nom ou adresse IP, sans `http://` ni port (lab : prise simulée `172.30.90.20`, sans
-     mot de passe ; sa puissance se règle par `PUT http://localhost:58081/lab/state`, corps JSON `{"power": 60}`) ;
+     mot de passe ; puissance réglée par
+     `Invoke-RestMethod -Method Put http://localhost:58081/lab/state -ContentType application/json -Body '{"power":60}'`) ;
    - « Mot de passe de la prise » : seulement si la prise en a un ; il est enregistré et jamais réaffiché
      (« Retirer le mot de passe enregistré » l'efface) ;
    - « Tarif (€/kWh) » : un tarif unique, hors abonnement ; vide, le coût n'est pas estimé ;
@@ -218,7 +219,7 @@ ancien, la dernière valeur reste datée) et « Collecte désactivée ».
 ## 6. Récupérer son compte
 
 Mot de passe perdu : il n'y a pas de lien « mot de passe oublié ». L'administrateur, ou son exploitant, lance sur
-le serveur, depuis le dossier de déploiement :
+le serveur, depuis la racine du dépôt (réel : l'arbre du réel) :
 
 ```powershell
 docker compose -f deploy/compose.lab.yaml exec -it web dotnet HomeOps.Web.dll reset-admin-password
@@ -234,12 +235,13 @@ pas. Elle ferme toutes les sessions et ne rouvre pas la page d'initialisation. E
 
 Relever, avant de contacter l'exploitant :
 
-- la version de HomeOps (demandée à l'exploitant, guide d'exploitation §7) ;
+- la version de HomeOps, que l'interface n'affiche pas : la demander à l'exploitant (guide d'exploitation §7) ;
 - la date et l'heure exactes, avec le fuseau ;
 - le code ou le message d'erreur affiché ;
 - la « Référence » affichée sur la page d'erreur, ou la « Référence pour l'exploitant » d'une commande indéterminée ;
   un refus ordinaire (champ invalide, commande refusée) n'en montre pas : l'heure suffit ;
 - les étapes pour reproduire le problème : page, bouton, service concerné.
 
-Ne jamais transmettre de mot de passe, de code d'installation, de secret kiosque ni de mot de passe de la prise. Le
+Ne jamais transmettre de mot de passe, de code d'installation, de secret kiosque, de mot de passe de la prise, d'export
+de la base ni de journal non relu. Le
 support ne les demande jamais (guide d'exploitation §7).

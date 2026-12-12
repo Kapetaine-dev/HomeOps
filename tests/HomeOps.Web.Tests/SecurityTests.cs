@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 
@@ -297,6 +298,8 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         var reference = text.Split("Référence : ")[1].Trim();
 
         var console = app.Services.GetRequiredService<IOptionsMonitor<SimpleConsoleFormatterOptions>>().CurrentValue;
+        Assert.Equal(ConsoleFormatterNames.Simple, app.Services.GetRequiredService<IOptionsMonitor<ConsoleLoggerOptions>>().CurrentValue.FormatterName);
+        Assert.Contains(app.Services.GetServices<ILoggerProvider>(), p => p is ConsoleLoggerProvider);
         Assert.True(console.IncludeScopes);
         Assert.True(console.SingleLine);
         Assert.Contains(logs.Lines, l => l.Contains("incident_absent") || l.Contains("relation \"incident\""));
