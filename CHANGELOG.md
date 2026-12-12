@@ -81,6 +81,10 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   commandes, énergie, récupération du compte, signalement ; essai sur clone vierge, défauts corrigés (ANO-185) ;
   revue (ANO-187) ; téléchargement fait sans accord pendant l'essai, signalé (ANO-186).
 
+**Changements**
+- Images de base (Dependabot, empreintes vérifiées) : PostgreSQL 17.12 (base et sauvegarde, #33, #30), ASP.NET
+  10.0.16 (#35), SDK .NET 10.0.405 (#36), relais de capture mailpit 1.34.1 (#34).
+
 **Correctifs**
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
   silencieux onglet masqué (ANO-167). Profil : « aucune autre depuis 90 jours » au lieu d'un tiret (ANO-173).
