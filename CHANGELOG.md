@@ -69,6 +69,11 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   `new-secrets.ps1 -Real` avant la mise à jour, qui crée ce secret vide.
 - REC27 prouvée (#45) : un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés,
   en base et sur sa fiche ; purge des résultats mesurée par lots de 1000.
+- Journal du connecteur dans la sauvegarde (REC29, REQ-B04, ARB-R70, #46) : copie cohérente tenue par le connecteur,
+  ajoutée à l'archive après la base, une fois passé le délai de réception d'une intervention récente (ANO-183),
+  sauvegarde refusée si le journal existe sans copie (`connector_journal` au manifeste) ; `restore-journal <archive>` la repose sur un hôte
+  piloté perdu, refusée si un journal existe. `deploy/lab-check.sh restore` simule la perte totale de l'hôte et affiche
+  RPO et RTO. Le service `backup` monte le volume `connector-data`.
 
 **Correctifs**
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne

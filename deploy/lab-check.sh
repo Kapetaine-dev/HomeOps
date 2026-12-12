@@ -14,11 +14,12 @@
 #            accès distant simulé, conteneur tailscale arrêté : Funnel absent, santé fermée, écoute réservée au réseau
 #            vpn, adresse et protocole du client crus du seul conteneur tailscale, dernière adresse seule (REC25).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
-#            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
-#            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
-#            toujours fermée, connexion, prise relue avec le mot de passe restauré ; mode de récupération : rien d'envoyé ni
-#            de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi, cible
-#            jamais redémarrée (REC29, en partie).
+#            sauvegarde avec le journal du connecteur, restaurations refusées application connectée et journal présent,
+#            perte totale de l'hôte (conteneurs et volumes de HomeOps et du connecteur ; la cible reste), restauration de la
+#            base puis du journal, puis clés, sessions, trace d'audit, initialisation toujours fermée, connexion, prise relue
+#            avec le mot de passe restauré, opération ancienne relue dans le journal restauré ; mode de récupération : rien
+#            d'envoyé ni de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi
+#            (journal d'origine reconnu, non recréé), cible jamais redémarrée ; RPO et RTO affichés (REC29).
 #   migration lab sain après restore, même SMOKE_PASSWORD (REC31) : schéma plus récent que les images (version précédente
 #            relancée après une migration) : readiness en échec, worker inactif, commande refusée, puis rétabli avec le
 #            schéma attendu ; migration en échec (dernière migration rejouée sur une base qui la porte déjà) : Web et
@@ -332,22 +333,33 @@ restore)
         --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" "$base/settings?notice=test-queued"
     archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
     check "sauvegarde chiffrée" "${archive:+créée}" créée
-    refused=$(compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive" 2>&1) || true
+    identity=(-v ./deploy/secrets/backup_identity:/identity:ro)
+    refused=$(compose run --rm "${identity[@]}" backup restore "$archive" 2>&1) || true
     check "restauration refusée, application connectée" "$(grep -o 'Web ou worker encore connecté' <<< "$refused")" "Web ou worker encore connecté"
-    # Perte de l'hôte HomeOps : worker tué figé (rien ne part), conteneurs et volumes supprimés. Le connecteur et la cible
-    # forment l'hôte piloté : journal et conteneur intacts, comme en réel.
+    refused=$(compose run --rm "${identity[@]}" backup restore-journal "$archive" 2>&1) || true
+    check "journal du connecteur : restauration refusée, journal présent" "$(grep -o 'Journal du connecteur présent' <<< "$refused")" \
+        "Journal du connecteur présent"
+    # Opération exécutée par le worker pendant smoke : son identifiant est celui de l'intervention.
+    executed=$(sql "SELECT id FROM intervention WHERE action = 'RESTART' AND state = 'SUCCEEDED' ORDER BY requested_at DESC LIMIT 1")
+    # Perte totale de l'hôte : worker tué figé (rien ne part), conteneurs et volumes de HomeOps et du connecteur supprimés ;
+    # seule la cible reste, qui ne doit jamais être relancée.
     started=$(date +%s)
     compose kill worker
-    compose rm -fsv web worker proxy db mail migrate
-    docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" > /dev/null
+    compose rm -fsv web worker proxy db mail migrate connector
+    docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" "${project}_connector-data" > /dev/null
     compose up -d --wait db
-    compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
+    compose run --rm "${identity[@]}" backup restore "$archive"
     restored_at=$(sql 'SELECT now()')
+    echo "RPO mesuré : $(sql "SELECT ceil(extract(epoch FROM to_timestamp($started) - max(observed_at))) FROM probe_result") s de résultats perdus" \
+        "(dernier résultat sauvegardé, puis perte) ; en réel, au plus l'intervalle des sauvegardes"
+    journal=$(compose run --rm "${identity[@]}" backup restore-journal "$archive")
+    check "journal du connecteur restauré depuis l'archive" "$(grep -o 'connector_journal=present' <<< "$journal")" connector_journal=present
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
     check "restauration tracée" "$(sql 'SELECT correlation_id FROM audit_event ORDER BY occurred_at DESC LIMIT 1')" "$archive"
     compose up -d --wait
     echo "Durée de restauration : $(( $(date +%s) - started )) s"
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
+    check "journal restauré : opération ancienne relue" "$(connector "/v1/operations/$executed" | field state)" SUCCEEDED
     health
     access
     # Mot de passe de la prise restauré avec les clés Data Protection : le worker relit la prise simulée.
@@ -361,7 +373,9 @@ restore)
     check "récupération : nouvelle commande refusée" "$(intervene Start "$(uuid)")" 503
     reconciled=$(printf 'Smoke\n' | operator end-recovery) || true
     echo "$reconciled" | sed 's/^/info   /'
+    # Journal recréé, la commande deviendrait UNKNOWN JOURNAL_RESET : le journal restauré garde sa date d'origine.
     check "rapprochement : commande restaurée close sans envoi" "$(sql "$pending")" "FAILED RESTORED_NOT_SENT"
+    echo "RTO : service rétabli et rapproché moins de $(( $(date +%s) - started )) s après la perte (attentes des contrôles comprises)"
     check "rapprochement : mode levé et tracé" \
         "$(sql "SELECT count(*) FROM instance_settings WHERE recovery_since IS NULL") $(sql "SELECT actor_id FROM audit_event WHERE action = 'recovery.end'")" "1 Smoke"
     # Courriels réactivés : le courriel restauré repasse par les règles de l'outbox (contexte revérifié, abandon à 15 min).

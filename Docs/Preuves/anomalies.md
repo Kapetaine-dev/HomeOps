@@ -208,6 +208,9 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-179 | Non publié | Revue | Défaut mineur (P3) | Preuves REC35 : état « atteint » hors légende (« partiel »), entrée du CHANGELOG sous « Correctifs », heure du courriel annoncée pour chaque essai mais relevée pour la coupure seule | `4d5c292` | #44 |
 | ANO-180 | Non publié | Exploitation (fin de la session REC35) | Défaut mineur (P3) | Guide §10 muet sur l'ordre de fin de session : contrôle « HomeOps lab » mis en pause avant l'arrêt du lab, un dernier signal du worker l'a réactivé, alerte reçue le 2026-12-11 à 23 h 53. Ordre écrit : arrêter le lab, mettre le contrôle en pause, éteindre Docker | `96e7182` | #45 |
 | ANO-181 | Non publié | Revue | Défaut mineur (P3) | Service suspendu depuis plus de 30 jours : son dernier résultat purgé, l'état passait de « Données périmées » à « En attente d'une observation » et ses sondes affichaient « première observation à venir ». État établi sans résultat jugé périmé ; « surveillance suspendue ». Tests rouges sans le correctif | `67e5260` | #45 |
+| ANO-182 | Non publié | CI (PR #45) | Défaut mineur (P3) | Test du connecteur `A_missing_operation_comes_with_the_creation_date_of_the_journal_kept_across_restarts` : connexion refusée par le connecteur de test tout juste démarré, une fois sous Linux, sur une PR qui ne touche pas au connecteur ; jamais vu auparavant en CI ni en local. Job relancé, test inchangé, cause non établie : à surveiller | — | ouverte |
+| ANO-183 | Non publié | Revue | Intégrité des données (P1) | Journal du connecteur archivé trop tôt : une intervention de la base sauvegardée, reçue par le connecteur après la copie (jusqu'à 3 min après sa demande), manquait au journal restauré et aurait été close « non reçue » alors qu'exécutée. Fiche ci-dessous | à venir | #46 |
+| ANO-184 | Non publié | Revue | Défaut mineur (P3) | REC29 : copie en échec avalée sans trace, sauvegarde muette sur un journal sans copie, test qui ne prouvait pas la copie avant l'appel à Docker, copie non écrite sur disque avant renommage ; guide : journal dit absent des archives, hôte neuf démarré en entier avant restauration ; preuves : RPO réduit à l'écart sauvegarde-perte, recette verte avant la CI | à venir | #46 |
 
 ## Fiches détaillées
 
@@ -495,3 +498,18 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Non-régression | Le même test, vert sur toutes les pages |
 | Livraison | PR #42 |
 | Statut | Corrigée sur la branche |
+
+### ANO-183
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-12, revue indépendante de la branche `l5/journal-connecteur` avant fusion, par lecture du code |
+| Environnement | Image de sauvegarde (PostgreSQL 17.11), connecteur et worker du lab |
+| Symptôme | Après une perte totale de l'hôte et la restauration de la base et du journal, `end-recovery` clôt `FAILED OPERATION_NOT_RECEIVED` (ou `RESTORED_NOT_SENT`) une intervention que le connecteur a exécutée ; l'utilisateur peut la relancer, d'où une seconde action |
+| Reproduction | Intervention en file ou envoyée au moment de `pg_dump` ; le connecteur la reçoit après la lecture de la copie (file jusqu'à 2 min, vérification du conteneur avant l'écriture du journal jusqu'à 25 s) ; perte de l'hôte ; restauration de cette archive |
+| Qualification | Intégrité des données (historique faux, double action possible) ; P1, fusion suspendue |
+| Cause | La copie était prise juste après `pg_dump`, alors qu'une intervention de l'instantané peut encore être reçue jusqu'à 3 min après sa demande ; le journal restauré gardant sa date de création, son absence y vaut « non reçue » |
+| Correctif | La sauvegarde attend, avant de prendre la copie, que la plus récente intervention ait plus de 3 min (`NotReceivedAfter`, ARB-R21) |
+| Non-régression | `deploy/lab-check.sh restore` en CI : commande en file depuis quelques secondes à la sauvegarde, attente affichée, puis commande close `RESTORED_NOT_SENT` d'après le journal restauré ; `ConnectorTests.The_journal_copy_knows_an_operation_before_docker_runs_it` : la copie connaît l'opération avant l'appel à Docker, vérifié en échec sans la copie à l'écriture |
+| Livraison | PR #46 |
+| Statut | Corrigée, à vérifier par la CI |
