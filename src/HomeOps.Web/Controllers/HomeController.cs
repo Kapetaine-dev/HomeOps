@@ -19,7 +19,6 @@ public sealed class HomeController(HomeOpsDbContext db, TimeProvider clock) : Co
     [BackgroundRefresh]
     public async Task<IActionResult> Summary(CancellationToken ct)
     {
-        Response.Headers.CacheControl = "no-store";
         return PartialView("_Summary", await DashboardPage.LoadAsync(db, clock.GetUtcNow(), ct));
     }
 }

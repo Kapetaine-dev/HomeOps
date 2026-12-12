@@ -34,6 +34,8 @@ public static class ServiceStatuses
             {
                 p.ServiceId, p.IntervalSeconds, p.TimeoutSeconds, s.HealthState, Outcome = (ProbeOutcome?)r.Outcome,
                 ObservedAt = (DateTimeOffset?)r.ObservedAt, Incident = db.Incidents.Active().Any(i => i.ProbeId == p.Id),
+                // Dernier résultat purgé (§13.3) : un état déjà établi est périmé, pas en attente d'une première observation.
+                Purged = s.LastAppliedResultId == null && s.HealthState != HealthState.Unknown,
             }).ToListAsync(ct);
         // Avertissement TLS (REQ-I09) : sondes TLS en épisode, avec la fin de validité du dernier certificat relevé.
         var certificates = await (
@@ -57,7 +59,7 @@ public static class ServiceStatuses
         ServiceStatus Status(Guid id)
         {
             var own = probes.Where(p => p.ServiceId == id)
-                .Select(p => (p.Outcome, p.ObservedAt, p.HealthState, p.Incident,
+                .Select(p => (p.Outcome, p.ObservedAt, p.HealthState, p.Incident, p.Purged,
                     Fresh: p.ObservedAt is { } at && !IsStale(at, p.IntervalSeconds, p.TimeoutSeconds, now)))
                 .ToList();
             var observedAt = own.Min(p => p.ObservedAt);
@@ -66,7 +68,7 @@ public static class ServiceStatuses
                     ? incidents.Count == 1 ? "Incident en cours" : $"{incidents.Count} incidents en cours"
                     : "Dernière panne confirmée, données périmées", observedAt);
             var reason = own.Count == 0 ? "Aucune sonde de disponibilité"
-                : own.Any(p => p.ObservedAt is null) ? "En attente d'une observation"
+                : own.Any(p => p.ObservedAt is null && !p.Purged) ? "En attente d'une observation"
                 : own.Any(p => !p.Fresh) ? "Données périmées"
                 : own.Any(p => p.HealthState == HealthState.Down) ? "Panne confirmée pendant la maintenance, sans incident"
                 : own.Any(p => p.Outcome == ProbeOutcome.Fail) ? "Échec à confirmer"

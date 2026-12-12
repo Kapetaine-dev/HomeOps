@@ -20,12 +20,85 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
     une seule adresse, sans en-tête d'identité Tailscale ;
   - smoke test de l'accès simulé, Funnel absent de la configuration ; image scannée par la CI ;
   - guide d'exploitation §8 : mise en place, recette depuis l'iPhone, fermeture, PC de la maison (#25).
+- Déploiement réel (L5.2, ARB-R54, spec §18.3 et §18.4) :
+  - second projet Compose, `homeops` (`deploy/real/compose.yaml`) : réseaux, volumes, secrets et paramètres propres
+    (`deploy/real/.env`, modèle versionné) ; `HomeOps:Environment=real`, ni relais de capture, ni prise simulée, ni outil
+    de contrôle ; redémarrage automatique ; proxy sur `https://homeops.localhost:9443`, boucle locale, nom distinct du
+    lab pour ses cookies ; accès distant par le nœud Tailscale `homeops` ; lancé depuis un arbre de travail dédié, figé
+    sur le commit de la version ;
+  - mêmes images que le lab, figées sous une version par `deploy/tag-release.ps1`, sans reconstruction, seulement celles
+    du lab démarré et essayé ; une version déjà attribuée est refusée (REQ-DEP01) ;
+  - `deploy/new-secrets.ps1 -Real` (ex-`new-lab-secrets.ps1`), clé de sauvegarde générée hors de l'hôte, secrets d'essai
+    refusés ; archives du lab toujours dans `deploy/backups` ; Caddyfile et publication Tailscale communs au lab et au
+    réel (`deploy/proxy/`) ;
+  - CI : réel vierge démarré à côté du lab et contrôlé (`deploy/real-check.sh`) ; Dependabot : une PR par image pour les
+    deux fichiers Compose ;
+  - guide d'exploitation §9 : mise en service sur le PC de la maison, courriels, sauvegarde quotidienne planifiée et
+    contrôlée, restauration, mise à jour et retour arrière par version (#31 ; revue : ANO-127 à ANO-135, ARB-R55).
+- Interface au design « HomeOps Organique » (L5, ARB-R56 à ARB-R58), sans changement de comportement (#32) :
+  - vue d'ensemble et kiosque : services en orbite autour du nom de l'instance jusqu'à 8 services, en grille au-delà
+    et sous 1200 px ; incidents actifs en colonne ; comptes Disponibles, Indisponibles, Inconnus ; anneaux et vague
+    décoratifs, immobiles quand les animations sont réduites ; motif et fraîcheur visibles dans les bulles, grille dès qu'un
+    service porte un mode ou un avertissement de certificat ;
+  - pouls des services : barres des 30 derniers contrôles réels des 24 h (temps de réponse en échelle logarithmique,
+    échec en rouge, non concluant en tiret) dans les cartes, la liste et la fiche, avec une légende chiffrée et, dans la
+    fiche, le tableau des valeurs ; sondes TLS exclues ;
+  - incidents : bandeau d'état et chronologie à pastilles ; énergie : pictogramme et période segmentée ; réglages :
+    carte Apparence (trois thèmes) et interrupteurs.
+- Jeu de charge (L5.3, REC33, ARB-R59) : `deploy/load-check.sh` monte un lab isolé (`homeops-load`) au profil de
+  2 vCPU, sème une base de 30 jours (60 sondes, 2,6 millions de résultats, incidents, courriels, audit, énergie), charge
+  la synthèse par deux administrateurs et un kiosque, puis mesure la durée côté serveur, le retard de lancement des
+  sondes, la mémoire et le processeur en charge et au repos, avec un verdict par objectif (REQ-PERF01, 02, 04) qui exige
+  aussi zéro erreur, des latences tenues et aucune sonde muette (ANO-141 à ANO-144) ; cible
+  à latence contrôlée `/delay/{ms}` du simulateur de prise.
+- Migration et retour arrière (L5.4, REC31, ARB-R60 et ARB-R61, ANO-145 à ANO-151) : `deploy/lab-check.sh migration`, joué par la CI après la
+  restauration. Schéma plus récent que les images (version précédente relancée après une migration) : `migrate` sans
+  effet, readiness en échec, heartbeat et interventions suspendus, commande refusée, puis readiness et interventions
+  rétablies avec le schéma attendu. Migration en échec : Web et worker non relancés, schéma intact, puis version
+  précédente relancée ; historique remis si un contrôle échoue. Guide
+  d'exploitation §6 : retour arrière selon le cas, base intacte ou restauration requise (REQ-DEP04).
+- Campagne de sécurité (REC28, REC30, ARB-R64, ARB-R65, #42) : `SecurityTests` éprouve toutes les routes et tous les formulaires ; le smoke test
+  cherche les secrets dans les journaux, la configuration et les images ; grille et synthèse OWASP dans
+  `Docs/Preuves/securite.md`.
+- Écoconception (REC34, ARB-R66, ARB-R67, #43) : `deploy/eco-check.mjs`, joué par la CI, mesure dans un vrai navigateur le
+  poids des pages à froid, les actualisations, onglet masqué compris, et le premier affichage sur mobile ; le jeu de charge mesure le
+  stockage et la collecte ; textes compressés par le proxy. Résultats dans `Docs/Preuves/ecoconception.md`.
+- Observateur extérieur (REC35, ARB-R68, #44) : le worker signale HomeOps vivant à Healthchecks.io toutes les 60 s, si la
+  readiness du Web répond ; adresse dans le secret `heartbeat_url`, vide sans observateur ; alerte par courriel après 3 min
+  sans signal. Essayé : arrêt du Web, du worker, coupure d'alimentation. Guide d'exploitation, §10 ; réel déjà installé :
+  `new-secrets.ps1 -Real` avant la mise à jour, qui crée ce secret vide.
+- REC27 prouvée (#45) : un incident ancien garde son résumé, sa chronologie et ses notes une fois ses résultats purgés,
+  en base et sur sa fiche ; purge des résultats mesurée par lots de 1000.
+- Journal du connecteur dans la sauvegarde (REC29, REQ-B04, ARB-R70, #46) : copie cohérente tenue par le connecteur,
+  ajoutée à l'archive après la base, une fois passé le délai de réception d'une intervention récente (ANO-183),
+  sauvegarde refusée si le journal existe sans copie (`connector_journal` au manifeste) ; `restore-journal <archive>` la repose sur un hôte
+  piloté perdu, refusée si un journal existe. `deploy/lab-check.sh restore` simule la perte totale de l'hôte et affiche
+  RPO et RTO. Le service `backup` monte le volume `connector-data`.
+
+- Diagnostic et manuels (REC36, REQ-OPS03) : chaque ligne du Web écrite pendant une requête porte sa référence
+  (`RequestId`, portées de la console) ; guide d'exploitation §7 : de la référence aux journaux, à l'audit et à
+  l'intervention ; guide utilisateur (`Docs/Guide-utilisateur.md`) : installation, services, états, maintenance,
+  commandes, énergie, récupération du compte, signalement ; essai sur clone vierge, défauts corrigés (ANO-185) ;
+  revue (ANO-187) ; téléchargement fait sans accord pendant l'essai, signalé (ANO-186).
 
 **Correctifs**
+- Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
+  silencieux onglet masqué (ANO-167). Profil : « aucune autre depuis 90 jours » au lieu d'un tiret (ANO-173).
 - App installée : un formulaire envoyé hors réseau ramène, par une lecture, à la page qui le portait, hors ligne puis
   rechargée seule au retour du réseau ; jamais rejoué. Il laissait l'app sur la page d'erreur du navigateur, sans bouton
   (ANO-124, ARB-R53, trouvé à la recette sur l'iPhone). Une adresse réservée aux formulaires, lue, mène à l'accueil au lieu
   d'une page vide (ANO-125). `Referrer-Policy` : `same-origin` (#25).
+- Retouches du design Organique après les essais de l'utilisateur : vignettes Disponibles, Indisponibles et Inconnus
+  centrées sous le cœur de l'orbite, et non plus sous la carte Énergie (ANO-152) ; filtres des incidents sur une colonne
+  sur téléphone, le champ « Au » débordait (ANO-153) ; champs de date à la taille d'une date, valeur calée à gauche
+  (ANO-154).
+- Sécurité (ANO-155 à ANO-159, ANO-161 à ANO-163, #42) : caractère nul refusé (400) ; échecs et verrouillage au changement de mot de passe audités ;
+  requêtes limitées à 64 Kio ; erreurs en Problem Details sous `/api`, référence seule ailleurs, 503 si la base ne répond
+  pas ; aucune page conservée par le navigateur.
+- Guide d'exploitation §10 : en fin de session, arrêter le lab avant de mettre son contrôle en pause, sinon un dernier
+  signal le réactive et il alerte (ANO-180, #45).
+- Service suspendu depuis plus de 30 jours : état « Données périmées » et sondes « surveillance suspendue », au lieu
+  d'« En attente d'une observation » et « première observation à venir », une fois son dernier résultat purgé (ANO-181, #45).
 
 ## [0.4.0] — 2026-12-07 — Lot L4 « Énergie et interfaces »
 

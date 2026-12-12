@@ -84,7 +84,7 @@ public static class Pm1Simulator
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
-            if (!lab)
+            if (!lab && !context.Request.Path.StartsWithSegments("/delay"))
                 device.Requests.Enqueue(new(context.Request.Method, context.Request.Path + context.Request.QueryString,
                     context.Request.Headers.Authorization.ToString().Split(' ')[0] is { Length: > 0 } scheme ? scheme : null));
             await next();
@@ -106,6 +106,12 @@ public static class Pm1Simulator
                 ["errors"] = device.Mode == Pm1Mode.CounterError ? new JsonArray("overtemp") : null,
             },
         }));
+        // Cible à latence contrôlée du jeu de charge (REC33, load-check.sh) : 200 après le délai demandé, hors du journal de la prise.
+        app.MapGet("/delay/{ms:int:range(0,10000)}", async (int ms, CancellationToken ct) =>
+        {
+            await Task.Delay(ms, ct);
+            return Results.Ok();
+        });
         // Pilotage des scénarios (lab-check.sh) : état lu ou remplacé en JSON, requêtes reçues par la prise.
         app.MapGet("/lab/requests", () => device.Requests.ToArray());
         app.MapPut("/lab/state", (StateUpdate update) =>

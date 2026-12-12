@@ -9,14 +9,21 @@
 #            de prise réelle) : mode simulé affiché, mot de passe refusé puis prise testée hors historique et enregistrée,
 #            référence puis delta du compteur, JSON incomplet écarté, lecture seule en Digest (aucune commande) ; kiosque
 #            activé par son secret : synthèse réduite avec l'énergie simulée, sans adresse, administration fermée (REC04) ;
+#            corps de plus de 64 Kio refusé ; aucun secret du déploiement dans les journaux, la configuration des conteneurs ni
+#            les images (REC28) ;
 #            accès distant simulé, conteneur tailscale arrêté : Funnel absent, santé fermée, écoute réservée au réseau
 #            vpn, adresse et protocole du client crus du seul conteneur tailscale, dernière adresse seule (REC25).
 #   restore  lab initialisé par smoke avec le même SMOKE_PASSWORD : commande et courriel en attente (worker figé puis tué),
-#            sauvegarde, restauration refusée application connectée, perte des conteneurs et volumes de HomeOps (l'hôte
-#            piloté, connecteur et cible, reste intact), restauration, puis clés, sessions, trace d'audit, initialisation
-#            toujours fermée, connexion, prise relue avec le mot de passe restauré ; mode de récupération : rien d'envoyé ni
-#            de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi, cible
-#            jamais redémarrée (REC29, en partie).
+#            sauvegarde avec le journal du connecteur, restaurations refusées application connectée et journal présent,
+#            perte totale de l'hôte (conteneurs et volumes de HomeOps et du connecteur ; la cible reste), restauration de la
+#            base puis du journal, puis clés, sessions, trace d'audit, initialisation toujours fermée, connexion, prise relue
+#            avec le mot de passe restauré, opération ancienne relue dans le journal restauré ; mode de récupération : rien
+#            d'envoyé ni de nouvelle commande, puis rapprochement et levée par la procédure locale, commande close sans envoi
+#            (journal d'origine reconnu, non recréé), cible jamais redémarrée ; RPO et RTO affichés (REC29).
+#   migration lab sain après restore, même SMOKE_PASSWORD (REC31) : schéma plus récent que les images (version précédente
+#            relancée après une migration) : readiness en échec, worker inactif, commande refusée, puis rétabli avec le
+#            schéma attendu ; migration en échec (dernière migration rejouée sur une base qui la porte déjà) : Web et
+#            worker non relancés, base intacte, puis version précédente relancée ; historique remis si un contrôle échoue.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé sans l'adresse du réseau local (guide, §2)
@@ -25,9 +32,10 @@ unset HOMEOPS_LAB_ADDRESS # contrôles par la boucle locale : proxy recréé san
 compose() { MSYS_NO_PATHCONV=1 docker compose -f deploy/compose.lab.yaml --profile app "$@"; }
 base=https://localhost:8443
 project=${COMPOSE_PROJECT_NAME:-homeops-lab} # un autre nom isole un essai local du lab habituel
+[ "$project" != homeops ] || { echo "projet homeops réservé au réel (guide, §9)" >&2; exit 1; }
 password=${SMOKE_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}
-jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp)
-trap 'rm -f "$jar" "$kiosk_jar" "$ca"' EXIT
+jar=$(mktemp) kiosk_jar=$(mktemp) ca=$(mktemp) values=$(mktemp) dump=$(mktemp) box=
+trap 'rm -f "$jar" "$kiosk_jar" "$ca" "$values" "$dump"; [ -z "$box" ] || docker rm "$box" > /dev/null' EXIT
 
 check() {
     if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "ÉCHEC  $1 : attendu $3, obtenu $2"; exit 1; fi
@@ -104,7 +112,7 @@ remote() {
     }
     hsts() { vpn "$1" -s -m 10 -o /dev/null -D - -H "Host: $host" -H 'X-Forwarded-Proto: https' http://proxy:8080/auth/login |
         grep -ci '^strict-transport-security' || true; }
-    check "accès distant : Funnel absent de la configuration" "$(grep -c AllowFunnel deploy/lab/tailscale-serve.json || true)" 0
+    check "accès distant : Funnel absent de la configuration" "$(grep -c AllowFunnel deploy/proxy/tailscale-serve.json || true)" 0
     check "accès distant : santé fermée" "$(vpn vpn-check -s -m 10 -o /dev/null -w '%{http_code}' http://proxy:8080/health/ready)" 404
     check "accès distant : écoute fermée aux autres réseaux"         "$(compose exec -T target curl -s -m 5 -o /dev/null -w '%{http_code}' http://proxy:8080/ || echo " $?")" "000 7"
     check "accès distant : adresse du client crue du conteneur tailscale" "$(logins vpn-check '100.64.1.%d')" libre
@@ -112,6 +120,37 @@ remote() {
     check "accès distant : seule l'adresse ajoutée par le conteneur tailscale compte" "$(logins vpn-check '100.64.4.%d, 100.64.4.1')" limité
     check "accès distant : adresse forgée ignorée hors du conteneur tailscale" "$(logins vpn-intruder '100.64.3.%d')" limité
     check "accès distant : protocole cru du seul conteneur tailscale" "$(hsts vpn-check) $(hsts vpn-intruder)" "1 0"
+}
+# Secrets du déploiement et mots de passe du contrôle recherchés partout où ils n'ont rien à faire (REQ-SEC03), sans jamais
+# être affichés : lignes trouvées comptées seulement. Le témoin prouve que la recherche les trouve ; une source vide ou
+# illisible arrête le contrôle. Écartées, les lignes de moins de 16 caractères : fins de clés PEM.
+leaks() {
+    local image files images ids
+    # ts_authkey n'existe qu'avec l'accès distant, heartbeat_url n'est rempli qu'avec un observateur.
+    mapfile -t files < <(find deploy/secrets -type f -size +0 \( -name '*_password' -o -name '*_secret' -o -name '*_key' \
+        -o -name ts_authkey -o -name backup_identity -o -name heartbeat_url \))
+    { grep -hv -e '^-----' "${files[@]}"; printf '%s\n' "$password" "$plug_password"; } \
+        | tr -d '\r' | awk 'length >= 16' > "$values"
+    search() { grep -aFcf "$values" || true; }
+    absent() { # libellé, puis commande dont la sortie ne doit porter aucun secret
+        "${@:2}" > "$dump"
+        [ -s "$dump" ] || { echo "ÉCHEC  $1 : rien à contrôler"; exit 1; }
+        check "$1" "$(search < "$dump")" 0
+    }
+    check "secrets : témoin trouvé dans le fichier monté" "$(compose exec -T db cat /run/secrets/db_admin_password | search)" 1
+    absent "secrets : absents des journaux" compose logs --no-color
+    mapfile -t ids < <(compose ps -aq)
+    absent "secrets : absents de la configuration des conteneurs" docker inspect "${ids[@]}"
+    mapfile -t images < <(compose --profile ops config --images | tr -d '\r' | grep '^homeops-' | sort -u)
+    check "secrets : images de HomeOps" "${images[*]}" \
+        "homeops-backup:lab homeops-connector:lab homeops-pm1-sim:lab homeops-web:lab homeops-worker:lab"
+    for image in "${images[@]}"; do
+        box=$(docker create "$image")
+        absent "secrets : absents de l'image $image" docker export "$box"
+        absent "secrets : absents de l'historique de $image" docker history --no-trunc "$image"
+        docker rm "$box" > /dev/null
+        box=
+    done
 }
 access() {
     check "initialisation fermée" "$(status "$base/setup")" 404
@@ -272,6 +311,11 @@ smoke)
 $(grep -cE 'localhost|href="/(services|energy|settings)' <<< "$fragment" || true)" "Données simulées 0"
     check "kiosque : administration fermée" "$(kiosk -o /dev/null -w '%{redirect_url}' "$base/summary")" \
         "$base/auth/login?returnUrl=%2Fsummary"
+    # Corps lu sur stdin : trop long pour une ligne de commande Windows.
+    theme() { { printf 'padding='; head -c "$1" /dev/zero | tr '\0' a; } | status --data-binary @- --data-urlencode "theme=Dark" \
+        --data-urlencode "__RequestVerificationToken=$(token /settings < /dev/null)" "$base/settings/theme"; }
+    check "formulaire accepté, puis refusé au-delà de 64 Kio" "$(theme 1000) $(theme 70000)" "302 400"
+    leaks
     ;;
 restore)
     : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
@@ -289,22 +333,33 @@ restore)
         --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" "$base/settings?notice=test-queued"
     archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
     check "sauvegarde chiffrée" "${archive:+créée}" créée
-    refused=$(compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive" 2>&1) || true
+    identity=(-v ./deploy/secrets/backup_identity:/identity:ro)
+    refused=$(compose run --rm "${identity[@]}" backup restore "$archive" 2>&1) || true
     check "restauration refusée, application connectée" "$(grep -o 'Web ou worker encore connecté' <<< "$refused")" "Web ou worker encore connecté"
-    # Perte de l'hôte HomeOps : worker tué figé (rien ne part), conteneurs et volumes supprimés. Le connecteur et la cible
-    # forment l'hôte piloté : journal et conteneur intacts, comme en réel.
+    refused=$(compose run --rm "${identity[@]}" backup restore-journal "$archive" 2>&1) || true
+    check "journal du connecteur : restauration refusée, journal présent" "$(grep -o 'Journal du connecteur présent' <<< "$refused")" \
+        "Journal du connecteur présent"
+    # Opération exécutée par le worker pendant smoke : son identifiant est celui de l'intervention.
+    executed=$(sql "SELECT id FROM intervention WHERE action = 'RESTART' AND state = 'SUCCEEDED' ORDER BY requested_at DESC LIMIT 1")
+    # Perte totale de l'hôte : worker tué figé (rien ne part), conteneurs et volumes de HomeOps et du connecteur supprimés ;
+    # seule la cible reste, qui ne doit jamais être relancée.
     started=$(date +%s)
     compose kill worker
-    compose rm -fsv web worker proxy db mail migrate
-    docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" > /dev/null
+    compose rm -fsv web worker proxy db mail migrate connector
+    docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" "${project}_connector-data" > /dev/null
     compose up -d --wait db
-    compose run --rm -v ./deploy/secrets/backup_identity:/identity:ro backup restore "$archive"
+    compose run --rm "${identity[@]}" backup restore "$archive"
     restored_at=$(sql 'SELECT now()')
+    echo "RPO mesuré : $(sql "SELECT ceil(extract(epoch FROM to_timestamp($started) - max(observed_at))) FROM probe_result") s de résultats perdus" \
+        "(dernier résultat sauvegardé, puis perte) ; en réel, au plus l'intervalle des sauvegardes"
+    journal=$(compose run --rm "${identity[@]}" backup restore-journal "$archive")
+    check "journal du connecteur restauré depuis l'archive" "$(grep -o 'connector_journal=present' <<< "$journal")" connector_journal=present
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
     check "restauration tracée" "$(sql 'SELECT correlation_id FROM audit_event ORDER BY occurred_at DESC LIMIT 1')" "$archive"
     compose up -d --wait
     echo "Durée de restauration : $(( $(date +%s) - started )) s"
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
+    check "journal restauré : opération ancienne relue" "$(connector "/v1/operations/$executed" | field state)" SUCCEEDED
     health
     access
     # Mot de passe de la prise restauré avec les clés Data Protection : le worker relit la prise simulée.
@@ -318,7 +373,9 @@ restore)
     check "récupération : nouvelle commande refusée" "$(intervene Start "$(uuid)")" 503
     reconciled=$(printf 'Smoke\n' | operator end-recovery) || true
     echo "$reconciled" | sed 's/^/info   /'
+    # Journal recréé, la commande deviendrait UNKNOWN JOURNAL_RESET : le journal restauré garde sa date d'origine.
     check "rapprochement : commande restaurée close sans envoi" "$(sql "$pending")" "FAILED RESTORED_NOT_SENT"
+    echo "RTO : service rétabli et rapproché moins de $(( $(date +%s) - started )) s après la perte (attentes des contrôles comprises)"
     check "rapprochement : mode levé et tracé" \
         "$(sql "SELECT count(*) FROM instance_settings WHERE recovery_since IS NULL") $(sql "SELECT actor_id FROM audit_event WHERE action = 'recovery.end'")" "1 Smoke"
     # Courriels réactivés : le courriel restauré repasse par les règles de l'outbox (contexte revérifié, abandon à 15 min).
@@ -326,8 +383,60 @@ restore)
     check "levée : courriel restauré revérifié puis envoyé" "$(mails)" 1
     check "rapprochement : cible jamais redémarrée" "$(started "$target")" "$target_started"
     ;;
+migration)
+    : "${SMOKE_PASSWORD:?à exporter, le même que pour smoke}"
+    history='migrations."__EFMigrationsHistory"'
+    future=99991231235959_Future
+    last=$(sql "SELECT max(migration_id) FROM $history WHERE migration_id <> '$future'")
+    product=$(sql "SELECT product_version FROM $history WHERE migration_id = '$last'")
+    # Contrôle en échec : historique remis tel qu'avant et pile relancée, le lab reste utilisable.
+    repair() {
+        sql "DELETE FROM $history WHERE migration_id = '$future';
+            INSERT INTO $history VALUES ('$last', '$product') ON CONFLICT DO NOTHING" > /dev/null
+        compose up -d --wait > /dev/null 2>&1
+    }
+    trap 'rc=$?; rm -f "$jar" "$kiosk_jar" "$ca"; [ $rc = 0 ] || repair' EXIT
+    service=$(sql 'SELECT id FROM service LIMIT 1')
+    access
+    # Retour à la version précédente après une migration (REQ-DEP02, REQ-DEP04) : migrate ne connaît pas la migration plus
+    # récente et n'y touche pas, le Web et le worker relancés la refusent.
+    sql "INSERT INTO $history VALUES ('$future', '$product')" > /dev/null
+    compose up -d --wait --force-recreate migrate web worker
+    check "schéma plus récent : migrate sans effet" "$(sql "SELECT count(*) FROM $history WHERE migration_id > '$last'")" 1
+    check "schéma plus récent : readiness en échec" "$(ready)" 503
+    check "schéma plus récent : cause journalisée par le Web" "$(compose logs web | grep -c 'Schéma de base incompatible avec cette version.' | sed 's/^[1-9][0-9]*$/oui/')" oui
+    worker_refuses() { logs=$(compose logs worker); grep -q 'aucun traitement (REQ-DEP02)' <<< "$logs" &&
+        grep -q 'Interventions : schéma de base incompatible' <<< "$logs" && echo oui; }
+    for _ in $(seq 30); do [ "$(worker_refuses)" = oui ] && break; sleep 1; done
+    check "schéma plus récent : heartbeat et interventions suspendus" "$(worker_refuses) $(sql 'SELECT status FROM worker_heartbeat')" "oui STOPPING"
+    check "schéma plus récent : commande refusée" "$(intervene Start "$(uuid)")" 503
+    check "schéma plus récent : aucune commande en file" "$(sql "SELECT count(*) FROM intervention WHERE state = 'QUEUED'")" 0
+    # Schéma de nouveau attendu (en réel : restauration de la sauvegarde d'avant la mise à jour, guide §6 et §9).
+    sql "DELETE FROM $history WHERE migration_id = '$future'" > /dev/null
+    for _ in $(seq 60); do [ "$(ready)" = 200 ] && compose logs worker | grep -q 'Interventions rétabli' && break; sleep 1; done
+    check "schéma attendu : readiness et interventions rétablies" \
+        "$(ready) $(compose logs worker | grep -q 'Interventions rétabli' && echo oui)" "200 oui"
+
+    # Migration en échec (REQ-DEP04), comme une mise à jour : la dernière migration, rejouée, échoue sur la table qu'elle
+    # crée (42P07) après avoir supprimé une contrainte ; les migrations en attente tiennent dans une seule transaction
+    # (EF Core 9 et plus), la suppression est annulée. La preuve suppose qu'une instruction réussisse avant l'échec.
+    dump() { compose exec -T db pg_dump -U postgres -s --restrict-key=homeops homeops | md5sum; }
+    schema=$(dump)
+    sql "DELETE FROM $history WHERE migration_id = '$last'" > /dev/null
+    compose up -d --force-recreate migrate web worker > /dev/null 2>&1 || true
+    check "migration en échec : migrate en erreur sur la table déjà présente" "$(docker inspect -f '{{.State.ExitCode}}' \
+        "$(compose ps -aq migrate)") $(compose logs migrate | grep -c '42P07: relation .* already exists' | sed 's/^[1-9][0-9]*$/oui/')" "1 oui"
+    check "migration en échec : Web et worker non relancés" "$(compose ps -q --status running web worker | wc -l | tr -d ' ')" 0
+    check "migration en échec : schéma intact" "$(dump)" "$schema"
+    check "migration en échec : migration non inscrite" "$(sql "SELECT count(*) FROM $history WHERE migration_id = '$last'")" 0
+    # Retour à l'état d'avant (en réel : la version précédente, sur la base restée intacte).
+    sql "INSERT INTO $history VALUES ('$last', '$product')" > /dev/null
+    compose up -d --wait
+    health
+    access
+    ;;
 *)
-    echo "usage : deploy/lab-check.sh smoke | restore" >&2
+    echo "usage : deploy/lab-check.sh smoke | restore | migration" >&2
     exit 2
     ;;
 esac

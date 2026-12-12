@@ -50,8 +50,8 @@
     </dl>
     <form method="post" action="/settings/energy" asp-antiforgery="true">
         <input type="hidden" name="Energy.Revision" value="@form.Revision">
-        <label class="check">
-            <input type="checkbox" name="Energy.Enabled" value="true" checked="@form.Enabled">
+        <label class="check switch">
+            <input type="checkbox" role="switch" name="Energy.Enabled" value="true" checked="@form.Enabled">
             <span>Activer le suivi énergétique</span>
         </label>
         <partial name="_Field" model='new Field("Energy.Address", "Adresse de la prise", Value: form.Address, MaxLength: 253, Required: false, Help: "Nom ou adresse IP sur le réseau local, sans http:// ni port.")' />

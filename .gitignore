@@ -20,8 +20,10 @@ obj/
 .vs/
 TestResults/
 
-# Secrets locaux du lab (jamais versionnés)
+# Secrets et paramètres locaux du lab et du réel (jamais versionnés)
 deploy/secrets/
+deploy/real/secrets/
+deploy/real/.env
 
 # Réglages locaux de l'assistant
 .claude/

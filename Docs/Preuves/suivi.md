@@ -39,6 +39,18 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | Lab ouvert au réseau local, pour les essais sur vrais appareils | 2026-12-08 | 2026-12-08 | PR #24 | REC25, REC32 (moyens) |
 | L5 Exploitation | 2026-12-08 | — | en cours · version 1.0.0 prévue | REC25–REC36 |
 | L5.1 Accès distant par Tailscale | 2026-12-08 | 2026-12-08 | PR #25 | REC25 (en partie) |
+| L5.2 Déploiement réel | 2026-12-10 | 2026-12-10 | PR #31 | REC31, REC36 (en partie) |
+| L5 Design Organique | 2026-12-10 | 2026-12-10 | PR #32 | REC25, REC32 (en partie) |
+| L5.3 Jeu de charge et base de 30 jours | 2026-12-10 | 2026-12-10 | PR #37 | REC33 |
+| L5.4 Migration et retour arrière | 2026-12-10 | 2026-12-10 | PR #38 | REC31 |
+| L5 Retouches visuelles | 2026-12-10 | 2026-12-10 | PR #39 | REC25, REC32 (en partie) |
+| L5 Champs de date | 2026-12-10 | 2026-12-10 | PR #40 | REC25 (en partie) |
+| L5 Sécurité | 2026-12-11 | 2026-12-11 | PR #42 | REC28, REC30 |
+| L5 Écoconception | 2026-12-11 | 2026-12-11 | PR #43 | REC34 (en partie), REC33 |
+| L5 Observateur extérieur | 2026-12-11 | 2026-12-11 | PR #44 | REC35 |
+| L5 Rétention d'un incident ancien | 2026-12-12 | 2026-12-12 | PR #45 | REC27 |
+| L5 Journal du connecteur dans la sauvegarde | 2026-12-12 | 2026-12-12 | PR #46 | REC29 |
+| L5 Diagnostic et manuels | 2026-12-12 | — | PR #47, en cours | REC36 |
 
 ## Indicateurs
 

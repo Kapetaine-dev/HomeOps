@@ -140,6 +140,9 @@ public sealed class KioskTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         Assert.Contains("Collecte interrompue : les états affichés peuvent être périmés.", page);
         Assert.Contains("data-refresh=\"/kiosk/summary\"", html);
         Assert.DoesNotContain("<html", html);
+        Assert.Contains("<div class=\"overview-main is-orbit\">", html);
+        Assert.Contains("<div class=\"bubble-in\"><span class=\"tile", html);
+        Assert.Contains("<svg class=\"pulse\"", html);
         Assert.All(new[] { fragment, api }, r => Assert.Equal("no-store", r.Headers.CacheControl?.ToString()));
         foreach (var hidden in new[] { "forge-interne", "Description-interne", "Note-de-depannage", "Sonde-interne", "192.0.2.60", container,
                      "192.0.2.50", EnergyViewTests.Plug, serviceId.ToString(), source.ToString() })
@@ -151,7 +154,7 @@ public sealed class KioskTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         // La synthèse administrateur, elle, montre la sonde en incident et mène aux fiches : les absences ci-dessus sont des filtrages.
         var adminSummary = await (await admin.GetAsync("/summary", Ct)).TextAsync();
         Assert.Contains("Sonde-interne", adminSummary);
-        Assert.Contains($"href=\"/services/{serviceId}\"", adminSummary);
+        Assert.Contains($"<a class=\"bubble-in\" href=\"/services/{serviceId}\">", adminSummary);
         Assert.DoesNotContain("href=\"/services", html);
         Assert.DoesNotContain("href=\"/energy", html);
         Assert.DoesNotContain("href=\"/settings", html);

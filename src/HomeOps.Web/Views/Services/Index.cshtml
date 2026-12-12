@@ -30,11 +30,13 @@
                 @foreach (var service in Model.Services)
                 {
                     var (initials, tint) = Ui.Tile(service.Name);
-                    <li>
-                        <a class="row" href="/services/@service.Id@query" aria-current="@(service.Id == selected?.Id ? "page" : null)">
+                    var rowStatus = Model.Statuses[service.Id];
+                    <li class="@Ui.StateCss(rowStatus, service.Mode)">
+                        <a class="row row-svc" href="/services/@service.Id@query" aria-current="@(service.Id == selected?.Id ? "page" : null)">
                             <span class="tile tint-@tint" aria-hidden="true">@initials</span>
                             <span class="row-name">@service.Name</span>
-                            <partial name="_Availability" model="(Model.Statuses[service.Id], service.Mode)" />
+                            @Ui.Beats(Model.Beats.GetValueOrDefault(service.Id, []), 10)
+                            <partial name="_Availability" model="(rowStatus, service.Mode)" />
                         </a>
                     </li>
                 }
@@ -77,10 +79,37 @@
             }
             @if (Model.Tab == "overview")
             {
-                <p class="status-box">
-                    <strong>@Ui.AvailabilityLabel(status.Availability) : @status.Reason.</strong>
-                    @(status.ObservedAt is { } observedAt ? $"Observation la plus ancienne : {observedAt.Local(Model.Zone)} ({Ui.Ago(observedAt, Model.Now)})." : "Aucune observation pour l'instant.")
-                </p>
+                var beats = Model.Beats.GetValueOrDefault(selected.Id, []);
+                <div class="status-box @Ui.StateCss(status, selected.Mode)">
+                    <p>
+                        <strong>@Ui.AvailabilityLabel(status.Availability) : @status.Reason.</strong>
+                        @(status.ObservedAt is { } observedAt ? $"Observation la plus ancienne : {observedAt.Local(Model.Zone)} ({Ui.Ago(observedAt, Model.Now)})." : "Aucune observation pour l'instant.")
+                    </p>
+                    <figure class="beats">
+                        <figcaption>Temps de réponse des derniers contrôles <strong class="mono">@(beats.Count > 0 ? $"dernier : {beats[^1].DurationMs} ms" : "—")</strong></figcaption>
+                        @Ui.Beats(beats, HomeOps.Data.Monitoring.Pulses.Count)
+                        <p class="help">@Ui.BeatsSummary(beats)</p>
+                        @if (beats.Count > 0)
+                        {
+                            <details class="values">
+                                <summary>Valeurs du graphique</summary>
+                                <table>
+                                    <thead><tr><th scope="col">Heure</th><th scope="col">Durée</th><th scope="col">Issue</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var beat in beats.Reverse())
+                                        {
+                                            <tr>
+                                                <th scope="row"><time datetime="@beat.ObservedAt.ToString("O")">@beat.ObservedAt.Local(Model.Zone, "dd/MM HH:mm:ss")</time></th>
+                                                <td>@beat.DurationMs ms</td>
+                                                <td>@Ui.BeatOutcome(beat.Outcome)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </details>
+                        }
+                    </figure>
+                </div>
                 <partial name="_Mode" model="Model" />
                 <partial name="_Docker" model="Model" />
                 <dl class="facts">
@@ -117,7 +146,7 @@
                                     @if (last is null)
                                     {
                                         <span class="badge badge-unknown">Aucun résultat</span>
-                                        <span>première observation à venir</span>
+                                        <span>@(selected.Mode == HomeOps.Data.ServiceMode.Suspended ? "surveillance suspendue" : "première observation à venir")</span>
                                     }
                                     else
                                     {

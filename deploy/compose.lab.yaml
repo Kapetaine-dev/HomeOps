@@ -17,6 +17,8 @@ x-back-subnet: &back-subnet 172.30.88.0/24
 x-control-subnet: &control-subnet 172.30.91.0/24
 # Réseau de l'accès distant : conteneur tailscale et proxy seulement (guide, §8).
 x-vpn-subnet: &vpn-subnet 172.30.92.0/24
+x-vpn-proxy: &vpn-proxy 172.30.92.10
+x-vpn-tailscale: &vpn-tailscale 172.30.92.20
 
 # Politique réseau des sondes (DEC12, spec §15.1), commune au Web (validation) et au worker (connexion) : le réseau
 # « cibles » du lab, port 443 et port 80 de la prise (spec §11.2) ; les réseaux de HomeOps restent refusés même si une
@@ -58,7 +60,7 @@ x-app-database: &app-database
 services:
   db:
     labels: { homeops.component: db }
-    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     environment:
       POSTGRES_DB: homeops
       POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
@@ -119,15 +121,17 @@ services:
       HomeOps__Connector__ClientCertificate: /run/secrets/worker_cert
       HomeOps__Connector__ClientKey: /run/secrets/worker_key
       HomeOps__Connector__ServerCertificate: /run/secrets/connector_cert
-    secrets: [db_app_password, worker_cert, worker_key, connector_cert]
+      HomeOps__Heartbeat__UrlFile: /run/secrets/heartbeat_url
+    secrets: [db_app_password, worker_cert, worker_key, connector_cert, heartbeat_url]
     volumes:
       - web-keys:/var/lib/homeops/keys:ro
     networks: [back, targets, control]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Sauvegarde chiffrée et restauration (spec §19.2), lancées à la demande : run --rm backup backup | restore <archive>.
-  # Les archives vont dans HOMEOPS_BACKUP_DIR, à monter hors de l'hôte en réel.
+  # Sauvegarde chiffrée et restauration (spec §19.2), lancées à la demande : run --rm backup backup | restore <archive>
+  # | restore-journal <archive>.
+  # Archives dans deploy/backups, propres au lab : la rotation n'y touche jamais celles du réel.
   backup:
     image: homeops-backup:lab
     build: { context: .., target: backup }
@@ -139,7 +143,8 @@ services:
     secrets: [db_migrator_password, backup_recipient]
     volumes:
       - web-keys:/data/keys
-      - ${HOMEOPS_BACKUP_DIR:-./backups}:/backups
+      - connector-data:/data/connector
+      - ./backups:/backups
     networks: [back]
     depends_on:
       db: { condition: service_healthy }
@@ -152,15 +157,17 @@ services:
     profiles: [app]
     environment:
       HOMEOPS_LAB_ADDRESS: ${HOMEOPS_LAB_ADDRESS:-127.0.0.1}
+      HOMEOPS_VPN_PROXY: *vpn-proxy
+      HOMEOPS_VPN_TAILSCALE: *vpn-tailscale
     volumes:
-      - ./lab/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - proxy-data:/data
     ports:
       - "${HOMEOPS_LAB_ADDRESS:-127.0.0.1}:8443:443"
     networks:
       front: {}
       targets: { ipv4_address: 172.30.90.10 } # cible du smoke test : TCP 443
-      vpn: { ipv4_address: 172.30.92.10 } # écoute HTTP 8080 du conteneur tailscale
+      vpn: { ipv4_address: *vpn-proxy } # écoute HTTP 8080 du conteneur tailscale
     depends_on:
       web: { condition: service_healthy }
 
@@ -183,14 +190,14 @@ services:
       TS_TAILSCALED_EXTRA_ARGS: --no-logs-no-support
     secrets: [ts_authkey]
     volumes:
-      - ./lab/tailscale-serve.json:/config/serve.json:ro
+      - ./proxy/tailscale-serve.json:/config/serve.json:ro
       - tailscale-data:/var/lib/tailscale
     read_only: true
     tmpfs: [/tmp, /var/run/tailscale] # socket, et son lien pour la commande tailscale
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks:
-      vpn: { ipv4_address: 172.30.92.20 } # seule adresse crue par le proxy
+      vpn: { ipv4_address: *vpn-tailscale } # seule adresse crue par le proxy
     depends_on:
       proxy: { condition: service_started }
 
@@ -199,7 +206,7 @@ services:
   # santé déclarée par l'image (mailpit readyz).
   mail:
     labels: { homeops.component: mail }
-    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     profiles: [app]
     environment:
       MP_DISABLE_VERSION_CHECK: "true"
@@ -264,7 +271,7 @@ services:
   vpn-check:
     <<: *vpn-check
     networks:
-      vpn: { ipv4_address: 172.30.92.20 }
+      vpn: { ipv4_address: *vpn-tailscale }
   vpn-intruder:
     <<: *vpn-check
     networks: [vpn]
@@ -310,6 +317,9 @@ secrets:
     file: ./secrets/worker_cert
   worker_key:
     file: ./secrets/worker_key
+  # Adresse secrète de l'observateur extérieur (spec §19.1, guide §10) : vide, aucun heartbeat ; jamais affichée.
+  heartbeat_url:
+    file: ./secrets/heartbeat_url
   # Clé d'authentification Tailscale, créée par l'exploitant (guide, §8) : jamais affichée.
   ts_authkey:
     file: ./secrets/ts_authkey

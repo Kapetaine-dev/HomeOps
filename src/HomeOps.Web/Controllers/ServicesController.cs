@@ -236,6 +236,7 @@ public sealed partial class ServicesController(HomeOpsDbContext db, TimeProvider
         return new ServicesPage(q, total, services, statuses, selected, maintenance, probes, tab, now, await db.ZoneAsync(ct), last)
         {
             Association = association,
+            Beats = await db.PulsesAsync(ids, now, ct),
             LastIntervention = association is null ? null
                 : await db.Interventions.AsNoTracking().Where(i => i.AssociationId == association.Id)
                     .OrderByDescending(i => i.RequestedAt).FirstOrDefaultAsync(ct),

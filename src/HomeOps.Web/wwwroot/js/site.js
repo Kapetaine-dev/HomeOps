@@ -43,11 +43,15 @@ if (typeSelect) {
 }
 
 // Suivi d'une intervention Docker en file ou en cours (spec §10.4) : la fiche se recharge dès que son libellé change. Bornée
-// à 10 minutes ; une commande déjà envoyée continue sans la page.
+// à 10 minutes et suspendue onglet masqué (REQ-ECO02) ; une commande déjà envoyée continue sans la page.
 const tracked = document.querySelector('[data-intervention]');
 if (tracked) {
     const started = Date.now();
     const poll = async () => {
+        if (document.hidden) {
+            document.addEventListener('visibilitychange', poll, { once: true });
+            return;
+        }
         try {
             const response = await fetch(tracked.dataset.intervention, { headers: { Accept: 'application/json' }, cache: 'no-store' });
             if (response.ok && (await response.json()).label !== tracked.dataset.label) {

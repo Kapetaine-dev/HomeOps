@@ -153,6 +153,67 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | ANO-124 | 0.4.0 | Recette (iPhone) | Dégradation (P2) | App installée sur l'iPhone : formulaire envoyé hors réseau (confirmation d'un redémarrage, Tailscale coupé), page d'erreur de Safari sans bouton pour recharger, app à fermer ; le service worker ne prenait que les navigations en lecture. Aucune commande partie (vérifié en base) | #22 (`7dc5b2f`) | #25 (`c726f83`) |
 | ANO-125 | Non publié | Revue | Dégradation (P2) | Correctif d'ANO-124 : page réaffichée après un refus à l'adresse d'un formulaire réservée au POST (intervention, association Docker, note d'incident, sonde, mot de passe, réglages) ; un formulaire suivant envoyé hors réseau y ramenait, et sa relecture au retour du réseau donnait un 405 sans contenu : app de nouveau bloquée | — | #25 (`c726f83`) |
 | ANO-126 | Non publié | Revue | Défaut mineur (P3) | `PwaTests` restait vert avec le filtre des lectures remonté en tête du service worker (état d'ANO-124) ; référent d'une autre origine suivi ; preuve de REC25 surévaluée (le test lit le service worker, n'envoie aucun formulaire) ; commentaire ambigu | — | #25 (`c726f83`) |
+| ANO-127 | Non publié | Revue | Dégradation (P2) | Guide §9, étape 3 : image de sauvegarde ni construite (profil `ops` absent) ni essayée ; `tag-release.ps1` figeait les images `:lab` du moment, même plus récentes que celles du lab essayé (constaté : Web du lab sur une image antérieure à `homeops-web:lab`). L'image déployée pouvait ne pas être celle essayée (REQ-DEP01) | — | #31 (`1288414`) |
+| ANO-128 | Non publié | Revue | Dégradation (P2) | Réel lancé depuis l'arbre de travail du dépôt : un changement de branche modifiait son fichier Compose et son Caddyfile au démarrage suivant, sans rapport avec ses images figées | — | #31 (`1288414`) |
+| ANO-129 | Non publié | Revue | Sécurité (P1) | Lab (`localhost:8443`) et réel (`localhost:9443`) sous le même nom : le navigateur leur envoie les mêmes cookies `__Host-HomeOps-*`, si bien que le lab, qui fait tourner des branches en essai, reçoit la session du réel ; fiche | — | #31 (`1288414`) |
+| ANO-130 | Non publié | Revue | Intégrité des données (P1) | Guide §9 : `down -v` dit réparable par une sauvegarde, alors que l'archive ne contient ni le journal du connecteur, ni l'état du nœud Tailscale, ni l'autorité locale du proxy ; restauration du §4 écrite pour le seul lab (clé privée sous `deploy/secrets/`) ; fiche | — | #31 (`1288414`) |
+| ANO-131 | Non publié | Revue | Sécurité (P1) | Secrets d'essai du réel, dont la clé privée de sauvegarde sans phrase de passe, gardés par `new-secrets.ps1 -Real` et donc repris par un réel installé dans le même dépôt : clé privée sur l'hôte, à côté des archives ; fiche | — | #31 (`1288414`) |
+| ANO-132 | Non publié | Revue | Intégrité des données (P1) | `HOMEOPS_BACKUP_DIR` exportée dans une session menait aussi les archives du lab sur le disque du réel, où leur rotation effaçait celles du réel ; `COMPOSE_PROJECT_NAME` remplaçait le nom des deux projets, scripts de contrôle compris ; fiche | — | #31 (`1288414`) |
+| ANO-133 | Non publié | Revue | Défaut mineur (P3) | `real-check.sh` : contrôle de la sauvegarde vert sans nom d'archive (`test -s` sur le dossier) | — | #31 (`1288414`) |
+| ANO-134 | Non publié | Revue | Défaut mineur (P3) | `.env.example` : adresse publique d'exemple (`https://homeops.<tailnet>.ts.net`), invalide telle quelle, refusée au démarrage du Web et du worker | — | #31 (`1288414`) |
+| ANO-135 | Non publié | Revue | Dégradation (P2) | Tâche planifiée de sauvegarde muette en échec : `docker` cherché dans le chemin de la tâche, exécution manquée (PC éteint à 3 h) jamais rattrapée, résultat jamais contrôlé | — | #31 (`1288414`) |
+| ANO-136 | Non publié | Navigateur | Dégradation (P2) | Design Organique : interrupteur coché illisible dans le thème sombre, pastille blanche sur l'accent presque blanc (1,18:1, WCAG 1.4.11) ; pastille à la couleur d'encre de l'accent, `HighlightText` en contraste forcé | — | design Organique |
+| ANO-137 | Non publié | Navigateur | Défaut mineur (P3) | Design Organique : pouls des services, réussites et échecs confondus dans le thème rouge (barres rouges sur rouge) ; noms coupés en plein mot dans la liste à 320 px. Réussites en teinte neutre dans ce thème ; barres de la liste masquées sous 420 px, gardées dans les cartes et la fiche | — | #32 |
+| ANO-138 | Non publié | Revue | Dégradation (P2) | Design Organique : le pouls lisait tous les résultats des 24 h de chaque sonde avant d'en garder 30 (8 sondes à 30 s : près de 23 000 lignes par actualisation de 15 s) et comptait les sondes TLS, hors disponibilité. Jointure latérale limitée à 30 lignes par sonde, sondes TLS exclues ; pouls absent de `/api/kiosk`, qui ne l'expose pas | — | #32 |
+| ANO-139 | Non publié | Revue | Dégradation (P2) | Design Organique : en orbite, le motif et la fraîcheur du service étaient masqués (REQ-I09) et un avertissement de certificat débordait de la bulle. Motif sur trois lignes au plus et âge visibles dans la bulle, vignette décorative retirée ; grille dès qu'un service porte un mode ou un avertissement de certificat ; badges longs repliés dans les cartes | — | #32 |
+| ANO-140 | Non publié | Revue | Défaut mineur (P3) | Design Organique : contrôle non concluant de même forme qu'une réussite ; graphique sans valeurs accessibles (REQ-ACC05) ; fusion des sondes non testée ; contrastes de l'interrupteur de REC32 mesurés pendant la transition. Non concluant en tiret flottant ; tableau des valeurs (heure, durée, issue) sous le graphique de la fiche ; test de fusion et d'exclusion TLS ; contrastes remesurés sans transition | — | #32 |
+| ANO-141 | Non publié | Essai | Défaut mineur (P3) | Jeu de charge : la durée côté client comptait l'échauffement et la poignée TLS (médiane 240 ms pour 18 ms côté serveur). Fenêtre mesurée seule, durée hors poignée TLS | — | #37 |
+| ANO-142 | Non publié | Revue | Défaut majeur (P2) | Jeu de charge : REQ-PERF01 calculé sur les seules réponses 200, une synthèse en erreur ou trop lente restait verte. Erreurs comptées côté serveur et côté client, verdict sans erreur exigé | — | #37 |
+| ANO-143 | Non publié | Revue | Défaut majeur (P2) | Jeu de charge : latences contrôlées jamais vérifiées, une cible absente (404 immédiat) aurait vidé la charge de REQ-PERF02 sans le faire échouer ; un contrôle bloqué sortait du p95. Chaque sonde vérifiée (PASS à sa latence, délai dépassé au-delà de 5 s), sondes muettes comptées, les deux exigées au verdict ; médiane tolérée 10 ms sous la latence demandée (horloges distinctes, 3 999 ms mesurées pour 4 000 à l'essai) | — | #37 |
+| ANO-144 | Non publié | Revue | Défaut mineur (P3) | Jeu de charge : graine moins fidèle que la production (résultats groupés par sonde, table nettoyée, auteur de connexion, cible TCP sans port, statut HTTP absent) ; arrêt de l'essai sur un échec ponctuel de `docker stats`, clients non arrêtés à l'interruption (premier correctif : `kill` sans tâche faisait échouer le piège sous `set -e`, projet laissé en place, vu à l'essai) ; mémoire jugée au seul repos ; preuves inexactes (pannes, version du moteur, rythme des clients, RAM et profil mémoire non consignés). Corrigés | — | #37 |
+| ANO-145 | Non publié | Essai | Défaut mineur (P3) | Contrôle de migration : l'empreinte du schéma par `pg_dump` changeait à chaque export (clé `\restrict` aléatoire depuis PostgreSQL 17.6), « schéma intact » aurait toujours échoué ; clé fixée (`--restrict-key`). Premier essai sur la mauvaise table d'historique (schéma `migrations`, colonnes en snake_case) | — | L5.4 |
+| ANO-146 | Non publié | Revue | Défaut mineur (P3) | Contrôle de migration : le Web, le worker et le proxy étaient arrêtés par le script avant la migration en échec, ce qui prouvait l'arrêt du script et non celui de Compose ; le guide affirmait le proxy arrêté, alors qu'il reste en place. Cas joué comme une mise à jour (images recréées sans arrêt), Web et worker vérifiés non relancés (vu à l'essai : « Created »), guide corrigé | — | L5.4 |
+| ANO-147 | Non publié | Revue | Défaut mineur (P3) | Contrôle de migration : un contrôle en échec laissait l'historique faussé (migration future inscrite ou dernière désinscrite), lab inutilisable sans correction manuelle de la base et relance partie de travers. Historique remis et pile relancée à la sortie en échec ; dernière migration lue hors migration future | — | L5.4 |
+| ANO-148 | Non publié | Revue | Défaut mineur (P3) | Guide, commentaire et ARB-R60 : « chaque migration tient dans une transaction », inexact depuis EF Core 9 (une seule transaction pour les migrations en attente). Formulation corrigée | — | L5.4 |
+| ANO-149 | Non publié | Revue | Défaut mineur (P3) | Contrôle de migration : la readiness en échec se déduisait aussi du heartbeat absent, faux vert possible si le Web ne vérifiait plus le schéma ; reprise du worker non vérifiée. Cause journalisée par le Web, heartbeat `STOPPING` en base et reprise des interventions exigés ; attente des deux journaux du worker (course) | — | L5.4 |
+| ANO-150 | Non publié | Revue | Défaut mineur (P3) | Contrôle de migration : échec de `migrate` admis quelle qu'en soit la cause (authentification, connexion), sans rien prouver du retour arrière. Erreur 42P07 exigée, hypothèse de la preuve écrite en commentaire ; étiquette REQ-DEP03 corrigée en REQ-DEP04 | — | L5.4 |
+| ANO-151 | Non publié | Revue | Défaut mineur (P3) | Preuves : REC31 passée au vert sans citer « API incompatible » (spec §20.2) ; affirmations plus larges que les contrôles (heartbeat et interventions « rétablis », cas « sans migration » dit joué). Test du connecteur cité, formulations ramenées aux contrôles | — | L5.4 |
+| ANO-152 | Non publié | Essai de l'utilisateur (PC) | Défaut mineur (P3) | Vue d'ensemble en orbite (≥ 1200 px) : vignettes Disponibles, Indisponibles et Inconnus étalées sous la carte Énergie et l'orbite, décalées à droite du cœur. Placées dans la colonne de l'orbite, 560 px au plus, centrées (centres du cœur et des vignettes égaux à 1280, 1440, 1600 et 1920 px) | `77c94a2` | L5 Retouches visuelles |
+| ANO-153 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Incidents, téléphone : champs « Du » et « Au » sur deux demi-colonnes à 10 px d'écart, trop serrés, « Au » débordant à droite (largeur minimale du sélecteur de date de Safari). Filtres sur une colonne sous 720 px, écart de 12 px | `77c94a2` | L5 Retouches visuelles |
+| ANO-154 | Non publié | Essai de l'utilisateur (iPhone) | Défaut mineur (P3) | Correctif d'ANO-153 : champs « Du » et « Au » pleine largeur, date centrée par Safari dans un champ démesuré. Sous 720 px, champs de date de 12 em (168 px), valeur calée à gauche (`::-webkit-date-and-time-value`) | `e17d78c` | L5 Champs de date |
+| ANO-155 | Non publié | Test automatisé (REC28) | Dégradation (P2) | Caractère nul dans un texte reçu (constaté sur la recherche de services) : refusé par PostgreSQL, erreur 500. Filtre global, 400 avant toute action | `1348ce5` | L5 Sécurité |
+| ANO-156 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Changement de mot de passe : échecs, verrouillage et refus d'un compte verrouillé absents de l'audit (REQ-SEC06). Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-157 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Corps d'une requête limité à 30 Mo (défaut de Kestrel) au lieu des 64 Kio de la spec §14.2. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-158 | Non publié | Test automatisé (REC28) | Dégradation (P2) | Erreurs sans format : `/api` sans Problem Details (REQ-API01), page vide et sans référence sur une exception, 500 au lieu de 503 base injoignable. Écrivain unique (`Errors`), référence journalisée | `1348ce5` | L5 Sécurité |
+| ANO-159 | Non publié | Test automatisé (REC28) | Sécurité (P1) | Page `/kiosk` sans `Cache-Control` : réponse d'une session conservable par le navigateur. Fiche ci-dessous | `1348ce5` | L5 Sécurité |
+| ANO-160 | Non publié | CI | Défaut majeur (P2) | Smoke du lab, recherche de secrets : arrêt sans message, `ts_authkey` facultatif lu comme présent ; ni restauration ni migration jouées ensuite. Fichiers présents seulement | `2740202` | L5 Sécurité |
+| ANO-161 | Non publié | Revue | Défaut mineur (P3) | Page d'erreur sans `Content-Type` : accents illisibles dans le navigateur. `text/plain; charset=utf-8` | `2740202` | L5 Sécurité |
+| ANO-162 | Non publié | Revue | Défaut mineur (P3) | HSTS absent des réponses 500 et 503, la remise à zéro de la réponse l'effaçait. Reposé par le traitement d'erreur | `2740202` | L5 Sécurité |
+| ANO-163 | Non publié | Revue | Défaut mineur (P3) | 503 « base indisponible » aussi pour un interblocage ou un conflit, sur une base qui répond. Seulement connexion perdue, serveur arrêté ou saturé | `2740202` | L5 Sécurité |
+| ANO-164 | Non publié | Revue | Défaut majeur (P2) | Campagne REC28 trop indulgente : 503 compté comme un succès, worker absent qui arrêtait les envois, mot de passe de la prise jamais enregistré ni cherché en hexadécimal, empreinte d'une écriture refusée non cherchée, refus CSRF confondu avec celui du formulaire, filtres d'adresse non lus, type de champ inconnu ignoré. Contrôles durcis | `2740202` | L5 Sécurité |
+| ANO-165 | Non publié | Revue | Défaut majeur (P2) | Recherche de secrets du lab : source vide ou en échec comptée comme saine, image des sauvegardes oubliée, conteneur laissé après un échec ; sous Git Bash, formulaire de 70 000 octets trop long pour la ligne de commande. Contrôles durcis | `2740202` | L5 Sécurité |
+| ANO-166 | Non publié | Revue | Défaut mineur (P3) | Preuves et commentaire plus larges que les contrôles (64 Kio et plus long formulaire, REQ-SEC03, REQ-API01, REQ-API02). Précisés ; limites ajoutées | `2740202` | L5 Sécurité |
+| ANO-167 | 0.4.0 | Contrôle automatisé (REC34) | Défaut mineur (P3) | Suivi d'une intervention interrogé toutes les 2 s onglet masqué, sonde de la page hors ligne de même (REQ-ECO02). Suspendus | `c9cdbe0` | #43 |
+| ANO-168 | 0.4.0 | Revue | Dégradation (P2) | Audit jamais purgé (90 jours, spec §13.3), ni les sessions expirées : base sans borne (REQ-ECO03, REQ-B02). Purge quotidienne ; test rouge avant correctif | `d0b2f96` | #43 |
+| ANO-169 | 0.4.0 | Contrôle automatisé (REC34) | Défaut mineur (P3) | Pages, styles et scripts servis sans compression par le proxy. `encode` | `204584c` | #43 |
+| ANO-170 | Non publié | Revue | Défaut majeur (P2) | Contrôle REC34 trop indulgent ou instable : latence de 4G sous-estimée, service worker hors de la bride et dans les requêtes comptées, attentes sans délai ; jeu de charge sans compression. Corrigés, mesures refaites | `7758395` | #43 |
+| ANO-171 | Non publié | CI | Défaut mineur (P3) | Première navigation refusée par Chrome qui finit de démarrer (`ERR_CERT_VERIFIER_CHANGED`). Reprise de ce seul cas | `7758395` | #43 |
+| ANO-172 | Non publié | Contrôle automatisé (REC34) | Défaut mineur (P3) | Une fois, vue d'ensemble ouverte 40 s sans s'actualiser, puis aussitôt au retour de l'onglet. Trace d'un onglet masqué dès l'ouverture, non prouvé ; 0 cas sur 30 essais dédiés. Seuil inchangé ; le contrôle exige désormais l'onglet visible et affiche l'état de la page en échec | `7758395` | ouverte |
+| ANO-173 | Non publié | Revue | Défaut mineur (P3) | Purge de l'audit : profil « — » si la connexion précédente a plus de 90 jours, comme s'il n'y en avait jamais eu. Libellé « aucune autre depuis 90 jours » | `827e559` | #43 |
+| ANO-174 | Non publié | Revue | Défaut mineur (P3) | Jeu de charge : relevé de collecte illisible, arrêt avant les verdicts | `7758395` | #43 |
+| ANO-175 | Non publié | Recette (REC35) | Défaut mineur (P3) | Heartbeat externe : premier tour lancé au démarrage, avant que le Web soit prêt, journalisé en erreur à chaque redémarrage. Premier signal après une période ; test `The_first_signal_waits_one_period`, rouge sur l'ancien code | `f5644db` | #44 |
+| ANO-176 | Non publié | Revue | Défaut majeur (P2) | Guide §10 : un seul contrôle pour le lab et le réel ; un lab allumé aurait gardé vert le contrôle d'un réel en panne, sans alerte. Un contrôle par déploiement, pause du contrôle du lab éteint | `4d5c292` | #44 |
+| ANO-177 | Non publié | Revue | Défaut majeur (P2) | Mise à jour d'un réel installé avant cette version : secret `heartbeat_url` absent, `docker compose up` en échec. `new-secrets.ps1 -Real` ajouté à la procédure et au CHANGELOG | `4d5c292` | #44 |
+| ANO-178 | Non publié | Revue | Défaut mineur (P3) | Contrôle de fuite du lab sans `heartbeat_url` ; guide §10 : worker non recréé après changement d'adresse, presse-papiers non vidé, renvois périmés au §9 et dans l'introduction | `4d5c292` | #44 |
+| ANO-179 | Non publié | Revue | Défaut mineur (P3) | Preuves REC35 : état « atteint » hors légende (« partiel »), entrée du CHANGELOG sous « Correctifs », heure du courriel annoncée pour chaque essai mais relevée pour la coupure seule | `4d5c292` | #44 |
+| ANO-180 | Non publié | Exploitation (fin de la session REC35) | Défaut mineur (P3) | Guide §10 muet sur l'ordre de fin de session : contrôle « HomeOps lab » mis en pause avant l'arrêt du lab, un dernier signal du worker l'a réactivé, alerte reçue le 2026-12-11 à 23 h 53. Ordre écrit : arrêter le lab, mettre le contrôle en pause, éteindre Docker | `96e7182` | #45 |
+| ANO-181 | Non publié | Revue | Défaut mineur (P3) | Service suspendu depuis plus de 30 jours : son dernier résultat purgé, l'état passait de « Données périmées » à « En attente d'une observation » et ses sondes affichaient « première observation à venir ». État établi sans résultat jugé périmé ; « surveillance suspendue ». Tests rouges sans le correctif | `67e5260` | #45 |
+| ANO-182 | Non publié | CI (PR #45) | Défaut mineur (P3) | Test du connecteur `A_missing_operation_comes_with_the_creation_date_of_the_journal_kept_across_restarts` : connexion refusée par le connecteur de test tout juste démarré, une fois sous Linux, sur une PR qui ne touche pas au connecteur ; jamais vu auparavant en CI ni en local. Job relancé, test inchangé, cause non établie : à surveiller | — | ouverte |
+| ANO-183 | Non publié | Revue | Intégrité des données (P1) | Journal du connecteur archivé trop tôt : une intervention de la base sauvegardée, reçue par le connecteur après la copie (jusqu'à 3 min après sa demande), manquait au journal restauré et aurait été close « non reçue » alors qu'exécutée. Fiche ci-dessous | `454348e` | #46 |
+| ANO-184 | Non publié | Revue | Défaut mineur (P3) | REC29 : copie en échec avalée sans trace, sauvegarde muette sur un journal sans copie, test qui ne prouvait pas la copie avant l'appel à Docker, copie non écrite sur disque avant renommage ; guide : journal dit absent des archives, hôte neuf démarré en entier avant restauration ; preuves : RPO réduit à l'écart sauvegarde-perte, recette verte avant la CI | `454348e` | #46 |
+| ANO-185 | Non publié | Essai sur clone vierge (REC36) | Défaut mineur (P3) | Documentation : étapes devinées ou fausses à l'essai d'installation depuis un clone vierge : cibles de sonde et prise simulée du lab non indiquées, liste du connecteur vide sans conteneur à autoriser, `--build` qui exige Internet, commandes `docker compose` sans fichier, nouveau mot de passe et page de connexion non décrits, adresse et nom de sonde obligatoires, version absente en lab, refus ordinaires sans ligne de journal | `e3b15c5` | à venir |
+| ANO-186 | Non publié | Essai sur clone vierge (REC36) | Processus (P2) | Téléchargement sans accord : la construction des images (`up --build`) du clone vierge, sans cache, a relancé `dotnet restore --locked-mode`, vraisemblablement depuis nuget.org ; interrompue côté client, elle a fini en tâche de fond et réécrit `homeops-web:lab`, `homeops-worker:lab` et `homeops-connector:lab` depuis la branche. Paquets figés par les fichiers de verrouillage (versions et empreintes vérifiées par NuGet) ; signalé à l'utilisateur. Le brief de l'essai a sous-estimé le cache : un essai à blanc se lance désormais sans construction (`--no-build --pull never`) | — | à venir |
+| ANO-187 | Non publié | Revue | Défaut mineur (P3) | REC36, guide d'exploitation §7 : levées de verrou, restauration et fin de récupération dites trouvables par la référence alors que leur `correlation_id` est vide ou porte l'archive ; « traceId » confondu avec le `TraceId` W3C des journaux ; journaux du connecteur dits écrits pour chaque issue ; dossier de lancement incohérent ; version du lab tirée de l'arbre courant ; test qui ne vérifiait pas le formateur de la console | `20881b4` | à venir |
 
 ## Fiches détaillées
 
@@ -335,3 +396,123 @@ indépendantes ne sont pas enregistrées comme revues GitHub : leur trace est le
 | Non-régression | Procédure relue ; par défaut le lab reste publié sur la seule boucle locale (smoke test du lab) |
 | Livraison | PR #24, commit `c00cac0` |
 | Statut | Corrigée sur la branche |
+
+### ANO-129
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Poste Windows 11, Docker Desktop, lab et réel d'essai démarrés côte à côte |
+| Symptôme | Les cookies ne sont pas isolés par port (RFC 6265, §8.5) : `__Host-HomeOps-Admin`, `__Host-HomeOps-Kiosk` et `__Host-HomeOps-Csrf`, posés par `https://localhost:9443` (réel), partent aussi vers `https://localhost:8443` (lab), et inversement. Le lab, qui fait tourner des branches en essai, reçoit la session d'administration du réel ; une connexion à l'un écrase les cookies de l'autre (déconnexion, jeton anti-falsification refusé) |
+| Reproduction | Noms des cookies (`Sessions.cs`, `Program.cs`) ; proxy du réel publié sous le nom `localhost`, comme celui du lab |
+| Qualification | Sécurité (un environnement d'essai reçoit les jetons du réel) ; P1, fusion suspendue |
+| Cause | Le port distinct ne sépare pas les cookies, seul le nom d'hôte le fait |
+| Correctif | Réel servi sous `https://homeops.localhost:9443` (`HOMEOPS_LOCAL_HOST`, Caddyfile commun) : autre hôte, autres cookies. Le nom `localhost` n'a pas de certificat sur le port du réel : la poignée de main TLS échoue. Guide §9, README (ARB-R55) |
+| Non-régression | `deploy/real-check.sh`, en local et en CI : initialisation servie sous `homeops.localhost`, nom `localhost` refusé sur le port du réel |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-130
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Guide d'exploitation, §3, §4 et §9 |
+| Symptôme | Le guide présentait `down -v` sur le réel comme réparable par une sauvegarde. L'archive ne contient que la base, les clés Data Protection et un manifeste : le journal du connecteur (rapprochement après restauration, sinon `JOURNAL_RESET`), l'état du nœud Tailscale et l'autorité locale du proxy seraient perdus. La restauration du §4 montait la clé privée depuis `deploy/secrets/`, chemin du lab, alors que celle du réel reste hors de l'hôte |
+| Reproduction | Contenu de l'archive (`deploy/backup/homeops-backup.sh`) comparé aux volumes du projet `homeops` |
+| Qualification | Intégrité des données (perte non restaurable en suivant le guide) ; P1, fusion suspendue |
+| Cause | Formule reprise du lab, dont ces volumes sont jetables |
+| Correctif | Guide §9 : jamais de `down -v` sur le réel, avec la liste de ce qu'aucune archive ne contient ; restauration propre au réel, qui ne supprime que le volume de la base, clé privée apportée sur un support amovible ; renvoi depuis le §4 |
+| Non-régression | Commandes du guide jouées sur un réel d'essai, avec une clé d'essai sans phrase de passe : sauvegarde, volume de la base supprimé, restauration (mode de récupération posé), pile relancée saine |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-131
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Poste Windows 11, essai local de `deploy/real-check.sh` |
+| Symptôme | L'essai du réel demande une clé de sauvegarde générée sur le poste, sans phrase de passe, dans `deploy/real/secrets/`. `new-secrets.ps1 -Real` gardait tout fichier existant : un réel installé ensuite dans le même dépôt reprenait ces secrets d'essai, dont la clé privée, posée sur l'hôte à côté des archives qu'elle déchiffre |
+| Reproduction | Après l'essai, `deploy/real/secrets/backup_identity` présente ; `new-secrets.ps1 -Real` relancé ne signalait rien |
+| Qualification | Sécurité (confidentialité des sauvegardes, spec §19.2) ; P1, fusion suspendue |
+| Cause | Secrets d'essai et secrets du réel au même endroit, sans détection |
+| Correctif | `new-secrets.ps1 -Real` refuse tant qu'une clé privée de sauvegarde est présente ; le réel tourne depuis un arbre de travail dédié, aux secrets neufs (ANO-128) ; secrets d'essai supprimés du poste |
+| Non-régression | Refus constaté avec la clé d'essai présente ; CI : clé de test générée après `new-secrets.ps1 -Real` |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-132
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-10, revue indépendante de la branche `l5/deploiement-reel` |
+| Environnement | Lab et réel sur le même poste, variables de session PowerShell ou Git Bash |
+| Symptôme | Le lab montait `${HOMEOPS_BACKUP_DIR:-./backups}` : la variable exportée dans une session y menait aussi ses archives, sur le disque du réel, et la rotation (sept archives gardées) y effaçait celles du réel. `COMPOSE_PROJECT_NAME`, prioritaire sur `name:`, remplaçait les noms `homeops` et `homeops-lab` : `lab-check.sh restore`, qui supprime conteneurs et volumes, pouvait viser le réel |
+| Reproduction | Volume de `backup` dans `compose.lab.yaml`, rotation de `homeops-backup.sh`, `project=${COMPOSE_PROJECT_NAME:-homeops-lab}` dans `lab-check.sh` |
+| Qualification | Intégrité des données (sauvegardes ou données du réel supprimées) ; P1, fusion suspendue |
+| Cause | Paramètre du réel lu aussi par le lab ; nom de projet laissé à l'environnement |
+| Correctif | Lab : archives toujours dans `deploy/backups` ; `lab-check.sh` refuse le projet `homeops` ; `real-check.sh` ignore les variables Compose de la session ; ligne de session du réel et tâche planifiée fixent le projet `homeops` |
+| Non-régression | `COMPOSE_PROJECT_NAME=homeops bash deploy/lab-check.sh smoke` refusé avant toute action ; `real-check.sh` vert à côté du lab |
+| Livraison | PR #31, commit `1288414` |
+| Statut | Corrigée sur la branche |
+
+### ANO-156
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `ProfileController.ChangePassword` |
+| Symptôme | Cinq mots de passe actuels erronés verrouillent le compte sans aucune ligne d'audit |
+| Reproduction | `Sensitive_operations_and_refusals_are_audited`, rouge : aucun `account.password` ni `auth.lockout` |
+| Qualification | Sécurité (REQ-SEC06) ; P1 |
+| Cause | Seule la réussite était auditée sur cette page ; la connexion, elle, l'était entièrement |
+| Correctif | Échec, verrouillage et refus audités, comme à la connexion |
+| Non-régression | Le même test, vert |
+| Livraison | PR #42 |
+| Statut | Corrigée sur la branche |
+
+### ANO-157
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `Program.cs`, Kestrel |
+| Symptôme | Un formulaire de 30 Mo est lu en entier |
+| Reproduction | `A_request_body_is_limited_to_64_kib`, rouge : 30 000 000 octets |
+| Qualification | Sécurité (consommation de mémoire par un visiteur) ; P1 |
+| Cause | Limite de la spec jamais configurée |
+| Correctif | `MaxRequestBodySize` à 64 Kio |
+| Non-régression | Le même test, vert ; smoke du lab : formulaire de 70 000 octets refusé |
+| Livraison | PR #42 |
+| Statut | Corrigée sur la branche |
+
+### ANO-159
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-11, campagne REC28 (`SecurityTests`) |
+| Environnement | `GET /kiosk` |
+| Symptôme | Réponse d'une session kiosque sans `Cache-Control` |
+| Reproduction | `Every_page_escapes_hostile_data_and_carries_the_security_headers`, rouge sur `/kiosk` |
+| Qualification | Sécurité (confidentialité sur un poste partagé) ; P1 |
+| Cause | En-tête posé au cas par cas, ou par l'anti-CSRF sur les seules pages à formulaire |
+| Correctif | `no-store` sur toute réponse hors ressources statiques |
+| Non-régression | Le même test, vert sur toutes les pages |
+| Livraison | PR #42 |
+| Statut | Corrigée sur la branche |
+
+### ANO-183
+
+| Rubrique | Contenu |
+|---|---|
+| Détection | 2026-12-12, revue indépendante de la branche `l5/journal-connecteur` avant fusion, par lecture du code |
+| Environnement | Image de sauvegarde (PostgreSQL 17.11), connecteur et worker du lab |
+| Symptôme | Après une perte totale de l'hôte et la restauration de la base et du journal, `end-recovery` clôt `FAILED OPERATION_NOT_RECEIVED` (ou `RESTORED_NOT_SENT`) une intervention que le connecteur a exécutée ; l'utilisateur peut la relancer, d'où une seconde action |
+| Reproduction | Intervention en file ou envoyée au moment de `pg_dump` ; le connecteur la reçoit après la lecture de la copie (file jusqu'à 2 min, vérification du conteneur avant l'écriture du journal jusqu'à 25 s) ; perte de l'hôte ; restauration de cette archive |
+| Qualification | Intégrité des données (historique faux, double action possible) ; P1, fusion suspendue |
+| Cause | La copie était prise juste après `pg_dump`, alors qu'une intervention de l'instantané peut encore être reçue jusqu'à 3 min après sa demande ; le journal restauré gardant sa date de création, son absence y vaut « non reçue » |
+| Correctif | La sauvegarde attend, avant de prendre la copie, que la plus récente intervention ait plus de 3 min (`NotReceivedAfter`, ARB-R21) |
+| Non-régression | `deploy/lab-check.sh restore` en CI : commande en file depuis quelques secondes à la sauvegarde, attente affichée, puis commande close `RESTORED_NOT_SENT` d'après le journal restauré ; `ConnectorTests.The_journal_copy_knows_an_operation_before_docker_runs_it` : la copie connaît l'opération avant l'appel à Docker, vérifié en échec sans la copie à l'écriture |
+| Livraison | PR #46, commit de correction `454348e`, fusion `e0d4966`, CI verte (restauration du lab comprise) |
+| Statut | Corrigée et vérifiée |

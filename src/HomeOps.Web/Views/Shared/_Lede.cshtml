@@ -1,6 +1,7 @@
 @model DashboardPage
-@* Ligne d'en-tête commune aux synthèses de la vue d'ensemble et du kiosque : comptes et heure des données. *@
+@* Comptes et heure des données, communs aux synthèses de la vue d'ensemble et du kiosque. *@
 <p class="lede">
-    @Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "") · @Ui.ActiveIncidents(Model.ActiveIncidents.Count)
-    · mis à jour à <time datetime="@Ui.Iso(Model.Now)">@Model.Now.Local(Model.Zone, "HH:mm:ss")</time>
+    <span>@Model.Services.Count service@(Model.Services.Count > 1 ? "s" : "")</span>
+    <span class="sep">·</span> <span class="@(Model.ActiveIncidents.Count > 0 ? "lede-alert" : null)">@Ui.ActiveIncidents(Model.ActiveIncidents.Count)</span>
+    <span class="sep">·</span> <span>mis à jour à <time datetime="@Ui.Iso(Model.Now)">@Model.Now.Local(Model.Zone, "HH:mm:ss")</time></span>
 </p>

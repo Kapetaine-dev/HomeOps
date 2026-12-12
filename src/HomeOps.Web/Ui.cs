@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using HomeOps.Data;
 using HomeOps.Data.Docker;
 using HomeOps.Data.Energy;
@@ -242,6 +243,63 @@ public static class Ui
         return details;
     }
 
+    /// <summary>État visuel d'un service pour ses bulle, ligne et pouls : suspendu, en panne, disponible ou inconnu.</summary>
+    public static string StateCss(ServiceStatus status, ServiceMode mode) => mode == ServiceMode.Suspended ? "is-paused"
+        : status.Availability switch { Availability.Available => "is-up", Availability.Unavailable => "is-down", _ => "is-unknown" };
+
+    /// <summary>
+    /// Pouls d'un service : une barre par contrôle réel, la plus récente à droite, hauteur logarithmique rapportée à la plus
+    /// longue durée affichée (un délai dépassé n'écrase pas les contrôles ordinaires) ; échec en rouge ; contrôle non
+    /// concluant en tiret flottant, distinct par la forme ; emplacement sans contrôle en trait au sol. Décoratif : l'état est
+    /// dit par un texte voisin et, sur la fiche, par la légende chiffrée et le tableau des valeurs.
+    /// </summary>
+    public static IHtmlContent Beats(IReadOnlyList<Beat> beats, int count)
+    {
+        var shown = beats.TakeLast(count).ToList();
+        var longest = Math.Max(1, shown.Count == 0 ? 1 : shown.Max(b => b.DurationMs));
+        var svg = new StringBuilder($"""<svg class="pulse" viewBox="0 0 {count * 4} 20" preserveAspectRatio="none" aria-hidden="true" focusable="false">""");
+        for (var i = 0; i < count; i++)
+        {
+            var slot = i - (count - shown.Count);
+            if (slot < 0)
+            {
+                svg.Append($"""<rect class="pulse-none" x="{i * 4}" y="19" width="2.5" height="1"/>""");
+                continue;
+            }
+            var beat = shown[slot];
+            if (beat.Outcome == ProbeOutcome.ErrorInternal)
+            {
+                svg.Append($"""<rect class="pulse-unknown" x="{i * 4}" y="8" width="2.5" height="4"/>""");
+                continue;
+            }
+            var height = Math.Round(Math.Max(3, 20 * Math.Log(1 + beat.DurationMs) / Math.Log(1 + longest)), 1);
+            svg.Append($"""<rect class="{(beat.Outcome == ProbeOutcome.Fail ? "pulse-bar pulse-fail" : "pulse-bar")}" x="{i * 4}" y="{Num(20 - height)}" width="2.5" height="{Num(height)}"/>""");
+        }
+        return new HtmlString(svg.Append("</svg>").ToString());
+
+        static string Num(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Issue d'un contrôle dans le tableau des valeurs du pouls.</summary>
+    public static string BeatOutcome(ProbeOutcome outcome) =>
+        outcome switch { ProbeOutcome.Pass => "réussi", ProbeOutcome.Fail => "échec", _ => "non concluant" };
+
+    /// <summary>Légende du pouls : « le plus long 120 ms · 2 échecs », ou l'absence de contrôle.</summary>
+    public static string BeatsSummary(IReadOnlyList<Beat> beats)
+    {
+        if (beats.Count == 0)
+            return "aucun contrôle depuis 24 heures";
+        var failures = beats.Count(b => b.Outcome == ProbeOutcome.Fail);
+        var unknown = beats.Count(b => b.Outcome == ProbeOutcome.ErrorInternal);
+        return string.Join(" · ", new[]
+        {
+            $"{beats.Count} contrôle{(beats.Count > 1 ? "s" : "")}",
+            $"le plus long {beats.Max(b => b.DurationMs)} ms",
+            failures == 0 ? "aucun échec" : $"{failures} échec{(failures > 1 ? "s" : "")}",
+            unknown == 0 ? null : $"{unknown} non concluant{(unknown > 1 ? "s" : "")}",
+        }.OfType<string>());
+    }
+
     /// <summary>Valeur de l'attribut data-theme.</summary>
     public static string Css(this Theme theme) => theme.ToString().ToLowerInvariant();
 
@@ -263,10 +321,15 @@ public sealed record Field(string Name, string Label, string Autocomplete = "off
 /// <summary>Thème et réduction des animations choisis pour l'instance (REQ-U08) ; clair par défaut avant l'initialisation.</summary>
 public sealed class Appearance(HomeOpsDbContext db)
 {
+    private (Theme Theme, bool ReduceMotion)? current;
+
+    /// <summary>Thème et réduction des animations de l'instance, lus une fois par requête (gabarit et page des réglages).</summary>
     public async Task<(Theme Theme, bool ReduceMotion)> CurrentAsync(CancellationToken ct)
     {
+        if (current is { } known)
+            return known;
         var settings = await db.InstanceSettings.AsNoTracking()
             .Select(s => new { s.ThemeDefault, s.ReduceMotion }).FirstOrDefaultAsync(ct);
-        return settings is null ? (Theme.Light, false) : (settings.ThemeDefault, settings.ReduceMotion);
+        return (current = settings is null ? (Theme.Light, false) : (settings.ThemeDefault, settings.ReduceMotion)).Value;
     }
 }

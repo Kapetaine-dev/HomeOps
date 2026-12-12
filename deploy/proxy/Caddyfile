@@ -1,0 +1,50 @@
+# Reverse proxy de HomeOps, commun au lab et au réel : seules les adresses diffèrent, fixées par chaque fichier Compose.
+# HTTPS sur la boucle locale de l'hôte (autorité locale de Caddy) ; X-Forwarded-For et X-Forwarded-Proto transmis au Web,
+# qui ne les croit que du réseau du proxy.
+# HOMEOPS_LOCAL_HOST : nom local, localhost (lab) ou homeops.localhost (réel) ; deux noms gardent les cookies des deux
+# projets séparés, un même nom les partagerait d'un port à l'autre.
+# HOMEOPS_LAB_ADDRESS (lab, 127.0.0.1 par défaut) : adresse IP du poste, pour les appareils du réseau local (guide, §2).
+# HOMEOPS_VPN_PROXY, HOMEOPS_VPN_TAILSCALE : adresses fixes du proxy et du conteneur tailscale sur le réseau vpn.
+{
+	skip_install_trust
+	# Un appareil qui joint le lab par son adresse IP n'envoie pas de SNI : il reçoit le certificat de cette adresse.
+	default_sni {$HOMEOPS_LAB_ADDRESS:127.0.0.1}
+	# Accès distant (guide, §8) : seul le conteneur tailscale, à son adresse fixe, est cru pour X-Forwarded-For et -Proto.
+	servers {$HOMEOPS_VPN_PROXY}:8080 {
+		trusted_proxies static {$HOMEOPS_VPN_TAILSCALE}/32
+		trusted_proxies_strict
+	}
+}
+
+# Santé réservée au réseau d'exploitation (spec §14.1) : jamais servie aux navigateurs. Le Web reçoit une seule adresse,
+# celle du client, et aucun en-tête d'identité Tailscale.
+# Textes compressés (REQ-ECO01). Attaque par la taille des réponses (BREACH) : les pages ne portent
+# aucun secret réutilisable, le jeton CSRF étant rechiffré à chaque réponse (ARB-R66).
+(homeops) {
+	encode zstd gzip
+	respond /health/* 404
+	reverse_proxy web:8080 {
+		header_up X-Forwarded-For {client_ip}
+		header_up -Tailscale-*
+	}
+}
+
+https://{$HOMEOPS_LOCAL_HOST:localhost}, https://{$HOMEOPS_LAB_ADDRESS:127.0.0.1} {
+	tls internal
+	# Certificat public de l'autorité locale, à approuver sur chaque appareil de test.
+	handle /lab-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server {
+			hide *.key
+		}
+	}
+	import homeops
+}
+
+# Accès distant : le conteneur tailscale termine TLS (certificat public du nom du nœud) et transmet ici, sur le seul réseau vpn.
+http://:8080 {
+	bind {$HOMEOPS_VPN_PROXY}
+	import homeops
+}

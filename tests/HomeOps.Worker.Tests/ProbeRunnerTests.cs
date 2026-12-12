@@ -63,6 +63,26 @@ public sealed class ProbeRunnerTests
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3));
     }
 
+    /// <summary>Cible du jeu de charge (REC33) : latence tenue, délai dépassé au-delà, rien dans le journal de la prise.</summary>
+    [Fact]
+    public async Task The_load_target_answers_after_the_requested_delay()
+    {
+        var device = new Pm1Simulator.Pm1Device();
+        await using var target = Pm1Simulator.Pm1Simulator.Create(device, "http://127.0.0.1:0");
+        await target.StartAsync(Ct);
+        var url = target.Urls.Single();
+        var watch = Stopwatch.StartNew();
+
+        var slow = await Runner.RunAsync(LocalServer.Probe(ProbeType.Http, $"{url}/delay/300"), Ct);
+        var elapsed = watch.Elapsed;
+        var late = await Runner.RunAsync(LocalServer.Probe(ProbeType.Http, $"{url}/delay/3000", timeoutSeconds: 1), Ct);
+
+        Assert.Equal(new Observation(ProbeOutcome.Pass, null, 200), slow);
+        Assert.InRange(elapsed, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(3));
+        Assert.Equal(new Observation(ProbeOutcome.Fail, ProbeErrors.Timeout), late);
+        Assert.Empty(device.Requests);
+    }
+
     [Fact]
     public async Task Tcp_tests_only_the_connection()
     {

@@ -1,0 +1,16 @@
+# Jeu de charge (REC33, spec §17.1) : surcharge du lab pour deploy/load-check.sh, jamais en réel.
+# Profil de recette de 2 vCPU : HomeOps et sa base partagent les deux mêmes processeurs logiques ; la prise simulée, cible à
+# latence contrôlée, et le relais de capture jouent les services du homelab, hors profil. Le Web journalise la durée de
+# chaque requête : mesure côté serveur de REQ-PERF01.
+x-profile: &profile
+  cpuset: "0,1"
+
+services:
+  db: *profile
+  worker: *profile
+  connector: *profile
+  proxy: *profile
+  web:
+    <<: *profile
+    environment:
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Information
