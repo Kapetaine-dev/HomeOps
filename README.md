@@ -160,7 +160,10 @@ dotnet test --solution HomeOps.slnx   # PostgreSQL 17 jetable via Testcontainers
 
 Lab local, pile complète dans les images (https://localhost:8443, certificat de l'autorité
 locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone par Tailscale : guide d'exploitation, §8 ; autre appareil du réseau local : §2 ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
-par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
+par http://localhost:58081, routes `/lab/state` et `/lab/requests`). Le premier `--build` télécharge les images de
+base, les paquets NuGet et l'outil age (accès à Internet) ; hors réseau, avec des images déjà construites, remplacer
+`--build` par `--no-build --pull never`. Le conteneur commandable du lab est `target` : l'autoriser au connecteur (guide
+d'exploitation, §2) avant de l'associer à un service. Prise simulée : adresse `172.30.90.20`, sans mot de passe.
 
 ```powershell
 ./deploy/new-secrets.ps1

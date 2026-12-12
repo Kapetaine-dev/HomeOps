@@ -75,6 +75,12 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   piloté perdu, refusée si un journal existe. `deploy/lab-check.sh restore` simule la perte totale de l'hôte et affiche
   RPO et RTO. Le service `backup` monte le volume `connector-data`.
 
+- Diagnostic et manuels (REC36, REQ-OPS03) : chaque ligne du Web écrite pendant une requête porte sa référence
+  (`RequestId`, portées de la console) ; guide d'exploitation §7 : de la référence aux journaux, à l'audit et à
+  l'intervention ; guide utilisateur (`Docs/Guide-utilisateur.md`) : installation, services, états, maintenance,
+  commandes, énergie, récupération du compte, signalement ; essai sur clone vierge, défauts corrigés (ANO-185) ;
+  revue (ANO-187) ; téléchargement fait sans accord pendant l'essai, signalé (ANO-186).
+
 **Correctifs**
 - Purge quotidienne : audit de plus de 90 jours et sessions expirées (ANO-168). Suivi d'une intervention et page hors ligne
   silencieux onglet masqué (ANO-167). Profil : « aucune autre depuis 90 jours » au lieu d'un tiret (ANO-173).
