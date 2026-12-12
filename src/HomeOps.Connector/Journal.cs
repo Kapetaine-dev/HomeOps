@@ -17,7 +17,7 @@ public enum StartResult { Started, Duplicate, Busy }
 /// Sa date de création accompagne une opération absente : un journal recréé (volume perdu) ne prouve rien d'une demande
 /// antérieure. Une copie cohérente, <see cref="CopyPath"/>, suit chaque écriture pour la sauvegarde (REQ-B04, ARB-R70).
 /// </summary>
-public sealed class Journal(ConnectorOptions options)
+public sealed class Journal(ConnectorOptions options, ILogger<Journal> log)
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     /// <summary>Au-delà, une opération RUNNING ne peut plus aboutir : l'échéance d'une opération est de 25 s au plus.</summary>
@@ -126,6 +126,8 @@ public sealed class Journal(ConnectorOptions options)
             var next = CopyPath + ".tmp";
             File.Delete(next);
             Execute(connection, "VACUUM INTO $path", ("$path", next));
+            using (var file = new FileStream(next, FileMode.Open, FileAccess.ReadWrite))
+                file.Flush(flushToDisk: true); // sur disque avant le renommage : jamais une copie tronquée après une coupure
             File.Move(next, CopyPath, overwrite: true);
         }
     }
@@ -139,6 +141,7 @@ public sealed class Journal(ConnectorOptions options)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
         {
+            log.LogWarning("Copie du journal en échec, refaite au prochain contrôle de santé : {Error}", e.GetType().Name);
         }
     }
 

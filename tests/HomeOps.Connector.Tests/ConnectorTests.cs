@@ -266,6 +266,35 @@ public sealed class ConnectorTests : IAsyncLifetime
         Assert.Single(docker.Actions);
     }
 
+    /// <summary>
+    /// REQ-B04 : la copie connaît l'opération avant que Docker l'exécute ; posée seule, cette copie la rend UNKNOWN, jamais
+    /// rejouée ni déclarée non reçue.
+    /// </summary>
+    [Fact]
+    public async Task The_journal_copy_knows_an_operation_before_docker_runs_it()
+    {
+        var container = docker.Add(c => c.State = "exited");
+        var id = Guid.NewGuid();
+        var saved = Path.Combine(Directory.CreateTempSubdirectory("homeops-connector-").FullName, "journal.db");
+        await using (var lost = await ConnectorHost.StartAsync(docker, [container.Id]))
+        {
+            docker.Respond = (c, _) =>
+            {
+                File.Copy(Path.Combine(lost.Directory, "journal-copy.db"), saved); // sauvegarde prise pendant l'action
+                c.State = "running";
+                return Task.FromResult(204);
+            };
+            using var worker = lost.CreateClient(lost.Client);
+            Assert.Equal(("SUCCEEDED", null), await Result(await ConnectorHost.PostOperation(worker, id, container.Id, "start")));
+        }
+        docker.Respond = null;
+
+        await using var host = await ConnectorHost.StartAsync(docker, [container.Id], Path.GetDirectoryName(saved));
+        using var client = host.CreateClient(host.Client);
+        Assert.Equal(("UNKNOWN", "CONNECTOR_INTERRUPTED"), await Result(await client.GetAsync($"/v1/operations/{id}", Ct)));
+        Assert.Single(docker.Actions);
+    }
+
     [Fact]
     public async Task A_container_runs_one_operation_at_a_time()
     {

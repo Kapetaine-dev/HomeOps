@@ -27,9 +27,20 @@ backup)
     server=$(psql -tAc 'SHOW server_version')
     pg_dump --format=custom --file="$work/homeops.dump"
     cp -a "$keys" "$work/keys"
-    # Après la base : le journal connaît toute opération reçue pour une intervention que la base sauvegardée connaît.
+    # Journal pris après la base, une fois passé le délai au-delà duquel une intervention de la base ne peut plus être reçue
+    # (3 min, ARB-R21) : il connaît alors toute opération reçue pour une intervention de l'archive (ARB-R70).
+    wait=$(psql -tAc "SELECT coalesce(ceil(greatest(0, extract(epoch FROM max(requested_at) + interval '3 minutes' - now()))), 0)
+        FROM intervention")
+    if [ "$wait" != 0 ]; then
+        echo "Intervention récente : journal du connecteur pris dans $wait s."
+        sleep "$wait"
+    fi
     files=(manifest homeops.dump keys)
     connector=absent
+    if [ -f "$journal/journal.db" ] && [ ! -f "$journal/journal-copy.db" ]; then
+        echo "Journal du connecteur sans copie : connecteur à mettre à jour ou en échec, sauvegarde abandonnée." >&2
+        exit 1
+    fi
     if [ -f "$journal/journal-copy.db" ]; then
         cp "$journal/journal-copy.db" "$work/connector-journal.db"
         files+=(connector-journal.db)
@@ -71,7 +82,8 @@ VALUES (gen_random_uuid(), now(), 'OPERATOR', 'backup.restore', 'SUCCESS', :'arc
 SQL
     find "$keys" -mindepth 1 -delete
     cp -a "$work/keys/." "$keys/"
-    echo "Restauration terminée : sessions révoquées, mode de récupération posé. Relancer la pile, vérifier, puis rapprocher"
+    echo "Restauration terminée : sessions révoquées, mode de récupération posé. Journal du connecteur perdu aussi : restore-journal"
+    echo "avant tout démarrage du connecteur. Relancer la pile, vérifier, puis rapprocher"
     echo "et lever le mode : docker compose run --rm --no-deps worker end-recovery (guide d'exploitation, Restaurer)."
     ;;
 restore-journal)

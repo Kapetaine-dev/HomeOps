@@ -332,7 +332,6 @@ restore)
     check "courriel en attente lors de la sauvegarde" "$(web -o /dev/null -w '%{redirect_url}' \
         --data-urlencode "__RequestVerificationToken=$(token /settings)" "$base/settings/email-test")" "$base/settings?notice=test-queued"
     archive=$(compose run --rm backup backup | sed -n 's/^Sauvegarde : //p')
-    saved=$(date +%s)
     check "sauvegarde chiffrée" "${archive:+créée}" créée
     identity=(-v ./deploy/secrets/backup_identity:/identity:ro)
     refused=$(compose run --rm "${identity[@]}" backup restore "$archive" 2>&1) || true
@@ -345,13 +344,14 @@ restore)
     # Perte totale de l'hôte : worker tué figé (rien ne part), conteneurs et volumes de HomeOps et du connecteur supprimés ;
     # seule la cible reste, qui ne doit jamais être relancée.
     started=$(date +%s)
-    echo "RPO : perte $(( started - saved )) s après la sauvegarde ; données écrites depuis perdues"
     compose kill worker
     compose rm -fsv web worker proxy db mail migrate connector
     docker volume rm "${project}_db-data" "${project}_web-keys" "${project}_proxy-data" "${project}_connector-data" > /dev/null
     compose up -d --wait db
     compose run --rm "${identity[@]}" backup restore "$archive"
     restored_at=$(sql 'SELECT now()')
+    echo "RPO mesuré : $(sql "SELECT ceil(extract(epoch FROM to_timestamp($started) - max(observed_at))) FROM probe_result") s de résultats perdus" \
+        "(dernier résultat sauvegardé, puis perte) ; en réel, au plus l'intervalle des sauvegardes"
     journal=$(compose run --rm "${identity[@]}" backup restore-journal "$archive")
     check "journal du connecteur restauré depuis l'archive" "$(grep -o 'connector_journal=present' <<< "$journal")" connector_journal=present
     check "sessions révoquées" "$(sql 'SELECT count(*) FROM auth_session WHERE revoked_at IS NULL')" 0
@@ -359,7 +359,7 @@ restore)
     compose up -d --wait
     echo "Durée de restauration : $(( $(date +%s) - started )) s"
     check "clés Data Protection restaurées" "$(keys)" "$keys_before"
-    check "journal restauré : opération ancienne relue, sans exécution" "$(connector "/v1/operations/$executed" | field state)" SUCCEEDED
+    check "journal restauré : opération ancienne relue" "$(connector "/v1/operations/$executed" | field state)" SUCCEEDED
     health
     access
     # Mot de passe de la prise restauré avec les clés Data Protection : le worker relit la prise simulée.
@@ -375,7 +375,7 @@ restore)
     echo "$reconciled" | sed 's/^/info   /'
     # Journal recréé, la commande deviendrait UNKNOWN JOURNAL_RESET : le journal restauré garde sa date d'origine.
     check "rapprochement : commande restaurée close sans envoi" "$(sql "$pending")" "FAILED RESTORED_NOT_SENT"
-    echo "RTO : service rétabli et rapproché $(( $(date +%s) - started )) s après la perte"
+    echo "RTO : service rétabli et rapproché moins de $(( $(date +%s) - started )) s après la perte (attentes des contrôles comprises)"
     check "rapprochement : mode levé et tracé" \
         "$(sql "SELECT count(*) FROM instance_settings WHERE recovery_since IS NULL") $(sql "SELECT actor_id FROM audit_event WHERE action = 'recovery.end'")" "1 Smoke"
     # Courriels réactivés : le courriel restauré repasse par les règles de l'outbox (contexte revérifié, abandon à 15 min).
