@@ -162,6 +162,10 @@ Lab local, pile complète dans les images (https://localhost:8443, certificat de
 locale du lab à accepter, servie sur `/lab-ca.crt` ; iPhone par Tailscale : guide d'exploitation, §8 ; autre appareil du réseau local : §2 ; courriels reçus par le relais de capture, sur http://localhost:58025 ; prise simulée pilotée
 par http://localhost:58081, routes `/lab/state` et `/lab/requests`) :
 
+Le premier `--build` restaure les paquets NuGet (accès à Internet) ; hors réseau, avec des images déjà construites :
+`up -d --no-build --pull never --wait`. Le conteneur commandable du lab est `target` : l'autoriser au connecteur
+(guide d'exploitation, §2) avant de l'associer à un service. Prise simulée : adresse `172.30.90.20`, sans mot de passe.
+
 ```powershell
 ./deploy/new-secrets.ps1
 docker compose -f deploy/compose.lab.yaml --profile app up -d --build --wait

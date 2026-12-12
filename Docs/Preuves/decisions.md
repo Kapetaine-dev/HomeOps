@@ -138,7 +138,8 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-11 | Mise à jour de Docker Desktop, 4.70.0 vers 4.102.0 (moteur 29.10.1), par son outil de mise à jour ; signature Docker Inc vérifiée | Demande de l'utilisateur (« faire la maj docker aussi au passage ») | Poste de développement |
 | 2026-12-11 | L5 Observateur extérieur : fusion de la PR #44 | Accord en séance (« oui fusionne ») | PR #44 fusionnée (`aef2e61`) |
 | 2026-12-12 | Fin du développement de L5 sur le PC portable, une PR par étape : REC27, REC29 (journal du connecteur copié par le connecteur lui-même), REC36, puis PR Dependabot | Accord en séance sur le plan (« Oui, lance ») | L5 Rétention démarrée |
-| 2026-12-12 | L5 Rétention : fusion de la PR #45 | Accord en séance (« Oui, si CI verte ») | Fusion automatique en squash à la CI verte |
+| 2026-12-12 | L5 Rétention : fusion de la PR #45 | Accord en séance (« Oui, si CI verte ») | PR #45 fusionnée à la CI verte (`bafd7d5`) |
+| 2026-12-12 | L5 Journal du connecteur : fusion de la PR #46 | Accord en séance (« Oui, fusionne ») | PR #46 fusionnée (`e0d4966`) |
 
 ## Écarts à reporter dans la spécification et le dossier
 

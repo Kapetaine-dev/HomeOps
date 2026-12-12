@@ -11,7 +11,8 @@ s'ouvre par « Voir le détail » sur la vue d'ensemble.
 ## 1. Première installation
 
 La mise en service des conteneurs est faite par l'exploitant : guide d'exploitation §9 (« Mise en service »). Elle
-fournit l'adresse de HomeOps et le code d'installation, qui reste dans `deploy/secrets/` (ou `deploy/real/secrets/`).
+fournit l'adresse de HomeOps et le code d'installation, fichier `bootstrap_secret` de `deploy/secrets/` (lab) ou de
+`deploy/real/secrets/` (réel). Lab : https://localhost:8443 (README, « Développer »).
 
 Créer le compte administrateur, une seule fois :
 
@@ -49,7 +50,7 @@ accepte 20 services et 3 sondes par service.
 1. Page Services, bouton « Ajouter un service » (ou depuis la vue d'ensemble vide).
 2. Page « Nouveau service » :
    - « Nom » : unique, visible aussi au kiosque ;
-   - « Adresse » : à titre informatif seulement, les sondes ont leur propre cible ;
+   - « Adresse » : obligatoire, affichée seulement ; les sondes ont leur propre cible ;
    - « Description » et « Notes de dépannage » : facultatives ; les notes ne sont visibles que de l'administrateur.
 3. Cliquer sur « Créer le service ». La fiche s'ouvre.
 
@@ -57,7 +58,7 @@ Sans sonde, le service reste « Inconnu » avec la raison « Aucune sonde de dis
 sonde :
 
 1. Fiche du service, onglet « Sondes », bouton « Ajouter une sonde ».
-2. Choisir le « Type » :
+2. Donner un « Nom » (obligatoire) et choisir le « Type » :
    - « HTTP(S) : statut d'une URL » : cible = URL complète ; « Statut HTTP attendu » vide = 200 ;
    - « TCP : ouverture de connexion » : cible = nom d'hôte ou adresse IP, et « Port » ;
    - « TLS : expiration du certificat » : même cible, « Port », « Nom SNI (facultatif) ».
@@ -65,7 +66,9 @@ sonde :
    peuvent rester vides : les valeurs par défaut de Réglages s'appliquent.
 4. Cliquer sur « Ajouter la sonde ». Le bouton « Contrôler » de la sonde lance un contrôle immédiat.
 
-La cible doit respecter la politique réseau du déploiement ; sinon le formulaire la refuse. « Modifier » change une
+La cible doit respecter la politique réseau du déploiement ; sinon le formulaire la refuse. Dans le lab, seules les
+adresses du réseau des cibles `172.30.90.0/24`, ports 80 et 443, sont admises, et aucun nom : par exemple TCP
+`172.30.90.10` port 443 (le proxy) ou HTTP `http://172.30.90.20/rpc/Shelly.GetDeviceInfo` (la prise simulée). « Modifier » change une
 sonde. Pour la retirer, cocher la case puis « Retirer la sonde » : elle ne s'exécute plus, son historique reste.
 Si la sonde a un incident actif, changer sa cible ou son type demande une case de confirmation : l'incident est
 alors terminé (« Configuration remplacée »), sans courriel de rétablissement.
@@ -184,7 +187,8 @@ HomeOps lit une prise Shelly sur le réseau local toutes les 60 secondes. Il ne 
 
 1. Page Réglages, carte « Énergie » (aussi par « Configurer la prise » sur la vue d'ensemble).
 2. Cocher « Activer le suivi énergétique » et renseigner :
-   - « Adresse de la prise » : nom ou adresse IP, sans `http://` ni port ;
+   - « Adresse de la prise » : nom ou adresse IP, sans `http://` ni port (lab : prise simulée `172.30.90.20`, sans
+     mot de passe ; sa puissance se règle par `PUT http://localhost:58081/lab/state`, corps JSON `{"power": 60}`) ;
    - « Mot de passe de la prise » : seulement si la prise en a un ; il est enregistré et jamais réaffiché
      (« Retirer le mot de passe enregistré » l'efface) ;
    - « Tarif (€/kWh) » : un tarif unique, hors abonnement ; vide, le coût n'est pas estimé ;
@@ -217,20 +221,24 @@ Mot de passe perdu : il n'y a pas de lien « mot de passe oublié ». L'administ
 le serveur, depuis le dossier de déploiement :
 
 ```powershell
-docker compose exec -it web dotnet HomeOps.Web.dll reset-admin-password
+docker compose -f deploy/compose.lab.yaml exec -it web dotnet HomeOps.Web.dll reset-admin-password
 ```
 
-La commande ferme toutes les sessions et ne rouvre pas la page d'initialisation. Elle se lance dans le projet
-concerné (lab ou réel, guide d'exploitation §9). Voir §7, « Récupération du compte ». Se reconnecter ensuite.
+En réel, remplacer le fichier par `deploy/real/compose.yaml` et lancer depuis l'arbre du réel (guide d'exploitation
+§9). La commande demande le nouveau mot de passe (15 à 128 caractères) et sa confirmation ; l'identifiant ne change
+pas. Elle ferme toutes les sessions et ne rouvre pas la page d'initialisation. En lab, l'avertissement
+« CompromisedPasswordsFile non configuré » est attendu. Se reconnecter ensuite sur la page « Se connecter »
+(`/auth/login`).
 
 ## 7. Signaler un problème
 
 Relever, avant de contacter l'exploitant :
 
-- la version de HomeOps (demandée à l'exploitant : étiquette des images, guide d'exploitation §7) ;
+- la version de HomeOps (demandée à l'exploitant, guide d'exploitation §7) ;
 - la date et l'heure exactes, avec le fuseau ;
 - le code ou le message d'erreur affiché ;
 - la « Référence » affichée sur la page d'erreur, ou la « Référence pour l'exploitant » d'une commande indéterminée ;
+  un refus ordinaire (champ invalide, commande refusée) n'en montre pas : l'heure suffit ;
 - les étapes pour reproduire le problème : page, bouton, service concerné.
 
 Ne jamais transmettre de mot de passe, de code d'installation, de secret kiosque ni de mot de passe de la prise. Le
