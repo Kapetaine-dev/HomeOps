@@ -76,6 +76,7 @@ cas simulé ARB01 du dossier ; les rôles simulés (RACI, management) restent ce
 | ARB-R66 | 2026-12-11 | Compression des pages (REQ-ECO01) face à l'attaque par la taille des réponses (BREACH) | Ressources statiques seules ; tout le texte | Tout le texte : aucun secret réutilisable dans les pages, jeton CSRF rechiffré à chaque réponse, secrets jamais réaffichés. Les données privées affichées à côté d'une recherche reflétée restent un risque accepté : il faut écouter le réseau et faire naviguer l'administrateur à répétition | `deploy/proxy/Caddyfile`, PR #43 |
 | ARB-R67 | 2026-12-11 | Mesure REC34 et REQ-PERF03 sans téléchargement | Lighthouse ou Playwright ; Edge et Chrome pilotés par CDP | CDP, sans dépendance, joué en CI ; bridage de Lighthouse, verdict sur la pire de 5 ouvertures. Énergie non mesurée : prise simulée. Revue, écarté : pagination des services (20 au plus) ; notes d'un incident, écrites par le seul administrateur | [ecoconception.md](ecoconception.md), PR #43 |
 | ARB-R68 | 2026-12-11 | Observateur extérieur du heartbeat (REQ-OPS01, spec §19.1) | Healthchecks.io ; Uptime Kuma sur un serveur loué (environ 5 € par mois, à entretenir) ; Cloudflare Worker (code à écrire) | Healthchecks.io, choix de l'utilisateur : gratuit, rien à héberger, logiciel libre, adresse interchangeable. Le worker l'appelle toutes les 60 s si la readiness du Web répond (base, schéma, worker) ; adresse dans un secret, jamais journalisée, sans redirection ; alerte après 1 min de période et 2 min de grâce | guide d'exploitation §10, PR #44 |
+| ARB-R69 | 2026-12-12 | Suites de la revue indépendante de REC27 (ANO-181) | Tout corriger ; trier | Corrigés : taille des lots mesurée, service suspendu dont le dernier résultat est purgé (état et sondes). Acceptés, sans chiffre faux : le badge de certificat d'un épisode TLS d'un service suspendu disparaît avec son dernier résultat (le snapshot TLS de §13.3 est facultatif) ; au passage à l'heure d'hiver, une purge lancée entre 23 h et minuit peut amputer d'une heure au plus le plus ancien jour de la vue énergie 30 jours, affiché « partiel » | Data, Web, preuves |
 
 ## Points de validation
 
@@ -134,6 +135,8 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-11 | L5 Écoconception : fusion de la PR #43 | Accord en séance (« Oui, fusionne ») | PR #43 fusionnée (`952ee18`) |
 | 2026-12-11 | Observateur extérieur : option A, Healthchecks.io (ARB-R68), compte créé par l'utilisateur | Accord en séance (« A, vas-y ») | PR #44 |
 | 2026-12-11 | Mise à jour de Docker Desktop, 4.70.0 vers 4.102.0 (moteur 29.10.1), par son outil de mise à jour ; signature Docker Inc vérifiée | Demande de l'utilisateur (« faire la maj docker aussi au passage ») | Poste de développement |
+| 2026-12-11 | L5 Observateur extérieur : fusion de la PR #44 | Accord en séance (« oui fusionne ») | PR #44 fusionnée (`aef2e61`) |
+| 2026-12-12 | Fin du développement de L5 sur le PC portable, une PR par étape : REC27, REC29 (journal du connecteur copié par le connecteur lui-même), REC36, puis PR Dependabot | Accord en séance sur le plan (« Oui, lance ») | L5 Rétention démarrée |
 
 ## Écarts à reporter dans la spécification et le dossier
 

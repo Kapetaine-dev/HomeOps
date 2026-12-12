@@ -146,7 +146,7 @@
                                     @if (last is null)
                                     {
                                         <span class="badge badge-unknown">Aucun résultat</span>
-                                        <span>première observation à venir</span>
+                                        <span>@(selected.Mode == HomeOps.Data.ServiceMode.Suspended ? "surveillance suspendue" : "première observation à venir")</span>
                                     }
                                     else
                                     {

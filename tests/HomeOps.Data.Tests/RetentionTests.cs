@@ -1,8 +1,11 @@
+using System.Data.Common;
+using HomeOps.Data.Monitoring;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace HomeOps.Data.Tests;
 
-/// <summary>§13.3 : résultats, contrôles immédiats, vérifications de conteneur et de prise terminés purgés après 30 jours, audit après 90 jours, sessions à leur expiration, le reste conservé.</summary>
+/// <summary>§13.3, REC27 : résultats, contrôles immédiats, vérifications de conteneur et de prise terminés purgés après 30 jours, audit après 90 jours, sessions à leur expiration, le reste conservé.</summary>
 public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -52,6 +55,110 @@ public sealed class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal([ContainerCheckState.Pending, ContainerCheckState.Failed],
             await db.ContainerChecks.OrderBy(c => c.RequestedAt).Select(c => c.State).ToListAsync(ct));
         Assert.Equal([NotificationState.Pending, NotificationState.Failed], await db.Notifications.OrderBy(n => n.CreatedAt).Select(n => n.State).ToListAsync(ct));
+    }
+
+    /// <summary>REQ-B02 : par lots de 1000, repris jusqu'au dernier.</summary>
+    [Fact]
+    public async Task Results_are_purged_batch_after_batch_until_none_is_left()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var database = await pg.CreateDatabaseAsync("retention_batches");
+        await PostgresFixture.MigrateAsync(database);
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        var batches = new ResultDeletes();
+        var options = new DbContextOptionsBuilder<HomeOpsDbContext>();
+        HomeOpsDbContext.Configure(options, database).AddInterceptors(batches);
+        await using var db = new HomeOpsDbContext(options.Options);
+        var service = new Service { Id = Guid.NewGuid(), Name = "NAS", NormalizedName = "NAS", Address = "nas.lan" };
+        var probe = new Probe
+        {
+            Id = Guid.NewGuid(), ServiceId = service.Id, Name = "TCP", Type = ProbeType.Tcp, Target = "nas.lan", Port = 445,
+            IntervalSeconds = 60, TimeoutSeconds = 5, FailThreshold = 3, SuccessThreshold = 2,
+        };
+        db.AddRange(service, probe);
+        await db.SaveChangesAsync(ct);
+        var old = now.AddDays(-31);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO probe_result (id, execution_id, probe_id, probe_revision, mode_revision, started_at, observed_at, duration_ms, outcome)
+            SELECT gen_random_uuid(), gen_random_uuid(), {probe.Id}, 1, 0, {old} - n * interval '1 minute', {old} - n * interval '1 minute', 5, 'PASS'
+            FROM generate_series(1, 2001) n
+            """, ct);
+
+        Assert.Equal(2001, await db.PurgeAsync(now, ct));
+        Assert.Equal([1000, 1000, 1], batches.Sizes);
+        Assert.False(await db.ProbeResults.AnyAsync(ct));
+    }
+
+    /// <summary>Lignes supprimées par chaque lot de résultats.</summary>
+    private sealed class ResultDeletes : DbCommandInterceptor
+    {
+        public List<int> Sizes { get; } = [];
+
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("DELETE FROM probe_result", StringComparison.Ordinal))
+                Sizes.Add(result);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    /// <summary>REC27 : un incident ancien garde son résumé, ses dates et ses notes quand ses résultats sont purgés.</summary>
+    [Fact]
+    public async Task An_old_incident_keeps_its_summary_and_notes_once_its_results_are_purged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var database = await pg.CreateDatabaseAsync("retention_incident");
+        await PostgresFixture.MigrateAsync(database);
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        await using var db = PostgresFixture.Context(database);
+        var service = new Service { Id = Guid.NewGuid(), Name = "NAS", NormalizedName = "NAS", Address = "nas.lan", Mode = ServiceMode.Suspended };
+        var probe = new Probe
+        {
+            Id = Guid.NewGuid(), ServiceId = service.Id, Name = "TCP", Type = ProbeType.Tcp, Target = "nas.lan", Port = 445,
+            IntervalSeconds = 60, TimeoutSeconds = 5, FailThreshold = 3, SuccessThreshold = 2,
+        };
+        ProbeResult Result(int days, ProbeOutcome outcome) => new()
+        {
+            Id = Guid.NewGuid(), ExecutionId = Guid.NewGuid(), ProbeId = probe.Id, ProbeRevision = 1, StartedAt = now.AddDays(-days),
+            ObservedAt = now.AddDays(-days), Outcome = outcome, ErrorCode = outcome == ProbeOutcome.Fail ? ProbeErrors.ConnectionRefused : null,
+        };
+        var incident = new Incident
+        {
+            Id = Guid.NewGuid(), ProbeId = probe.Id, ProbeRevision = 1, TargetSnapshot = "nas.lan:445", TypeSnapshot = ProbeType.Tcp,
+            Status = IncidentStatus.Resolved, FirstFailureAt = now.AddDays(-40).AddMinutes(-2), OpenedAt = now.AddDays(-40),
+            AcknowledgedAt = now.AddDays(-39), ResolvedAt = now.AddDays(-35),
+        };
+        var notes = new[]
+        {
+            new IncidentNote { Id = Guid.NewGuid(), IncidentId = incident.Id, CreatedAt = now.AddDays(-39), Text = "Disque remplacé" },
+            new IncidentNote { Id = Guid.NewGuid(), IncidentId = incident.Id, CreatedAt = now.AddDays(-35), Text = "Volume reconstruit" },
+        };
+        var (outage, recovery, last, boundary, recent) =
+            (Result(40, ProbeOutcome.Fail), Result(35, ProbeOutcome.Pass), Result(31, ProbeOutcome.Pass), Result(30, ProbeOutcome.Pass), Result(29, ProbeOutcome.Pass));
+        // Service suspendu depuis 31 jours : le dernier résultat appliqué est purgé, l'état de la sonde reste.
+        var state = new ProbeState { ProbeId = probe.Id, SuccessStreak = 2, LastAppliedResultId = last.Id, HealthState = HealthState.Up };
+        var opened = new Notification
+        {
+            Id = Guid.NewGuid(), EventKey = $"incident-opened:{incident.Id}", Recipient = "admin@example.com", Type = NotificationType.IncidentOpened,
+            State = NotificationState.Sent, IncidentId = incident.Id, NextAttemptAt = now.AddDays(-40), CreatedAt = now.AddDays(-40),
+        };
+        db.AddRange(service, probe, outage, recovery, last, boundary, recent, incident, notes[0], notes[1], state, opened);
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(3, await db.PurgeAsync(now, ct));
+
+        Assert.Equal([boundary.Id, recent.Id], await db.ProbeResults.OrderBy(r => r.ObservedAt).Select(r => r.Id).ToListAsync(ct));
+        var kept = await db.Incidents.SingleAsync(ct);
+        Assert.Equivalent(incident, kept, strict: true);
+        Assert.Equal(["Disque remplacé", "Volume reconstruit"], await db.IncidentNotes.OrderBy(n => n.CreatedAt).Select(n => n.Text).ToListAsync(ct));
+        var keptState = await db.ProbeStates.SingleAsync(ct);
+        Assert.Null(keptState.LastAppliedResultId);
+        Assert.Equal((2, HealthState.Up), (keptState.SuccessStreak, keptState.HealthState));
+        Assert.False(await db.Notifications.AnyAsync(ct));
+        var status = (await db.StatusesAsync([service.Id], now, ct))[service.Id];
+        Assert.Equal((Availability.Unknown, "Données périmées"), (status.Availability, status.Reason));
     }
 
     [Fact]
