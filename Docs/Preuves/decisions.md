@@ -142,6 +142,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-12 | L5 Journal du connecteur : fusion de la PR #46 | Accord en séance (« Oui, fusionne ») | PR #46 fusionnée (`e0d4966`) |
 | 2026-12-12 | L5 Diagnostic et manuels : fusion de la PR #47, puis des PR Dependabot #34, #33, #30, #35 et #36, une à la fois ; empreintes vérifiées auprès des registres d'origine (Docker Hub, Microsoft), CI verte pour chacune ; branches remises à jour par fusion de `main` | Accord en séance (« Oui, tout fusionner ») | PR #47 (`2714e6e`), #34 (`0142609`), #33 (`5680dc3`), #30 (`6f160a7`), #35 (`7426ab7`), #36 (`baec7fd`) |
 | 2026-12-12 | Second essai REC36 depuis un clone vierge, sans construction (`--no-build --pull never`), projet Compose séparé (`homeops-essai`) ; téléchargement préalable de PostgreSQL 17.12 et mailpit 1.34.1, empreintes vérifiées ; contrôle à distance de la session activé pour le suivi depuis le PC du bureau | Accord en séance (« Oui, lance le nouvel essai de REC36 », « Oui, télécharge », « active controle distance ») | Branche `l5/rec36-essai` |
+| 2026-12-12 | L5 Second essai des manuels : fusion de la PR #49 à la CI verte | Accord en séance (« Oui, à la CI verte ») | PR #49 |
 
 ## Écarts à reporter dans la spécification et le dossier
 
