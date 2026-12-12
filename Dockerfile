@@ -68,7 +68,7 @@ FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb910
 RUN CGO_ENABLED=0 go install -trimpath filippo.io/age/cmd/age@v1.3.2
 
 # Sauvegarde et restauration (spec §19.2) : outils PostgreSQL du serveur et chiffrement age.
-FROM postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f AS backup
+FROM postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS backup
 LABEL homeops.component=backup
 COPY --from=age /go/bin/age /usr/local/bin/age
 COPY --chmod=0755 deploy/backup/homeops-backup.sh /usr/local/bin/homeops-backup
