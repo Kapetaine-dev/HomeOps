@@ -63,7 +63,8 @@ sonde :
    - « TCP : ouverture de connexion » : cible = nom d'hôte ou adresse IP, et « Port » ;
    - « TLS : expiration du certificat » : même cible, « Port », « Nom SNI (facultatif) ».
 3. Les champs « Intervalle », « Délai maximal », « Échecs avant incident » et « Réussites avant rétablissement »
-   peuvent rester vides : les valeurs par défaut de Réglages s'appliquent.
+   peuvent rester vides : les valeurs par défaut de Réglages s'appliquent (à l'installation : 60 s, 5 s, 3 et 2 ;
+   intervalle de 30 à 3 600 s), sauf l'intervalle d'une sonde TLS, d'un jour par défaut.
 4. Cliquer sur « Ajouter la sonde ». Le bouton « Contrôler » de la sonde lance un contrôle immédiat.
 
 La cible doit respecter la politique réseau du déploiement ; sinon le formulaire la refuse. Dans le lab, seules les
@@ -226,7 +227,8 @@ docker compose -f deploy/compose.lab.yaml exec -it web dotnet HomeOps.Web.dll re
 ```
 
 En réel, remplacer le fichier par `deploy/real/compose.yaml` et lancer depuis l'arbre du réel (guide d'exploitation
-§9). La commande demande le nouveau mot de passe (15 à 128 caractères) et sa confirmation ; l'identifiant ne change
+§9). La commande est interactive, à lancer dans un terminal (`-it`) : sans terminal, elle lit une saisie vide et la
+refuse. Elle demande le nouveau mot de passe (15 à 128 caractères) et sa confirmation ; l'identifiant ne change
 pas. Elle ferme toutes les sessions et ne rouvre pas la page d'initialisation. En lab, l'avertissement
 « CompromisedPasswordsFile non configuré » est attendu. Se reconnecter ensuite sur la page « Se connecter »
 (`/auth/login`).

@@ -79,7 +79,8 @@ sans publication sur un registre : aucun digest d'image livrée à ce jour.
   (`RequestId`, portées de la console) ; guide d'exploitation §7 : de la référence aux journaux, à l'audit et à
   l'intervention ; guide utilisateur (`Docs/Guide-utilisateur.md`) : installation, services, états, maintenance,
   commandes, énergie, récupération du compte, signalement ; essai sur clone vierge, défauts corrigés (ANO-185) ;
-  revue (ANO-187) ; téléchargement fait sans accord pendant l'essai, signalé (ANO-186).
+  revue (ANO-187) ; téléchargement fait sans accord pendant l'essai, signalé (ANO-186) ; second essai sans construction
+  ni téléchargement, précisions des guides (ANO-188).
 
 **Changements**
 - Images de base (Dependabot, empreintes vérifiées) : PostgreSQL 17.12 (base et sauvegarde, #33, #30), ASP.NET
