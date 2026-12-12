@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 
 namespace HomeOps.Web.Tests;
@@ -279,6 +280,27 @@ public sealed partial class SecurityTests(PostgresFixture pg) : IClassFixture<Po
         Assert.True(page.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains(logs.Lines, l => l.Contains(traceId));
         Assert.Contains(logs.Lines, l => l.Contains(text.Split("Référence : ")[1].Trim()));
+    }
+
+    /// <summary>REQ-OPS03 : chaque ligne écrite pendant une requête porte sa référence, imprimée par la console (portées).</summary>
+    [Fact]
+    public async Task Every_log_line_of_a_request_carries_its_reference()
+    {
+        var logs = new CapturedLogs();
+        await using var app = await TestApp.CreateAsync(pg, configure: logs.Attach);
+        var (admin, _, _) = await SeedAsync(app);
+        await using (var db = app.Db())
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE incident RENAME TO incident_absent", Ct);
+        logs.Lines.Clear();
+
+        var text = await (await admin.GetAsync("/incidents", Ct)).TextAsync();
+        var reference = text.Split("Référence : ")[1].Trim();
+
+        var console = app.Services.GetRequiredService<IOptionsMonitor<SimpleConsoleFormatterOptions>>().CurrentValue;
+        Assert.True(console.IncludeScopes);
+        Assert.True(console.SingleLine);
+        Assert.Contains(logs.Lines, l => l.Contains("incident_absent") || l.Contains("relation \"incident\""));
+        Assert.All(logs.Lines, l => Assert.Contains($"RequestId:{reference}", l));
     }
 
     [Fact]

@@ -245,17 +245,23 @@ public sealed partial class SecurityTests
         return (admin, kiosk, ids);
     }
 
-    /// <summary>Journaux tels qu'écrits par l'application, avec leurs exceptions.</summary>
-    private sealed class CapturedLogs : ILoggerProvider, ILogger
+    /// <summary>Journaux tels qu'écrits par l'application, avec leurs exceptions et leurs portées (référence de la requête).</summary>
+    private sealed class CapturedLogs : ILoggerProvider, ILogger, ISupportExternalScope
     {
+        private IExternalScopeProvider scopes = new LoggerExternalScopeProvider();
         public ConcurrentQueue<string> Lines { get; } = new();
 
         public void Attach(IWebHostBuilder builder) => builder.ConfigureLogging(l => l.AddProvider(this));
+        public void SetScopeProvider(IExternalScopeProvider scopeProvider) => scopes = scopeProvider;
         public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => scopes.Push(state);
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Lines.Enqueue($"{formatter(state, exception)} {exception}");
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var line = new System.Text.StringBuilder();
+            scopes.ForEachScope((scope, l) => l.Append(scope).Append(" => "), line);
+            Lines.Enqueue($"{line}{formatter(state, exception)} {exception}");
+        }
         public void Dispose() { }
     }
 }
