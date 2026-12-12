@@ -140,6 +140,7 @@ une revue GitHub : sa trace est la fusion elle-même et la description de la pul
 | 2026-12-12 | Fin du développement de L5 sur le PC portable, une PR par étape : REC27, REC29 (journal du connecteur copié par le connecteur lui-même), REC36, puis PR Dependabot | Accord en séance sur le plan (« Oui, lance ») | L5 Rétention démarrée |
 | 2026-12-12 | L5 Rétention : fusion de la PR #45 | Accord en séance (« Oui, si CI verte ») | PR #45 fusionnée à la CI verte (`bafd7d5`) |
 | 2026-12-12 | L5 Journal du connecteur : fusion de la PR #46 | Accord en séance (« Oui, fusionne ») | PR #46 fusionnée (`e0d4966`) |
+| 2026-12-12 | L5 Diagnostic et manuels : fusion de la PR #47, puis des PR Dependabot #34, #33, #30, #35 et #36, une à la fois ; empreintes vérifiées auprès des registres d'origine (Docker Hub, Microsoft), CI verte pour chacune ; branches remises à jour par fusion de `main` | Accord en séance (« Oui, tout fusionner ») | PR #47 (`2714e6e`), #34 (`0142609`), #33 (`5680dc3`), #30 (`6f160a7`), #35 (`7426ab7`), #36 (`baec7fd`) |
 
 ## Écarts à reporter dans la spécification et le dossier
 
