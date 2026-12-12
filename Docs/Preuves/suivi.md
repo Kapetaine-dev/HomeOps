@@ -52,6 +52,7 @@ requests ; le planning prévisionnel et les charges estimées restent ceux du do
 | L5 Journal du connecteur dans la sauvegarde | 2026-12-12 | 2026-12-12 | PR #46 | REC29 |
 | L5 Diagnostic et manuels | 2026-12-12 | 2026-12-12 | PR #47 | REC36 |
 | L5 Mises à jour Dependabot | 2026-12-12 | 2026-12-12 | PR #30, #33, #34, #35, #36 | — |
+| L5 Second essai des manuels | 2026-12-12 | 2026-12-12 | PR #49 | REC36 |
 
 ## Indicateurs
 
