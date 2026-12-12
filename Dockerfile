@@ -19,7 +19,7 @@ RUN dotnet publish src/HomeOps.Web -c Release --no-restore -o /out/web \
  && dotnet publish src/HomeOps.Connector -c Release --no-restore -o /out/connector \
  && dotnet publish tests/HomeOps.Pm1Simulator -c Release --no-restore -o /out/pm1-sim
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS web
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS web
 LABEL homeops.component=web
 RUN install -d -o "$APP_UID" -g "$APP_UID" /var/lib/homeops/keys
 WORKDIR /app
@@ -33,7 +33,7 @@ ENTRYPOINT ["dotnet", "HomeOps.Web.dll"]
 # Image aspnet, déjà figée pour le Web : le worker tient Data Protection du framework partagé ASP.NET Core. Le dossier des
 # clés du Web, monté en lecture seule, appartient à l'application : le volume partagé garde ce propriétaire, quel que
 # soit le conteneur qui le crée.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS worker
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS worker
 LABEL homeops.component=worker
 RUN install -d -o "$APP_UID" -g "$APP_UID" /var/lib/homeops/keys
 WORKDIR /app
@@ -42,7 +42,7 @@ USER $APP_UID
 ENTRYPOINT ["dotnet", "HomeOps.Worker.dll"]
 
 # Connecteur Docker (spec §4.2) : installé sur l'hôte piloté, seul à recevoir le socket ; journal dans un volume.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS connector
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS connector
 LABEL homeops.component=connector
 RUN install -d -o "$APP_UID" -g "$APP_UID" /var/lib/homeops-connector
 WORKDIR /app
@@ -53,7 +53,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \
 ENTRYPOINT ["dotnet", "HomeOps.Connector.dll"]
 
 # Prise Shelly PM1 simulée du lab (spec §17) : API de la prise sur le port 80, pilotage des scénarios sur le port 8081.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS pm1-sim
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS pm1-sim
 LABEL homeops.component=pm1-sim
 WORKDIR /app
 COPY --from=build /out/pm1-sim .
