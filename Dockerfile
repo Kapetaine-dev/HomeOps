@@ -2,7 +2,7 @@
 # Bases figées par version et digest (DEC01). Cibles : web (aussi pour « migrate »), worker, connector, backup, et pm1-sim,
 # prise simulée du lab, jamais déployée en réel.
 # L'étiquette homeops.component fait refuser ces conteneurs par le connecteur Docker, où qu'ils soient déployés (§4.2).
-FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:8e275ae10c1e25bad09a33afd15ae38a96fb8c7b7183b3a158a35d58e4dd46da AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/HomeOps.Data/HomeOps.Data.csproj src/HomeOps.Data/packages.lock.json src/HomeOps.Data/
