@@ -48,7 +48,7 @@ x-energy: &energy
 
 # Contrôles de l'accès distant (lab-check.sh) : curl de l'image du proxy sur le réseau vpn, conteneur tailscale arrêté.
 x-vpn-check: &vpn-check
-  image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+  image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
   profiles: [ops]
   labels: { homeops.component: vpn-check }
   entrypoint: [curl]
@@ -153,7 +153,7 @@ services:
   # la place sur cette seule adresse, certificat compris, pour les appareils du réseau local (guide, §2).
   proxy:
     labels: { homeops.component: proxy }
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: [app]
     environment:
       HOMEOPS_LAB_ADDRESS: ${HOMEOPS_LAB_ADDRESS:-127.0.0.1}
@@ -242,7 +242,7 @@ services:
 
   # Cible sacrificielle du pilotage (spec §18.3) : image du proxy, déjà figée, sans étiquette HomeOps.
   target:
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: [app]
     networks: [targets]
 
@@ -259,7 +259,7 @@ services:
 
   # Client mTLS des contrôles du connecteur (lab-check.sh) : curl de l'image du proxy, certificat du worker.
   connector-check:
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: [ops]
     labels: { homeops.component: connector-check }
     entrypoint: [curl, -s, --max-time, "40", --cacert, /run/secrets/connector_cert,
