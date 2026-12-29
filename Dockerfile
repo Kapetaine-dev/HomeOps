@@ -64,7 +64,7 @@ ENTRYPOINT ["dotnet", "HomeOps.Pm1Simulator.dll"]
 
 # age compilé avec un Go à jour (celui de Debian embarque une bibliothèque standard ancienne) ; modules vérifiés
 # par la base de sommes de contrôle de Go. Dependabot suit l'image Go, pas age : version à relever à la main.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS age
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS age
 RUN CGO_ENABLED=0 go install -trimpath filippo.io/age/cmd/age@v1.3.2
 
 # Sauvegarde et restauration (spec §19.2) : outils PostgreSQL du serveur et chiffrement age.
